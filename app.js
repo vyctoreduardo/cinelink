@@ -735,6 +735,23 @@
     wireStep(m, inp, -1); wireStep(p, inp, 1);
   });
 
+  // ---------- Barra de status no estilo da tela da câmera ----------
+  function goTab(t) { const b = document.querySelector(`#tabs button[data-t="${t}"]`); if (b) b.click(); }
+  document.querySelectorAll('#hud [data-go]').forEach((b) => b.onclick = () => goTab(b.dataset.go));
+  function syncHud() {
+    const c = viewCam(), st = c?.state || {};
+    $('hFps').textContent = st.fps || '—';
+    $('hShut').textContent = $('sShut').textContent;
+    $('hIris').textContent = $('sIris').textContent;
+    $('hTc').textContent = $('tc').textContent;
+    $('hIso').textContent = $('sIso').textContent; $('hIsoLbl').textContent = $('sIsoLbl').textContent.toUpperCase();
+    $('hWb').textContent = $('sWb').textContent;
+    $('hTint').textContent = $('vWbT').textContent;
+    const rec = state.recording; document.querySelector('#hud .tcc').classList.toggle('rec', !!rec);
+    $('hTcLbl').textContent = rec ? '● GRAVANDO' : 'TIMECODE';
+  }
+  setInterval(syncHud, 150);
+
   // ---------- Início ----------
   let demoN = 0;
   $('connect').onclick = () => { $('mixWarn').hidden = location.protocol !== 'https:'; $('addBt').disabled = !navigator.bluetooth; $('addDlg').showModal(); };

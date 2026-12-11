@@ -20,6 +20,7 @@
       '1.13': () => [['gainDb', v[0]]],
       '1.14': () => [['iso', v[0]]],
       '10.1': () => [['recording', v[0] === 2]],
+      '1.0': () => [['fps', v[1] ? (v[0] === 24 ? '23.98' : v[0] === 30 ? '29.97' : v[0] === 60 ? '59.94' : v[0]) : String(v[0])]],
       '12.0': () => [['slate', { reel: v[0] }]],
       '12.2': () => [['slate', { scene: v }]],
       '12.3': () => [['slate', { take: v[0] }]],
@@ -176,7 +177,7 @@
       // Valores atuais
       const pull = async (path, fn) => { try { fn(await this.req('GET', path)); } catch {} };
       await Promise.all([
-        pull('/video/iso', (d) => this.handle('/video/iso', d)), pull('/video/gain', (d) => this.handle('/video/gain', d)), pull('/video/whiteBalance', (d) => this.handle('/video/whiteBalance', d)),
+        pull('/video/iso', (d) => this.handle('/video/iso', d)), pull('/system/format', (d) => this.handle('/system/format', d)), pull('/video/gain', (d) => this.handle('/video/gain', d)), pull('/video/whiteBalance', (d) => this.handle('/video/whiteBalance', d)),
         pull('/video/whiteBalanceTint', (d) => this.handle('/video/whiteBalanceTint', d)), pull('/video/shutter', (d) => this.handle('/video/shutter', d)),
         pull('/lens/iris', (d) => this.handle('/lens/iris', d)), pull('/lens/focus', (d) => this.handle('/lens/focus', d)),
         pull('/lens/zoom', (d) => this.handle('/lens/zoom', d)), pull('/transports/0/record', (d) => this.handle('/transports/0/record', d)),
@@ -211,6 +212,7 @@
         case '/lens/iris': u('iris', d.normalised); if (d.apertureNumber) u('fstop', d.apertureNumber / 100); else if (d.apertureStop != null) u('fstop', Math.sqrt(2 ** d.apertureStop)); break;
         case '/lens/zoom': u('zoom', d.normalised); break;
         case '/video/iso': u('iso', d.iso); break;
+        case '/system/format': if (d.frameRate) u('fps', String(d.frameRate).replace(/\.00$/, '')); break;
         case '/video/gain': u('gainDb', d.gain); break;
         case '/video/whiteBalance': u('wb', d.whiteBalance); break;
         case '/video/whiteBalanceTint': u('tint', d.whiteBalanceTint); break;
@@ -301,6 +303,7 @@
     constructor(log, n) { this.kind = 'Demo'; this.name = 'Demo ' + n; this.log = log; this.onUpdate = () => {}; this.onClose = () => {}; this.frames = 0; }
     async open() {
       this.outputs = Object.keys(O.OUTPUTS);
+      setTimeout(() => { this.onUpdate('fps', '24'); this.onUpdate('shutter', '180°'); this.onUpdate('iso', 800); this.onUpdate('fstop', 2.8); this.onUpdate('wb', 5600); this.onUpdate('tint', 0); }, 50);
       this.timer = setInterval(() => {
         if (this.rec) this.frames++;
         const f = this.frames, s = Math.floor(f / 24);

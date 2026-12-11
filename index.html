@@ -115,6 +115,15 @@
   .icobtn .ico{width:30px;height:30px}
   .endico{color:var(--mut);flex:none}
   .endico .ico{width:22px;height:22px}
+  #hud{position:sticky;top:57px;z-index:4;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;background:#000;border-bottom:1px solid var(--line);padding:4px}
+  #hud button{background:#0b0d11;border:0;border-radius:6px;padding:5px 2px;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0}
+  #hud small{font-size:9px;letter-spacing:.6px;color:var(--mut)}
+  #hud b{font:700 14px ui-monospace,Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  #hud .tcc{grid-column:span 1}
+  #hud .tcc.rec{background:var(--rec)}
+  #hud .tcc.rec small,#hud .tcc.rec b{color:#fff}
+  @media (max-width:520px){#hud{grid-template-columns:repeat(3,minmax(0,1fr))}#hud .tcc{grid-column:1/-1;order:-1}#hud .tcc b{font-size:20px}}
+  .navsep{flex:none;align-self:center;font-size:10px;letter-spacing:1px;color:var(--mut);padding:0 2px 0 8px;border-left:1px solid var(--line)}
   #camBar{display:flex;gap:6px;overflow-x:auto;padding:8px 14px 0}
   #camBar:empty{display:none}
   .chip{flex:none;border-radius:20px;padding:6px 12px;font-size:13px;display:flex;gap:6px;align-items:center}
@@ -130,11 +139,20 @@
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v21</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v22</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
 <div id="camBar"></div>
+<div id="hud">
+  <button data-go="rec"><small>FPS</small><b id="hFps">—</b></button>
+  <button data-go="exp"><small>OBTURADOR</small><b id="hShut">—</b></button>
+  <button data-go="lens"><small>ÍRIS</small><b id="hIris">—</b></button>
+  <button data-go="main" class="tcc"><small id="hTcLbl">TIMECODE</small><b id="hTc">--:--:--:--</b></button>
+  <button data-go="exp"><small id="hIsoLbl">ISO</small><b id="hIso">—</b></button>
+  <button data-go="exp"><small>WB</small><b id="hWb">—</b></button>
+  <button data-go="exp"><small>TINT</small><b id="hTint">—</b></button>
+</div>
 <dialog id="addDlg">
   <h3 style="margin:0 0 10px">Adicionar câmera</h3>
   <button class="pri wide" id="addBt">Bluetooth</button>
@@ -151,12 +169,13 @@
   <button data-t="zoom">Zoom e Foco</button>
   <button data-t="exp">Exposição</button>
   <button data-t="color">Cor</button>
-  <button data-t="mon">Monitor</button>
+  <span class="navsep">MENU</span>
   <button data-t="rec">Gravação</button>
+  <button data-t="mon">Monitor</button>
+  <button data-t="audio">Áudio</button>
+  <button data-t="atem">Setup</button>
   <button data-t="slate">Claquete</button>
   <button data-t="reclog">Registro REC</button>
-  <button data-t="atem">ATEM</button>
-  <button data-t="log">Log</button>
 </nav>
 
 <main>
@@ -170,7 +189,7 @@
       <div id="tc">--:--:--:--</div>
       <button id="rec">● REC</button>
     </div>
-    <div class="card">
+    <div class="card" hidden>
       <div class="stat">
         <div><b id="sIso">—</b><small id="sIsoLbl">ISO</small></div>
         <div><b id="sShut">—</b><small>Obturador</small></div>
@@ -340,6 +359,10 @@
       </div>
       <p class="hint">A câmera recusa codecs que o modelo não suporta.</p>
     </div>
+  </section>
+
+  <!-- ÁUDIO -->
+  <section id="t-audio">
     <div class="card">
       <h2>Áudio</h2>
       <div class="row"><label>Entrada L</label><input type="range" id="aL" min="0" max="1" step="0.01" value="0.5"><span class="val" id="vAL">50%</span></div>
@@ -402,17 +425,15 @@
       <h2>Entrada da ATEM de cada câmera</h2>
       <div id="atemMap"><p class="hint">Conecte uma câmera para escolher a entrada dela.</p></div>
     </div>
+      <div class="card"><h2>Log de comunicação</h2><div id="log"></div></div>
   </section>
 
   <!-- LOG -->
-  <section id="t-log">
-    <div class="card"><h2>Pacotes</h2><div id="log"></div></div>
-  </section>
 </main>
 
-<script src="protocol.js?v=21"></script>
-<script src="outputs.js?v=21"></script>
-<script src="transports.js?v=21"></script>
-<script src="app.js?v=21"></script>
+<script src="protocol.js?v=22"></script>
+<script src="outputs.js?v=22"></script>
+<script src="transports.js?v=22"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>

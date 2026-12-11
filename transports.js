@@ -119,7 +119,6 @@
         ['codec sozinho', async () => this.sendRaw(P.cmd.codec(c, v), 'tentativa 1: codec')],
         ['codec + resolução no mesmo envio', async () => this.sendRaw(cat(P.cmd.codec(c, v), fmtTo(w, h, fl)), 'tentativa 2: codec + resolução juntos')],
         ['resolução + codec no mesmo envio', async () => this.sendRaw(cat(fmtTo(w, h, fl), P.cmd.codec(c, v)), 'tentativa 3: resolução + codec juntos')],
-        ['sem off-speed', async () => { if (!(fm[4] & 4)) return false; await this.sendRaw(P.cmd.recordingFormat(fm[0], 0, fm[2], fm[3], fm[4] & ~4), 'tentativa 4: desliga off-speed'); await wait(900); await this.sendRaw(P.cmd.codec(c, v), 'tentativa 4: codec'); }],
         ['codec duas vezes', async () => { await this.sendRaw(P.cmd.codec(c, v), 'tentativa 5: codec'); await wait(150); await this.sendRaw(P.cmd.codec(c, v), 'tentativa 5: codec de novo'); }],
       ];
       for (const [name, fn] of tries) {
@@ -128,7 +127,7 @@
         for (let i = 0; i < 15 && !ok(); i++) await wait(100);
         if (ok()) { this.log('✓', `${this.name}: codec aceito (${name})`); break; }
       }
-      if (!ok()) { this.log('!', `${this.name}: a câmera não trocou de codec em nenhuma das tentativas. Copie o log e mande pra mim.`); return; }
+      if (!ok()) { this.log('!', `${this.name}: a câmera não trocou entre BRAW e ProRes. No firmware 8.1 das Pocket isso só funciona pelo menu da câmera; qualidade e resolução continuam pelo app.`); return; }
       await wait(400);
       if (this.inFmt && (this.inFmt[2] !== w || this.inFmt[3] !== h)) this.do('resolution', w, h, String(fm[0]));
     }

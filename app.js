@@ -42,7 +42,10 @@
   state.pending = [];
   async function restoreCams() {
     let btDevs = [];
-    try { if (navigator.bluetooth?.getDevices) btDevs = await navigator.bluetooth.getDevices(); } catch {}
+    const canAuto = !!navigator.bluetooth?.getDevices;
+    try { if (canAuto) btDevs = await navigator.bluetooth.getDevices(); } catch (e) { log('!', 'getDevices: ' + e.message); }
+    log('·', `reconexão automática Bluetooth: ${canAuto ? 'disponível (' + btDevs.length + ' aparelho(s) autorizados)' : 'o navegador não permite'}`);
+    if (!canAuto && saved.some((e) => e.kind === 'Bluetooth')) $('btAuto').hidden = false;
     for (const e of saved.slice()) {
       if (e.kind === 'Rede') addCam(new T.RestCam(e.host, log), { silent: true, entry: e });
       else if (e.kind === 'Demo') addCam(new T.DemoCam(log, ++demoN), { silent: true });

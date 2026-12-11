@@ -100,7 +100,7 @@
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v9</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v10</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -129,6 +129,7 @@
 </nav>
 
 <main>
+  <div class="card warn" id="btAuto" hidden>O navegador não deixa reconectar o Bluetooth sozinho depois de recarregar a página. Toque nas câmeras com ↻ lá em cima: é um toque cada, sem procurar de novo.<br><br>Para voltar <b>sozinho</b> no Chrome (computador ou Android): abra <code>chrome://flags/#enable-web-bluetooth-new-permissions-backend</code>, marque <b>Enabled</b> e reinicie o Chrome. Depois conecte as câmeras uma vez.</div>
   <div class="card warn" id="nobt" hidden>Este navegador não tem Bluetooth Web. Use o Chrome no Android ou no computador, ou o navegador Bluefy no iPhone. A conexão por rede e o modo demonstração continuam funcionando.</div>
 
   <!-- PRINCIPAL -->
@@ -345,9 +346,9 @@
   </section>
 </main>
 
-<script src="protocol.js?v=9"></script>
-<script src="outputs.js?v=9"></script>
-<script src="transports.js?v=9"></script>
-<script src="app.js?v=9"></script>
+<script src="protocol.js?v=10"></script>
+<script src="outputs.js?v=10"></script>
+<script src="transports.js?v=10"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

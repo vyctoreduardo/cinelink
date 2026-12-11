@@ -589,14 +589,13 @@
     const prevFam = state.lastCodec?.[0], cur = viewCam()?.state?.res, list = resList(c);
     const fits = cur && list.some(([, w, h]) => w === cur[0] && h === cur[1]);
     markCodec(c, v); drawRes();
-    const needSeq = cur ? !fits : (c === 2 || (prevFam != null && prevFam !== c));
+    const camFam = viewCam()?.state?.codec?.[0];
+    const needSeq = (camFam != null ? camFam !== c : prevFam != null ? prevFam !== c : c === 2) || (cur && !fits);
     if (!needSeq) { act('codec', c, v); return; }
     // Troca de família: passa por 4K DCI (vale nos dois), troca o codec e vai para a resolução padrão da família
     const tgt = c === 2 ? (list.find(([n]) => n === 'Ultra HD') || list[0]) : (lastBrawRes ? ['', ...lastBrawRes] : list.find(([n]) => n === '4K DCI') || list[0]);
-    toast(`Trocando para ${c === 2 ? 'ProRes' : 'Blackmagic RAW'}: 4K DCI → codec → ${tgt[0] || 'resolução anterior'}`);
-    act('resolution', 4096, 2160, fpsUi.fps);
-    setTimeout(() => act('codec', c, v), 2800);
-    setTimeout(() => act('resolution', tgt[1], tgt[2], fpsUi.fps), 4400);
+    toast(`Trocando para ${c === 2 ? 'ProRes' : 'Blackmagic RAW'} (${tgt[0] || 'resolução anterior'})… pode levar alguns segundos`);
+    act('codecSwitch', c, v, tgt[1], tgt[2]);
   }
   document.querySelectorAll('[data-codec]').forEach((b) => b.onclick = () => { const [c, v] = b.dataset.codec.split(',').map(Number); sendCodec(c, v); });
   const sendAudio = () => { $('vAL').textContent = Math.round($('aL').value * 100) + '%'; $('vAR').textContent = Math.round($('aR').value * 100) + '%'; actThrottled('aud', 'audio', () => [+$('aL').value, +$('aR').value]); };

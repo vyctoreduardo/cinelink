@@ -97,7 +97,43 @@
       } catch (e) { this.log('!', 'timecode: ' + e.message); }
     }
     close() { this.closed = true; this.dev?.gatt?.disconnect(); this.onClose(); }
+    async sendRaw(pkt, note) {
+      this.log('→', `${this.name} ${P.hex(pkt)}${note ? '  (' + note + ')' : ''}`);
+      if (!this.out) return;
+      while (this.busy) await new Promise((r) => setTimeout(r, 20));
+      this.busy = true;
+      try { await (this.out.writeValueWithResponse ? this.out.writeValueWithResponse(pkt) : this.out.writeValue(pkt)); }
+      catch (e) { this.log('!', 'falha ao enviar: ' + e.message); }
+      this.busy = false;
+    }
+    // Troca BRAW <-> ProRes: a câmera às vezes ignora o comando sozinho. Tenta vários jeitos e para no primeiro que a câmera confirmar.
+    async codecSwitch(c, v, w, h) {
+      const ok = () => this.inCodec && this.inCodec[0] === c;
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const cat = (...ps) => { const out = new Uint8Array(ps.reduce((n, x) => n + x.byteLength, 0)); let o = 0; for (const x of ps) { out.set(new Uint8Array(x.buffer || x), o); o += x.byteLength; } return out; };
+      const fm = (this.inFmt || this.fmt || [24, 0, w, h, 0]).slice();
+      const win = !(w === 6144 && h === 3456) && /6k/i.test(this.model || '') && !(c === 2 && (w === 3840 || w === 1920));
+      const fmtTo = (ww, hh, flags) => P.cmd.recordingFormat(fm[0], fm[1], ww, hh, flags);
+      const fl = (fm[4] & ~2 & ~16) | (win ? 16 : 0);
+      const tries = [
+        ['codec sozinho', async () => this.sendRaw(P.cmd.codec(c, v), 'tentativa 1: codec')],
+        ['codec + resolução no mesmo envio', async () => this.sendRaw(cat(P.cmd.codec(c, v), fmtTo(w, h, fl)), 'tentativa 2: codec + resolução juntos')],
+        ['resolução + codec no mesmo envio', async () => this.sendRaw(cat(fmtTo(w, h, fl), P.cmd.codec(c, v)), 'tentativa 3: resolução + codec juntos')],
+        ['sem off-speed', async () => { if (!(fm[4] & 4)) return false; await this.sendRaw(P.cmd.recordingFormat(fm[0], 0, fm[2], fm[3], fm[4] & ~4), 'tentativa 4: desliga off-speed'); await wait(900); await this.sendRaw(P.cmd.codec(c, v), 'tentativa 4: codec'); }],
+        ['codec duas vezes', async () => { await this.sendRaw(P.cmd.codec(c, v), 'tentativa 5: codec'); await wait(150); await this.sendRaw(P.cmd.codec(c, v), 'tentativa 5: codec de novo'); }],
+      ];
+      for (const [name, fn] of tries) {
+        if (ok()) break;
+        const r = await fn(); if (r === false) continue;
+        for (let i = 0; i < 15 && !ok(); i++) await wait(100);
+        if (ok()) { this.log('✓', `${this.name}: codec aceito (${name})`); break; }
+      }
+      if (!ok()) { this.log('!', `${this.name}: a câmera não trocou de codec em nenhuma das tentativas. Copie o log e mande pra mim.`); return; }
+      await wait(400);
+      if (this.inFmt && (this.inFmt[2] !== w || this.inFmt[3] !== h)) this.do('resolution', w, h, String(fm[0]));
+    }
     async do(action, ...a) {
+      if (action === 'codecSwitch') return this.codecSwitch(...a);
       const map = {
         focus: () => P.cmd.focus(a[0]), autoFocus: () => P.cmd.autoFocus(), iris: () => P.cmd.irisNorm(a[0]), fstop: () => P.cmd.fstop(a[0]),
         autoIris: () => P.cmd.autoIris(), zoom: () => P.cmd.zoomNorm(a[0]), ois: () => P.cmd.ois(a[0]),
@@ -335,6 +371,8 @@
         } else if (action === 'resolution') {
           await this.req('PUT', '/system/format', { recordResolution: { width: a[0], height: a[1] } });
           this.onUpdate('res', [a[0], a[1]]);
+        } else if (action === 'codecSwitch') {
+          await this.do('codec', a[0], a[1]); await this.do('resolution', a[2], a[3]);
         } else if (action === 'codec') {
           const [c, v] = a; const s = c === 3 ? BRAW_REST[v] : PRORES_REST[v];
           if (s) { await this.req('PUT', '/system/codecFormat', { codec: s }); this.onUpdate('codec', [c, v]); }
@@ -379,7 +417,7 @@
         record: () => { this.rec = a[0]; u('recording', a[0]); },
         monitor: () => u('mon', { out: a[0], key: a[1], on: a[2] }), focus: () => u('focus', a[0]), iris: () => u('iris', a[0]), fstop: () => u('fstop', a[0]),
         iso: () => u('iso', a[0]), gainDb: () => u('gainDb', a[0]), wb: () => { u('wb', a[0]); u('tint', a[1]); },
-        fps: () => { u('fps', String(a[0])); u('offSpeed', +a[1] || 0); }, resolution: () => u('res', [a[0], a[1]]), codec: () => u('codec', [a[0], a[1]]), dynamicRange: () => u('dr', a[0]),
+        fps: () => { u('fps', String(a[0])); u('offSpeed', +a[1] || 0); }, resolution: () => u('res', [a[0], a[1]]), codec: () => u('codec', [a[0], a[1]]), codecSwitch: () => { u('codec', [a[0], a[1]]); u('res', [a[2], a[3]]); }, dynamicRange: () => u('dr', a[0]),
         shutterAngle: () => u('shutter', a[0] + '°'), shutterSpeed: () => u('shutter', '1/' + a[0]),
       }[action] || (() => {}))();
     }

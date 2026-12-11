@@ -32,11 +32,29 @@
 
   // ---------------- Bluetooth ----------------
   class BleCam {
-    constructor(log) { this.kind = 'Bluetooth'; this.log = log; this.queue = []; this.busy = false; this.onUpdate = () => {}; this.onClose = () => {}; }
+    constructor(log, device = null, nameHint = '') {
+      this.kind = 'Bluetooth'; this.log = log; this.device = device; this.nameHint = nameHint;
+      this.queue = []; this.busy = false; this.onUpdate = () => {}; this.onClose = () => {};
+    }
     async open() {
-      const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [P.UUID.service] }], optionalServices: [0x180a] });
-      this.dev = dev; this.name = dev.name || 'Câmera BT';
-      dev.addEventListener('gattserverdisconnected', () => { this.out = null; this.onClose(); });
+      const filters = this.nameHint ? [{ name: this.nameHint, services: [P.UUID.service] }, { services: [P.UUID.service] }] : [{ services: [P.UUID.service] }];
+      const dev = this.device || await navigator.bluetooth.requestDevice({ filters, optionalServices: [0x180a] });
+      this.dev = dev; this.id = dev.id; this.name = dev.name || this.nameHint || 'Câmera BT';
+      dev.addEventListener('gattserverdisconnected', () => this.onDrop());
+      await this.connectGatt(dev);
+    }
+    // Se o Bluetooth cair (câmera longe, desligou), tenta reconectar sozinho algumas vezes
+    async onDrop() {
+      this.out = null;
+      if (this.closed || this.retrying) return;
+      this.retrying = true; this.onUpdate('link', 'reconectando');
+      for (let i = 0; i < 6 && !this.closed; i++) {
+        await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
+        try { await this.connectGatt(this.dev); this.retrying = false; this.onUpdate('link', 'ok'); this.log('✓', this.name + ' reconectada'); return; } catch (e) { this.log('!', `${this.name}: tentativa ${i + 1} — ${e.message}`); }
+      }
+      this.retrying = false; if (!this.closed) this.onClose();
+    }
+    async connectGatt(dev) {
       const svc = await (await dev.gatt.connect()).getPrimaryService(P.UUID.service);
       this.out = await svc.getCharacteristic(P.UUID.outgoing);
       this.mon = {};
@@ -69,7 +87,7 @@
         });
       } catch (e) { this.log('!', 'timecode: ' + e.message); }
     }
-    close() { this.dev?.gatt?.disconnect(); }
+    close() { this.closed = true; this.dev?.gatt?.disconnect(); this.onClose(); }
     async do(action, ...a) {
       const map = {
         focus: () => P.cmd.focus(a[0]), autoFocus: () => P.cmd.autoFocus(), iris: () => P.cmd.irisNorm(a[0]), fstop: () => P.cmd.fstop(a[0]),

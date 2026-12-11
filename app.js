@@ -30,10 +30,35 @@
   }
 
   // ---------- Câmeras ----------
-  async function addCam(cam) {
+  // Câmeras salvas: voltam sozinhas quando a página recarrega
+  const saved = JSON.parse(localStorage.getItem('savedCams') || '[]');
+  const keyOf = (e) => e.kind + ':' + (e.host || e.id || e.name);
+  function persist() { localStorage.setItem('savedCams', JSON.stringify(saved)); }
+  function remember(cam) {
+    const e = { kind: cam.kind, host: cam.host, id: cam.id, name: cam.name };
+    const i = saved.findIndex((x) => keyOf(x) === keyOf(e)); if (i >= 0) saved[i] = e; else saved.push(e); persist();
+  }
+  function forget(cam) { const k = keyOf({ kind: cam.kind, host: cam.host, id: cam.id, name: cam.name }); const i = saved.findIndex((x) => keyOf(x) === k); if (i >= 0) { saved.splice(i, 1); persist(); } }
+  state.pending = [];
+  async function restoreCams() {
+    let btDevs = [];
+    try { if (navigator.bluetooth?.getDevices) btDevs = await navigator.bluetooth.getDevices(); } catch {}
+    for (const e of saved.slice()) {
+      if (e.kind === 'Rede') addCam(new T.RestCam(e.host, log), { silent: true, entry: e });
+      else if (e.kind === 'Demo') addCam(new T.DemoCam(log, ++demoN), { silent: true });
+      else if (e.kind === 'Bluetooth') {
+        const dev = btDevs.find((d) => d.id === e.id);
+        if (dev) addCam(new T.BleCam(log, dev), { silent: true, entry: e });
+        else { state.pending.push(e); drawCams(); }
+      }
+    }
+  }
+
+  async function addCam(cam, opt = {}) {
     cam.onUpdate = (k, v) => {
       if (k === 'mon') { cam.mon = cam.mon || {}; (cam.mon[v.out] = cam.mon[v.out] || {})[v.key] = v.on; if (cam === viewCam()) drawMonitor(); return; }
       if (k === 'slate') { Object.assign(slateOf(cam), Object.fromEntries(Object.entries(v).filter(([, x]) => x != null && x !== ''))); saveSlates(); if (cam === viewCam()) fillSlate(); return; }
+      if (k === 'link') { cam.reconnecting = v === 'reconectando'; drawCams(); return; }
       cam.state = cam.state || {};
       if (k === 'recording' && !!v !== !!cam.state.recording) recTransition(cam, !!v);
       cam.state[k] = v; if (cam === viewCam()) applyUpdate(k, v); drawCams();
@@ -42,17 +67,27 @@
     try {
       $('camName').textContent = 'conectando…';
       await cam.open();
-      state.cams.push(cam); drawCams(); fillSlate(); log('✓', cam.name + ' conectada por ' + cam.kind);
-      $('addDlg').close();
+      state.pending = state.pending.filter((p) => p !== opt.entry);
+      state.cams.push(cam); remember(cam); drawCams(); fillSlate(); log('✓', cam.name + ' conectada por ' + cam.kind);
+      if ($('addDlg').open) $('addDlg').close();
     } catch (e) {
-      log('!', e.message);
-      if (e.name !== 'NotFoundError') alert('Não foi possível conectar: ' + e.message);
+      log('!', (cam.name || '') + ' ' + e.message);
+      if (opt.entry && !state.pending.includes(opt.entry)) state.pending.push(opt.entry);
+      if (!opt.silent && e.name !== 'NotFoundError') alert('Não foi possível conectar: ' + e.message);
       drawCams();
     }
   }
   function viewCam() { return state.target === 'all' ? state.cams[0] : state.target; }
   function drawCams() {
     const bar = $('camBar'); bar.innerHTML = '';
+    for (const p of state.pending) {
+      const b = document.createElement('button'); b.className = 'chip'; b.innerHTML = `↻ ${p.name || p.host} <small style="opacity:.6">toque para reconectar</small><span class="x">✕</span>`;
+      b.onclick = (ev) => {
+        if (ev.target.classList.contains('x')) { state.pending = state.pending.filter((x) => x !== p); const i = saved.indexOf(p); if (i >= 0) { saved.splice(i, 1); persist(); } drawCams(); return; }
+        addCam(p.kind === 'Rede' ? new T.RestCam(p.host, log) : new T.BleCam(log, null, p.name), { entry: p });
+      };
+      bar.appendChild(b);
+    }
     $('dot').classList.toggle('on', state.cams.length > 0);
     $('camName').textContent = state.cams.length ? (state.target === 'all' ? `${state.cams.length} câmera(s)` : state.target.name) : 'nenhuma câmera';
     if (!state.cams.length) return;
@@ -63,8 +98,8 @@
     };
     if (state.cams.length > 1) mk('Todas', state.target === 'all', () => selectCam('all'));
     state.cams.forEach((c) => {
-      const b = mk(`${c.state?.recording ? '🔴 ' : ''}${c.name} <small style="opacity:.6">${c.kind}</small><span class="x">✕</span>`, state.target === c || state.cams.length === 1, (e) => {
-        if (e.target.classList.contains('x')) { if (confirm('Desconectar ' + c.name + '?')) c.close(); } else selectCam(c);
+      const b = mk(`${c.state?.recording ? '🔴 ' : ''}${c.reconnecting ? '↻ ' : ''}${c.name} <small style="opacity:.6">${c.kind}</small><span class="x">✕</span>`, state.target === c || state.cams.length === 1, (e) => {
+        if (e.target.classList.contains('x')) { if (confirm('Desconectar ' + c.name + '?')) { forget(c); c.close(); } } else selectCam(c);
       }, c);
     });
     drawTallyBanner(); drawAtemMap(); drawMonitor();
@@ -546,7 +581,8 @@
   $('hostIn').value = localStorage.getItem('lastHost') || '';
   $('addDemo').onclick = () => addCam(new T.DemoCam(log, ++demoN));
   if (!navigator.bluetooth) $('nobt').hidden = false;
-  if (location.hash === '#demo') addCam(new T.DemoCam(log, ++demoN));
+  if (location.hash === '#demo' && !saved.some((e) => e.kind === 'Demo')) addCam(new T.DemoCam(log, ++demoN));
+  restoreCams();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
   // recarrega uma vez quando uma versão nova do app assume
   if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!window.__reloaded) { window.__reloaded = true; location.reload(); } });

@@ -44,6 +44,9 @@ Exportar:
 - **Tempo real no Google Planilhas**: crie uma planilha e abra Extensões → Apps Script. Cole o código abaixo e use Implantar → Nova implantação → App da Web, com acesso para "Qualquer pessoa". Depois cole a URL `/exec` no campo do app e toque em Testar.
 
 ```javascript
+// CineLink → Google Planilhas
+// Uma aba por projeto. Linhas agrupadas por câmera (cor por câmera).
+// O bloco "Cruzamento" (ID, Data ISO, Início ISO, Projeto, Câmera ID...) não muda: é o que une com o app de descarga.
 function doPost(e) {
   gravar(JSON.parse(e.postData.contents));
   return ContentService.createTextOutput('ok');
@@ -53,7 +56,7 @@ function doGet(e) {
   gravar(JSON.parse(e.parameter.d));
   return ContentService.createTextOutput('CineLink OK: linha gravada. Pode fechar esta aba.');
 }
-// Uma aba por projeto. Colunas casadas pelo nome do cabeçalho.
+const CORES = ['#dbeafe', '#dcfce7', '#fef3c7', '#fce7f3', '#ede9fe', '#ccfbf1', '#ffedd5', '#e2e8f0'];
 function gravar(d) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -61,20 +64,48 @@ function gravar(d) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const nome = String(d.sheet || 'REC').replace(/[\[\]*?\/\\:]/g, ' ').trim().slice(0, 90) || 'REC';
     const sh = ss.getSheetByName(nome) || ss.insertSheet(nome);
-    if (sh.getLastRow() === 0) {
-      sh.appendRow(['id'].concat(d.columns.map((c) => c[1])));
-      sh.setFrozenRows(1);
+    // lê o que já existe (por nome de coluna)
+    const old = sh.getLastRow() > 0 ? sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues() : [];
+    const oldHead = old.length ? old[0].map(String) : [];
+    const head = d.columns.map((c) => c[1]);
+    oldHead.forEach((h) => { if (h && head.indexOf(h) < 0) head.push(h); });
+    const rows = old.slice(1).map((r) => { const o = {}; oldHead.forEach((h, i) => { o[h] = r[i]; }); return o; });
+    const novo = {}; d.columns.forEach((c) => { novo[c[1]] = d.row[c[0]] == null ? '' : String(d.row[c[0]]); });
+    const i = rows.findIndex((r) => String(r['ID']) === String(novo['ID']));
+    if (i >= 0) rows[i] = Object.assign(rows[i], novo); else rows.push(novo);
+    // agrupa por câmera, depois pela hora de início
+    rows.sort((a, b) => String(a['Câmera']).localeCompare(String(b['Câmera']), 'pt', { numeric: true }) || String(a['Início ISO']).localeCompare(String(b['Início ISO'])));
+    const vals = [head].concat(rows.map((r) => head.map((h) => (r[h] == null ? '' : r[h]))));
+    // escreve tudo como texto (TC e datas não viram outra coisa)
+    if (sh.getFilter()) sh.getFilter().remove();
+    sh.clear();
+    const all = sh.getRange(1, 1, vals.length, head.length);
+    all.setNumberFormat('@').setValues(vals).setVerticalAlignment('middle').setFontFamily('Arial').setFontSize(10);
+    const cross = head.indexOf('ID') + 1;
+    sh.getRange(1, 1, 1, head.length).setBackground('#0f1d38').setFontColor('#ffffff').setFontWeight('bold').setWrap(true);
+    if (cross > 0) sh.getRange(1, cross, 1, head.length - cross + 1).setBackground('#475569');
+    sh.setRowHeight(1, 34);
+    sh.setFrozenRows(1);
+    sh.setFrozenColumns(Math.min(2, head.length));
+    // cor por câmera + linha grossa entre câmeras
+    const cams = [];
+    let prev = null;
+    rows.forEach((r, k) => {
+      const c = String(r['Câmera']);
+      if (cams.indexOf(c) < 0) cams.push(c);
+      const line = sh.getRange(k + 2, 1, 1, head.length);
+      line.setBackground(CORES[cams.indexOf(c) % CORES.length]);
+      if (prev !== null && c !== prev) line.setBorder(true, null, null, null, null, null, '#0f1d38', SpreadsheetApp.BorderStyle.SOLID_THICK);
+      prev = c;
+    });
+    if (rows.length) {
+      sh.getRange(2, 1, rows.length, 1).setFontWeight('bold');
+      const bom = head.indexOf('Bom take') + 1;
+      if (bom) sh.getRange(2, bom, rows.length, 1).setHorizontalAlignment('center').setFontColor('#15803d').setFontWeight('bold');
+      if (cross > 0) sh.getRange(2, cross, rows.length, head.length - cross + 1).setFontColor('#64748b');
     }
-    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
-    d.columns.forEach((c) => { if (head.indexOf(c[1]) < 0) { head.push(c[1]); sh.getRange(1, head.length).setValue(c[1]); } });
-    sh.getRange(1, 1, 1, head.length).setFontWeight('bold');
-    const val = {}; d.columns.forEach((c) => { val[c[1]] = d.row[c[0]] == null ? '' : d.row[c[0]]; });
-    const row = head.map((h) => h === 'id' ? d.row.id : (h in val ? val[h] : ''));
-    const n = sh.getLastRow() - 1;
-    const ids = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map((r) => String(r[0])) : [];
-    const i = ids.indexOf(String(d.row.id));
-    if (i >= 0) sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
-    else sh.appendRow(row);
+    sh.getRange(1, 1, vals.length, head.length).createFilter();
+    sh.autoResizeColumns(1, head.length);
   } finally {
     lock.releaseLock();
   }

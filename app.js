@@ -880,14 +880,22 @@
   };
 
   // ---------- Registro de gravações ----------
+  // Ordem pensada para leitura; o bloco "Cruzamento" (a partir de ID) é estável para unir com o app de descarga.
   const COLS = [
-    ['date', 'Data'], ['start', 'Início'], ['end', 'Fim'], ['duration', 'Duração'], ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'],
-    ['camName', 'Câmera'], ['model', 'Modelo'], ['conn', 'Conexão'], ['project', 'Projeto'], ['camera', 'Câmera ID'], ['operator', 'Operador'],
-    ['director', 'Diretor'], ['reel', 'Rolo'], ['scene', 'Cena'], ['take', 'Take'], ['shot', 'Plano'], ['location', 'Int/Ext'], ['time', 'Dia/Noite'],
-    ['takeType', 'Tipo de take'], ['goodTake', 'Bom take'], ['clip', 'Clip'], ['iso', 'ISO'], ['shutter', 'Obturador'], ['wb', 'WB'], ['iris', 'Íris'],
-    ['onAir', 'No ar (ATEM)'], ['lens', 'Lente'], ['filter', 'Filtro'], ['note', 'Observação'],
-    ['dateIso', 'Data ISO'], ['fps', 'FPS'], ['codec', 'Codec'], ['res', 'Resolução'], ['startIso', 'Início ISO'],
+    ['camLabel', 'Câmera'], ['clip', 'Clip'], ['filePrefix', 'Prefixo do arquivo'], ['scene', 'Cena'], ['take', 'Take'], ['goodTake', 'Bom take'],
+    ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['date', 'Data'], ['start', 'Início'], ['end', 'Fim'],
+    ['reel', 'Rolo'], ['shot', 'Plano'], ['location', 'Int/Ext'], ['time', 'Dia/Noite'], ['takeType', 'Tipo de take'], ['lens', 'Lente'], ['filter', 'Filtro'],
+    ['iso', 'ISO'], ['shutter', 'Obturador'], ['wb', 'WB'], ['iris', 'Íris'], ['fps', 'FPS'], ['codec', 'Codec'], ['res', 'Resolução'],
+    ['onAir', 'No ar (ATEM)'], ['operator', 'Operador'], ['director', 'Diretor'], ['note', 'Observação'],
+    ['id', 'ID'], ['dateIso', 'Data ISO'], ['startIso', 'Início ISO'], ['project', 'Projeto'], ['camera', 'Câmera ID'], ['camName', 'Câmera (Bluetooth)'], ['model', 'Modelo'], ['conn', 'Conexão'],
   ];
+  // Nome da câmera = o "Câmera (ID)" da claquete (ex.: A); se vazio, o nome do aparelho.
+  function derive(e) {
+    e.camLabel = e.camera || e.camName || '';
+    const id = String(e.camera || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    e.filePrefix = id ? id + String(e.reel ?? 1).padStart(3, '0') : '';
+    return e;
+  }
   const codecTxt = (c) => (Array.isArray(c) && document.querySelector(`[data-codec="${c[0]},${c[1]}"]`)?.textContent) || '';
   const resTxt = (r) => Array.isArray(r) && r[0] ? (RES_NAME[r[0] + 'x' + r[1]] ? `${RES_NAME[r[0] + 'x' + r[1]]} (${r[0]}x${r[1]})` : `${r[0]}x${r[1]}`) : '';
   const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -929,7 +937,7 @@
       dateIso: isoDate(s0.t), startIso: s0.t.toISOString(), fps: st.fps || '', codec: codecTxt(st.codec), res: resTxt(st.res),
       iso: st.iso ?? '', shutter: st.shutter ?? '', wb: st.wb ? st.wb + 'K' : '', iris: st.fstop ? 'f/' + (+st.fstop).toFixed(1) : '', onAir: s0.onAir ? 'Sim' : '',
     };
-    recLog.push(e); saveLog(); sendLive(e); drawLog();
+    derive(e); recLog.push(e); saveLog(); sendLive(e); drawLog();
     log('●', `${cam.name}: REC registrado (cena ${sl.scene} take ${sl.take})`);
     if ($('autoTake').checked) {
       sl.take = Math.min(99, (+sl.take || 1) + 1); sl.goodTake = false; saveSlates(); cam.do('slate', sl);
@@ -939,7 +947,7 @@
   function saveLog() { localStorage.setItem('recLog', JSON.stringify(recLog)); }
   function drawLog() {
     $('logCount').textContent = recLog.length ? `· ${recLog.length}` : '';
-    const show = ['date', 'start', 'duration', 'tcIn', 'camName', 'camera', 'operator', 'scene', 'take', 'shot', 'goodTake', 'clip', 'iso', 'onAir', 'note'];
+    const show = ['date', 'start', 'duration', 'tcIn', 'camLabel', 'operator', 'scene', 'take', 'shot', 'goodTake', 'clip', 'iso', 'onAir', 'note'];
     const cols = COLS.filter(([k]) => show.includes(k));
     const esc = (x) => String(x ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
     $('recTable').innerHTML = `<tr>${cols.map(([, h]) => `<th>${h}</th>`).join('')}</tr>` + recLog.slice().reverse().map((e) =>
@@ -950,6 +958,7 @@
     });
   }
   function toCsv(rows) {
+    rows.forEach(derive);
     const q = (v) => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
     return '﻿' + [COLS.map(([, h]) => q(h)).join(';'), ...rows.map((e) => COLS.map(([k]) => q(e[k])).join(';'))].join('\r\n');
   }
@@ -959,6 +968,7 @@
     a.download = `registro-rec-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
   };
   $('expCopy').onclick = async () => {
+    recLog.forEach(derive);
     const tsv = [COLS.map(([, h]) => h).join('\t'), ...recLog.map((e) => COLS.map(([k]) => String(e[k] ?? '').replace(/\t|\n/g, ' ')).join('\t'))].join('\n');
     try { await navigator.clipboard.writeText(tsv); $('liveStatus').textContent = `${recLog.length} linha(s) copiada(s). Cole na planilha.`; } catch (e) { $('liveStatus').textContent = 'Não consegui copiar: ' + e.message; }
   };
@@ -967,6 +977,7 @@
   $('sheetUrl').value = localStorage.getItem('sheetUrl') || '';
   $('sheetUrl').onchange = () => localStorage.setItem('sheetUrl', $('sheetUrl').value.trim());
   function sendLive(e) {
+    derive(e);
     sendLiveAll();
     const url = $('sheetUrl').value.trim();
     if (url) fetch(url, { method: 'POST', mode: 'no-cors', credentials: 'omit', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ sheet: e.project || activeProject() || 'REC', columns: COLS, row: e }) })

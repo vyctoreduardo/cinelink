@@ -274,7 +274,7 @@
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v42</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v43</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -586,7 +586,7 @@
       <p class="hint" id="slateHint">Cada câmera tem a sua claquete. Escolha a câmera na barra de cima.</p>
       <div class="form">
         <label>Projeto<input data-f="project" maxlength="29"></label>
-        <label>Câmera (ID)<input data-f="camera" maxlength="29" placeholder="A"></label>
+        <label>Câmera (nome na planilha)<input data-f="camera" maxlength="29" placeholder="A"></label>
         <label>Operador<input data-f="operator" maxlength="29"></label>
         <label>Diretor<input data-f="director" maxlength="28"></label>
         <label>Rolo<input data-f="reel" type="number" min="1" max="999" value="1"></label>
@@ -633,7 +633,10 @@
         </ol>
         <p class="hint">Se mudar o código depois, use <b>Implantar → Gerenciar implantações → editar → Nova versão</b>, senão o Google continua rodando o antigo.</p>
         <div class="row"><button class="pri" id="gsCopy">Copiar código</button></div>
-        <pre id="gsCode" class="gsc">function doPost(e) {
+        <pre id="gsCode" class="gsc">// CineLink → Google Planilhas
+// Uma aba por projeto. Linhas agrupadas por câmera (cor por câmera).
+// O bloco "Cruzamento" (ID, Data ISO, Início ISO, Projeto, Câmera ID...) não muda: é o que une com o app de descarga.
+function doPost(e) {
   gravar(JSON.parse(e.postData.contents));
   return ContentService.createTextOutput('ok');
 }
@@ -642,7 +645,7 @@ function doGet(e) {
   gravar(JSON.parse(e.parameter.d));
   return ContentService.createTextOutput('CineLink OK: linha gravada. Pode fechar esta aba.');
 }
-// Uma aba por projeto. Colunas casadas pelo nome do cabeçalho.
+const CORES = ['#dbeafe', '#dcfce7', '#fef3c7', '#fce7f3', '#ede9fe', '#ccfbf1', '#ffedd5', '#e2e8f0'];
 function gravar(d) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -650,20 +653,48 @@ function gravar(d) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const nome = String(d.sheet || 'REC').replace(/[\[\]*?\/\\:]/g, ' ').trim().slice(0, 90) || 'REC';
     const sh = ss.getSheetByName(nome) || ss.insertSheet(nome);
-    if (sh.getLastRow() === 0) {
-      sh.appendRow(['id'].concat(d.columns.map((c) =&gt; c[1])));
-      sh.setFrozenRows(1);
+    // lê o que já existe (por nome de coluna)
+    const old = sh.getLastRow() &gt; 0 ? sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues() : [];
+    const oldHead = old.length ? old[0].map(String) : [];
+    const head = d.columns.map((c) =&gt; c[1]);
+    oldHead.forEach((h) =&gt; { if (h &amp;&amp; head.indexOf(h) &lt; 0) head.push(h); });
+    const rows = old.slice(1).map((r) =&gt; { const o = {}; oldHead.forEach((h, i) =&gt; { o[h] = r[i]; }); return o; });
+    const novo = {}; d.columns.forEach((c) =&gt; { novo[c[1]] = d.row[c[0]] == null ? '' : String(d.row[c[0]]); });
+    const i = rows.findIndex((r) =&gt; String(r['ID']) === String(novo['ID']));
+    if (i &gt;= 0) rows[i] = Object.assign(rows[i], novo); else rows.push(novo);
+    // agrupa por câmera, depois pela hora de início
+    rows.sort((a, b) =&gt; String(a['Câmera']).localeCompare(String(b['Câmera']), 'pt', { numeric: true }) || String(a['Início ISO']).localeCompare(String(b['Início ISO'])));
+    const vals = [head].concat(rows.map((r) =&gt; head.map((h) =&gt; (r[h] == null ? '' : r[h]))));
+    // escreve tudo como texto (TC e datas não viram outra coisa)
+    if (sh.getFilter()) sh.getFilter().remove();
+    sh.clear();
+    const all = sh.getRange(1, 1, vals.length, head.length);
+    all.setNumberFormat('@').setValues(vals).setVerticalAlignment('middle').setFontFamily('Arial').setFontSize(10);
+    const cross = head.indexOf('ID') + 1;
+    sh.getRange(1, 1, 1, head.length).setBackground('#0f1d38').setFontColor('#ffffff').setFontWeight('bold').setWrap(true);
+    if (cross &gt; 0) sh.getRange(1, cross, 1, head.length - cross + 1).setBackground('#475569');
+    sh.setRowHeight(1, 34);
+    sh.setFrozenRows(1);
+    sh.setFrozenColumns(Math.min(2, head.length));
+    // cor por câmera + linha grossa entre câmeras
+    const cams = [];
+    let prev = null;
+    rows.forEach((r, k) =&gt; {
+      const c = String(r['Câmera']);
+      if (cams.indexOf(c) &lt; 0) cams.push(c);
+      const line = sh.getRange(k + 2, 1, 1, head.length);
+      line.setBackground(CORES[cams.indexOf(c) % CORES.length]);
+      if (prev !== null &amp;&amp; c !== prev) line.setBorder(true, null, null, null, null, null, '#0f1d38', SpreadsheetApp.BorderStyle.SOLID_THICK);
+      prev = c;
+    });
+    if (rows.length) {
+      sh.getRange(2, 1, rows.length, 1).setFontWeight('bold');
+      const bom = head.indexOf('Bom take') + 1;
+      if (bom) sh.getRange(2, bom, rows.length, 1).setHorizontalAlignment('center').setFontColor('#15803d').setFontWeight('bold');
+      if (cross &gt; 0) sh.getRange(2, cross, rows.length, head.length - cross + 1).setFontColor('#64748b');
     }
-    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
-    d.columns.forEach((c) =&gt; { if (head.indexOf(c[1]) &lt; 0) { head.push(c[1]); sh.getRange(1, head.length).setValue(c[1]); } });
-    sh.getRange(1, 1, 1, head.length).setFontWeight('bold');
-    const val = {}; d.columns.forEach((c) =&gt; { val[c[1]] = d.row[c[0]] == null ? '' : d.row[c[0]]; });
-    const row = head.map((h) =&gt; h === 'id' ? d.row.id : (h in val ? val[h] : ''));
-    const n = sh.getLastRow() - 1;
-    const ids = n &gt; 0 ? sh.getRange(2, 1, n, 1).getValues().map((r) =&gt; String(r[0])) : [];
-    const i = ids.indexOf(String(d.row.id));
-    if (i &gt;= 0) sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
-    else sh.appendRow(row);
+    sh.getRange(1, 1, vals.length, head.length).createFilter();
+    sh.autoResizeColumns(1, head.length);
   } finally {
     lock.releaseLock();
   }
@@ -696,9 +727,9 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=42"></script>
-<script src="outputs.js?v=42"></script>
-<script src="transports.js?v=42"></script>
-<script src="app.js?v=42"></script>
+<script src="protocol.js?v=43"></script>
+<script src="outputs.js?v=43"></script>
+<script src="transports.js?v=43"></script>
+<script src="app.js?v=43"></script>
 </body>
 </html>

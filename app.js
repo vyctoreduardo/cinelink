@@ -987,6 +987,11 @@
   function sendLiveAll() {
     if (typeof atem !== 'undefined' && atem.ws?.readyState === 1) atem.ws.send(JSON.stringify({ type: 'recLog', csv: toCsv(recLog), count: recLog.length }));
   }
+  let gsKey = localStorage.getItem('gsKey');
+  if (!gsKey) { gsKey = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('gsKey', gsKey); }
+  $('gsCode').textContent = $('gsCode').textContent.replace('__CHAVE__', gsKey);
+  $('gsKey').textContent = gsKey;
+  $('gsKeyCopy').onclick = async () => { try { await navigator.clipboard.writeText(gsKey); toast('Chave copiada'); } catch (e) { toast('Copie a chave manualmente', true); } };
   $('gsCopy').onclick = async () => {
     try { await navigator.clipboard.writeText($('gsCode').textContent); toast('Código copiado. Cole no Apps Script.'); }
     catch (e) { const r = document.createRange(); r.selectNodeContents($('gsCode')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Código selecionado: copie com Ctrl+C / Copiar.'); }

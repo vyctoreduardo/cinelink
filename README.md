@@ -51,7 +51,18 @@ function doPost(e) {
   gravar(JSON.parse(e.postData.contents));
   return ContentService.createTextOutput('ok');
 }
+// Chave de leitura (o app de descarga usa ?ler=NomeDaAba&chave=...). Gerada pelo CineLink.
+const CHAVE = '__CHAVE__';
+function json(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function doGet(e) {
+  if (e.parameter.ler != null || e.parameter.abas != null) {
+    if (!CHAVE || e.parameter.chave !== CHAVE) return json({ erro: 'chave inválida' });
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (e.parameter.abas != null) return json({ abas: ss.getSheets().map((s) => s.getName()) });
+    const sh = ss.getSheetByName(e.parameter.ler);
+    if (!sh) return json({ erro: 'aba não encontrada' });
+    return json({ linhas: sh.getDataRange().getDisplayValues() });
+  }
   if (!e.parameter.d) return ContentService.createTextOutput('CineLink: o script está funcionando. Agora toque em Testar no app.');
   gravar(JSON.parse(e.parameter.d));
   return ContentService.createTextOutput('CineLink OK: linha gravada. Pode fechar esta aba.');

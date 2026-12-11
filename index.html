@@ -274,7 +274,7 @@
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v43</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v44</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -633,6 +633,7 @@
         </ol>
         <p class="hint">Se mudar o código depois, use <b>Implantar → Gerenciar implantações → editar → Nova versão</b>, senão o Google continua rodando o antigo.</p>
         <div class="row"><button class="pri" id="gsCopy">Copiar código</button></div>
+        <p class="hint">Chave de leitura (para o app de descarga ler a planilha): <code id="gsKey"></code> <button id="gsKeyCopy">Copiar chave</button></p>
         <pre id="gsCode" class="gsc">// CineLink → Google Planilhas
 // Uma aba por projeto. Linhas agrupadas por câmera (cor por câmera).
 // O bloco "Cruzamento" (ID, Data ISO, Início ISO, Projeto, Câmera ID...) não muda: é o que une com o app de descarga.
@@ -640,7 +641,18 @@ function doPost(e) {
   gravar(JSON.parse(e.postData.contents));
   return ContentService.createTextOutput('ok');
 }
+// Chave de leitura (o app de descarga usa ?ler=NomeDaAba&amp;chave=...). Gerada pelo CineLink.
+const CHAVE = '__CHAVE__';
+function json(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function doGet(e) {
+  if (e.parameter.ler != null || e.parameter.abas != null) {
+    if (!CHAVE || e.parameter.chave !== CHAVE) return json({ erro: 'chave inválida' });
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (e.parameter.abas != null) return json({ abas: ss.getSheets().map((s) =&gt; s.getName()) });
+    const sh = ss.getSheetByName(e.parameter.ler);
+    if (!sh) return json({ erro: 'aba não encontrada' });
+    return json({ linhas: sh.getDataRange().getDisplayValues() });
+  }
   if (!e.parameter.d) return ContentService.createTextOutput('CineLink: o script está funcionando. Agora toque em Testar no app.');
   gravar(JSON.parse(e.parameter.d));
   return ContentService.createTextOutput('CineLink OK: linha gravada. Pode fechar esta aba.');
@@ -727,9 +739,9 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=43"></script>
-<script src="outputs.js?v=43"></script>
-<script src="transports.js?v=43"></script>
-<script src="app.js?v=43"></script>
+<script src="protocol.js?v=44"></script>
+<script src="outputs.js?v=44"></script>
+<script src="transports.js?v=44"></script>
+<script src="app.js?v=44"></script>
 </body>
 </html>

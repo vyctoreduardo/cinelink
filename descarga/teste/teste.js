@@ -10,13 +10,20 @@ const T = path.join(__dirname, 'tmp');
 fs.rmSync(T, { recursive: true, force: true });
 const VOL = path.join(T, 'Volumes');
 const mk = (p) => fs.mkdirSync(p, { recursive: true });
-['CARTAO_A', 'CARTAO_B', 'HD1', 'HD2', 'HD3'].forEach((v) => mk(path.join(VOL, v)));
+['CARTAO_A', 'CARTAO_B', 'CARTAO_C', 'CARTAO_D', 'HD1', 'HD2', 'HD3', 'HD4', 'HD5'].forEach((v) => mk(path.join(VOL, v)));
 const clip = (vol, name, tc, sec, fps = 24) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `testsrc=size=1280x720:rate=${fps}`, '-t', String(sec), '-c:v', 'prores_ks', '-profile:v', '1', '-timecode', tc, path.join(VOL, vol, name)]);
 clip('CARTAO_A', 'A001_12111530_C001.mov', '10:00:00:00', 2);
 clip('CARTAO_A', 'A001_12111535_C002.mov', '10:05:00:00', 3);
 clip('CARTAO_A', 'A001_12111540_C003.mov', '10:10:00:00', 1);
 fs.writeFileSync(path.join(VOL, 'CARTAO_A', '.DS_Store'), 'x');
 clip('CARTAO_B', 'B001_12111530_C001.mov', '10:00:00:00', 2);
+// Cartão C: outra câmera também configurada como "A" (mesmo nome A001_12111530_C001, outro conteúdo),
+// uma cópia idêntica de um clip do cartão A com outro nome, e um clip cortado (sem cabeçalho).
+clip('CARTAO_C', 'A001_12111530_C001.mov', '12:00:00:00', 3);
+fs.copyFileSync(path.join(VOL, 'CARTAO_A', 'A001_12111535_C002.mov'), path.join(VOL, 'CARTAO_C', 'A001_12111700_C009.mov'));
+{ const b = fs.readFileSync(path.join(VOL, 'CARTAO_A', 'A001_12111540_C003.mov')); const i = b.indexOf('moov'); fs.writeFileSync(path.join(VOL, 'CARTAO_C', 'A001_12111710_C010.mov'), b.subarray(0, i - 4)); }
+// Cartão D: arquivos grandes para dar tempo de desplugar um HD no meio
+for (let i = 1; i <= 4; i++) fs.writeFileSync(path.join(VOL, 'CARTAO_D', `D001_12111800_C00${i}.bin`), require('crypto').randomBytes(30e6));
 
 // Registro: 2 RECs da câmera A por TC/prefixo (Bluetooth, sem clip), 1 da B pelo nome do clip, 1 REC sem arquivo.
 const head = ['ID', 'Data ISO', 'Início', 'Projeto', 'Câmera ID', 'Prefixo do arquivo', 'Cena', 'Take', 'TC entrada', 'Clip', 'Bom take'];
@@ -49,7 +56,8 @@ const sheet = http.createServer(async (req, res) => {
 }).listen(9933);
 
 const PORT = 9944;
-const srv = spawn(process.execPath, [path.join(__dirname, '..', 'descarga.js')], { env: { ...process.env, PORT, DESCARGA_VOLUMES: VOL, DESCARGA_DADOS: path.join(T, 'dados') }, stdio: 'inherit' });
+const srv = spawn(process.execPath, [path.join(__dirname, '..', 'descarga.js')], { env: { ...process.env, DESCARGA_TESTE_LENTO: 40, DESCARGA_TESTE_CORROMPER: 'B001_12111530_C001.mov', PORT, DESCARGA_VOLUMES: VOL, DESCARGA_DADOS: path.join(T, 'dados') }, stdio: 'inherit' });
+// (o servidor corrompe uma vez a cópia de B001_12111530_C001.mov para testar a nova tentativa automática)
 fs.mkdirSync(path.join(T, 'dados'), { recursive: true });
 const api = async (p, b) => { const r = await fetch(`http://localhost:${PORT}/api/${p}`, b === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); const j = await r.json(); if (!r.ok) throw new Error(j.error); return j; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -60,7 +68,7 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     await sleep(600);
     const vols = (await api('volumes')).volumes;
     const cards = vols.filter((v) => v.isCard).map((v) => v.name).sort();
-    assert.deepStrictEqual(cards, ['CARTAO_A', 'CARTAO_B']);
+    assert.deepStrictEqual(cards, ['CARTAO_A', 'CARTAO_B', 'CARTAO_C']);
     assert.strictEqual(vols.find((v) => v.name === 'CARTAO_A').reel, 'A001');
     console.log('✓ cartões detectados', cards);
 
@@ -72,6 +80,8 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     await api('descarregar', { cards: [{ path: path.join(VOL, 'CARTAO_A') }, { path: path.join(VOL, 'CARTAO_B') }], dests: [path.join(VOL, 'HD1')], project: 'Teste', date: '2026-12-11' });
     let s = await idle();
     assert.strictEqual(s.progress.lastStatus, 'ok', s.progress.msg);
+    assert.ok(s.progress.notes.some((n) => /corrompida.*refazendo/.test(n)), s.progress.notes.join('\n'));
+    console.log('✓ cópia corrompida detectada e refeita sozinha:', s.progress.notes.find((n) => /corrompida/.test(n)));
     const fA = path.join(VOL, 'HD1', 'Teste', '2026-12-11', 'CAM_A', 'A001');
     assert.ok(fs.existsSync(path.join(fA, 'A001_12111535_C002.mov')));
     assert.ok(!fs.existsSync(path.join(fA, '.DS_Store')));
@@ -99,12 +109,10 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     const buf = fs.readFileSync(bad); buf[buf.length - 10] ^= 0xff; fs.writeFileSync(bad, buf);
     await api('descarregar', { cards: [{ path: path.join(VOL, 'CARTAO_A') }], dests: [path.join(VOL, 'HD2')], project: 'Teste', date: '2026-12-11' });
     s = await idle();
-    assert.strictEqual(s.progress.lastStatus, 'com erros');
-    assert.ok(s.progress.errors.some((e) => /hash diferente/.test(e)), s.progress.errors.join());
-    console.log('✓ arquivo corrompido detectado:', s.progress.errors[0]);
-    buf[buf.length - 10] ^= 0xff; fs.writeFileSync(bad, buf);
-    await api('descarregar', { cards: [{ path: path.join(VOL, 'CARTAO_A') }], dests: [path.join(VOL, 'HD2')], project: 'Teste', date: '2026-12-11' });
-    s = await idle(); assert.strictEqual(s.progress.lastStatus, 'ok');
+    assert.strictEqual(s.progress.lastStatus, 'ok', s.progress.msg);
+    assert.ok(s.progress.notes.some((e) => /A001_12111540_C003.*corrompida/.test(e)), s.progress.notes.join());
+    assert.ok(fs.readFileSync(bad).equals(fs.readFileSync(path.join(VOL, 'CARTAO_A', 'A001_12111540_C003.mov'))));
+    console.log('✓ arquivo que estragou no HD depois foi detectado e refeito a partir do cartão');
 
     // Logger: cruzamento
     const d = await api('dia', { date: '2026-12-11', project: 'Teste' });
@@ -140,8 +148,53 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     assert.ok(rb.batch && rb.sent === 2 && posted.length === n0 + 2);
     console.log('✓ envio em lote (script v45) e reserva linha a linha (v44)');
 
+    // Duplicados: cartão C (outra câmera com o mesmo nome de arquivo, cópia idêntica com outro nome, clip cortado)
+    const chk = await api('checar', { cards: [{ path: path.join(VOL, 'CARTAO_C') }], project: 'Teste' });
+    assert.ok(chk.warnings.some((w) => w.level === 'alerta' && /A001_12111530_C001/.test(w.text)), JSON.stringify(chk));
+    await api('descarregar', { cards: [{ path: path.join(VOL, 'CARTAO_C') }], dests: [path.join(VOL, 'HD1')], project: 'Teste', date: '2026-12-11' });
+    s = await idle();
+    assert.ok(fs.existsSync(path.join(VOL, 'HD1', 'Teste', '2026-12-11', 'CAM_A', 'A001_2', 'A001_12111530_C001.mov')), 'pasta separada A001_2');
+    assert.ok(s.progress.notes.some((n) => /A001_2/.test(n)));
+    assert.ok(s.progress.errors.some((e) => /sem cabeçalho/.test(e)));
+    const dd = await api('dia', { date: '2026-12-11', project: 'Teste' });
+    assert.ok(dd.dupGroups.some((g) => g.kind === 'idêntico' && !g.sameName));
+    assert.ok(dd.dupGroups.some((g) => g.kind === 'mesmo nome, conteúdo diferente'));
+    assert.ok(dd.rows.some((r) => r.damaged));
+    console.log('✓ duplicados:', dd.dupGroups.map((g) => g.kind).join(', '), '· clip danificado detectado');
+
+    // HD desplugado no meio: o outro HD termina, o desplugado fica "incompleto" e o Refazer completa só o que faltou
+    await api('descarregar', { cards: [{ path: path.join(VOL, 'CARTAO_D'), camLetter: 'D' }], dests: [path.join(VOL, 'HD4'), path.join(VOL, 'HD5')], project: 'Teste', date: '2026-12-11' });
+    for (;;) { const e = await api('estado'); if (e.progress.phase !== 'parado' && /CARTAO_D|D002/.test(e.progress.card) && e.progress.filesDone >= 1) break; await sleep(20); }
+    fs.renameSync(path.join(VOL, 'HD5'), path.join(VOL, 'HD5_fora'));
+    s = await idle();
+    assert.strictEqual(s.progress.lastStatus, 'incompleto', s.progress.msg + s.progress.errors.join());
+    let hd = (await api('descargas')).offloads.find((o) => o.card === 'D001_12111800_C001.bin' || o.camLetter === 'D');
+    const d4 = hd.dests.find((d) => d.root.endsWith('HD4')), d5 = hd.dests.find((d) => d.root.endsWith('HD5'));
+    assert.ok(d4.ok && !d5.ok && d5.pending >= 1, JSON.stringify(hd.dests));
+    console.log('✓ HD desplugado:', s.progress.msg);
+    fs.renameSync(path.join(VOL, 'HD5_fora'), path.join(VOL, 'HD5'));
+    await api('refazer', { ids: [hd.id] });
+    s = await idle();
+    assert.strictEqual(s.progress.lastStatus, 'ok', s.progress.msg + s.progress.errors.join());
+    hd = (await api('descargas')).offloads.find((o) => o.id === hd.id);
+    assert.ok(hd.dests.every((d) => d.ok));
+    console.log('✓ refazer o que falta:', s.progress.msg);
+
+    // Cartão removido no meio: para, guarda o que passou e o Refazer termina quando o cartão volta
+    fs.rmSync(path.join(VOL, 'HD4', 'Teste', '2026-12-11', 'CAM_D'), { recursive: true });
+    await api('descarregar', { cards: [{ path: path.join(VOL, 'CARTAO_D'), camLetter: 'D', card: 'D002' }], dests: [path.join(VOL, 'HD4')], project: 'Teste', date: '2026-12-11' });
+    for (;;) { const e = await api('estado'); if (e.progress.phase !== 'parado' && /CARTAO_D|D002/.test(e.progress.card) && e.progress.filesDone >= 1) break; await sleep(20); }
+    fs.renameSync(path.join(VOL, 'CARTAO_D'), path.join(VOL, 'CARTAO_D_fora'));
+    s = await idle();
+    assert.strictEqual(s.progress.lastStatus, 'erro'); assert.ok(/removido/.test(s.progress.msg), s.progress.msg);
+    fs.renameSync(path.join(VOL, 'CARTAO_D_fora'), path.join(VOL, 'CARTAO_D'));
+    await api('refazer', { ids: [s.progress.lastId] });
+    s = await idle();
+    assert.strictEqual(s.progress.lastStatus, 'ok', s.progress.msg + s.progress.errors.join());
+    console.log('✓ cartão removido no meio e retomado');
+
     const r = await api('relatorio', { date: '2026-12-11', project: 'Teste' });
-    assert.strictEqual(r.copiedTo.length, 3);
+    assert.ok(r.copiedTo.length >= 3);
     const pdf = await (await fetch(`http://localhost:${PORT}${r.pdf}`)).arrayBuffer();
     assert.ok(Buffer.from(pdf).subarray(0, 4).toString() === '%PDF');
     console.log('✓ relatório PDF + CSV salvo em', r.copiedTo.length, 'HDs');

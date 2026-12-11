@@ -7,7 +7,7 @@ const COLS = [
   ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['fps', 'FPS'], ['codec', 'Codec'], ['res', 'Resolução'],
   ['sizeTxt', 'Tamanho'], ['size', 'Bytes'], ['xxh64', 'xxHash64'], ['verified', 'Verificado'], ['copies', 'Cópias'],
   ['recStart', 'Início REC'], ['iso', 'ISO'], ['shutter', 'Obturador'], ['wb', 'WB'], ['iris', 'Íris'], ['onAir', 'No ar (ATEM)'],
-  ['operator', 'Operador'], ['note', 'Observação'], ['matchHow', 'Cruzado por'], ['rel', 'Caminho no cartão'],
+  ['operator', 'Operador'], ['note', 'Observação'], ['matchHow', 'Cruzado por'], ['damaged', 'Danificado'], ['rel', 'Caminho no cartão'],
 ];
 
 const gb = (n) => n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(0, Math.round(n / 1e3)) + ' KB';
@@ -36,7 +36,7 @@ function toPdf(log, file) {
     doc.moveDown(0.6);
 
     const t = log.totals;
-    const boxes = [['Clips', t.clips], ['Arquivos', t.files], ['Total', gb(t.bytes)], ['Duração', t.durationTxt], ['Verificados', `${t.verified}/${t.files}`], ['Cruzados c/ registro', `${t.matched}/${t.clips}`]];
+    const boxes = [['Clips', t.clips], ['Arquivos', t.files], ['Total', gb(t.bytes)], ['Duração', t.durationTxt], ['Verificados', `${t.verified}/${t.files}`], ['Cruzados c/ registro', `${t.matched}/${t.clips}`], ['Duplicados', t.duplicates || 0]];
     const bw = W / boxes.length, y0 = doc.y;
     boxes.forEach(([k, v], i) => {
       doc.roundedRect(28 + i * bw + 2, y0, bw - 4, 40, 4).fillAndStroke('#eef4f8', '#d5dee8');
@@ -96,6 +96,15 @@ function toPdf(log, file) {
       doc.fillColor(bad).fontSize(10).text(`Arquivos sem registro no CineLink (${noRec.length})`);
       doc.fontSize(8).fillColor(ink).text(noRec.map((r) => r.name).join(', '));
     }
+    if (log.dupGroups?.length) {
+      doc.moveDown(0.6); doc.x = 28;
+      if (doc.y > doc.page.height - 80) doc.addPage();
+      doc.fillColor(bad).fontSize(10).text(`Duplicados (${log.dupGroups.length})`);
+      doc.fontSize(8).fillColor(ink);
+      for (const g of log.dupGroups) doc.text(`${g.kind === 'idêntico' ? 'Idênticos (mesmo xxHash ' + g.xxh64 + ')' : 'Mesmo nome, conteúdo diferente'}: ${g.items.map((it) => `${it.card}/${it.rel} (${gb(it.size)}${it.xxh64 ? ', ' + it.xxh64 : ''})`).join('  |  ')}`);
+    } else { doc.moveDown(0.6); doc.x = 28; doc.fillColor(ok).fontSize(9).text('Nenhum duplicado entre os cartões (nomes e conteúdo comparados pelo xxHash64).'); }
+    const dmg = log.rows.filter((r) => r.damaged);
+    if (dmg.length) { doc.moveDown(0.6); doc.x = 28; doc.fillColor(bad).fontSize(10).text(`Clips danificados no cartão (${dmg.length})`); doc.fontSize(8).fillColor(ink); for (const r of dmg) doc.text(`${r.card}/${r.rel}: ${r.damaged}`); }
     const failed = log.rows.filter((r) => r.verified !== 'Sim');
     if (failed.length) {
       doc.moveDown(0.6); doc.x = 28;

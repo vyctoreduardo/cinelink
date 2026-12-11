@@ -99,8 +99,14 @@ $('go').onclick = async () => {
   if (!project && !confirm('Sem nome de projeto. Continuar assim?')) return;
   try {
     await api('config', { project });
+    $('go').disabled = true; $('preview').innerHTML += '<br><span class="hint">Procurando nomes repetidos nos cartões…</span>';
+    const chk = await api('checar', { cards: [...selCards.values()], project });
+    $('go').disabled = false;
+    const alerts = chk.warnings.filter((w) => w.level === 'alerta');
+    $('done').innerHTML = chk.warnings.length ? `<div><b class="${alerts.length ? 'r' : 'y'}">Nomes repetidos encontrados:</b>${chk.warnings.map((w) => `<div class="${w.level === 'alerta' ? 'err' : 'hint'}">${w.level === 'alerta' ? '⚠' : 'ℹ'} ${esc(w.text)}</div>`).join('')}${chk.more ? `<div class="hint">…e mais ${chk.more}</div>` : ''}</div>` : '';
+    if (alerts.length && !confirm(`${alerts.length} arquivo(s) com o mesmo nome de outro, mas com conteúdo diferente (veja a lista). Nada é sobrescrito: o cartão repetido vai para uma pasta separada. Continuar?`)) return;
     const r = await api('descarregar', { cards: [...selCards.values()], dests: selDests, project, date: $('date').value });
-    toast(`${r.queued} cartão(ões) na fila`); $('done').innerHTML = '';
+    toast(`${r.queued} cartão(ões) na fila`);
     selCards.clear(); drawVols();
   } catch (e) { toast(e.message); }
 };
@@ -114,25 +120,31 @@ async function poll() {
     $('cancel').disabled = !busy;
     if (busy) {
       const pct = p.total ? (p.done / p.total) * 100 : 0;
-      const ph = { copiando: 'Copiando', conferindo: 'Conferindo xxHash', backup: 'Backup', mhl: 'Gravando MHL' }[p.phase] || p.phase;
+      const ph = { copiando: 'Copiando', conferindo: 'Conferindo xxHash', backup: 'Backup', refazendo: 'Refazendo o que falta', mhl: 'Gravando MHL' }[p.phase] || p.phase;
       $('pTitle').textContent = `${ph} · ${p.card}`; $('pPct').textContent = pct.toFixed(1) + '%'; $('pBar').style.width = pct + '%';
       $('pFile').textContent = p.file || '-'; $('pFiles').textContent = `${p.filesDone}/${p.filesTotal}`;
       $('pSpeed').textContent = p.speed ? (p.speed / 1e6).toFixed(0) + ' MB/s' : '-'; $('pEta').textContent = p.eta ? hms(p.eta) : '-';
       $('pQueue').textContent = s.queue.length ? `Na fila: ${s.queue.join(', ')}` : '';
       document.title = `${pct.toFixed(0)}% · CineLink Descarga`;
     } else document.title = 'CineLink Descarga';
-    $('pErr').innerHTML = p.errors.slice(-8).map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join('');
+    $('pErr').innerHTML = p.errors.slice(-8).map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join('') + (p.notes || []).slice(-6).map((e) => `<div class="hint y">ℹ ${esc(e)}</div>`).join('');
     if (wasBusy && !busy || (p.msg && p.msg !== lastMsg && !busy)) {
       lastMsg = p.msg;
       const ok = p.lastStatus === 'ok';
-      $('done').innerHTML = `<span class="${ok ? 'okmsg' : 'r'}">${ok ? '✓' : '⚠'} ${esc(p.msg)}</span>` + (p.errors.length ? p.errors.map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join('') : '') +
-        (ok ? ' <button id="ejectLast">Ejetar cartões descarregados</button>' : '');
+      $('done').innerHTML = `<span class="${ok ? 'okmsg' : 'r'}">${ok ? '✓' : '⚠'} ${esc(p.msg)}</span>` + (p.errors.length ? p.errors.map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join('') : '') + (p.notes || []).map((e) => `<div class="y" style="font-size:12.5px">ℹ ${esc(e)}</div>`).join('') +
+        (ok ? ' <button id="ejectLast">Ejetar cartões descarregados</button>' : '') +
+        (p.lastId && (p.lastStatus === 'incompleto' || p.lastStatus === 'erro' || p.lastStatus === 'com erros') ? ` <button class="pri" id="redoLast">Refazer o que falta</button>` : '');
       if ($('ejectLast')) $('ejectLast').onclick = ejectDone;
+      if ($('redoLast')) $('redoLast').onclick = () => redo([p.lastId]);
       if (wasBusy) { loadVolumes(); try { new Notification('CineLink Descarga', { body: p.msg }); } catch {} }
     }
     wasBusy = busy;
   } catch {}
   setTimeout(poll, wasBusy ? 700 : 2000);
+}
+async function redo(ids) {
+  try { const r = await api('refazer', { ids }); toast(`Refazendo ${r.queued} descarga(s): só os arquivos que não passaram`); document.querySelector('[data-tab=desc]').click(); }
+  catch (e) { toast(e.message); }
 }
 async function ejectDone() {
   const h = await api('descargas');
@@ -149,7 +161,7 @@ async function loadDay() {
   let d;
   try { d = await api('dia', { date: $('dDate').value, project: $('dProj').value.trim() }); } catch (e) { $('dTable').innerHTML = `<tr><td class="r">${esc(e.message)}</td></tr>`; return; }
   const t = d.totals;
-  $('dTiles').innerHTML = [['Clips', t.clips], ['Arquivos', t.files], ['Total', gb(t.bytes)], ['Duração', t.durationTxt || '0'], ['Verificados', `${t.verified}/${t.files}`, t.verified === t.files], ['Cruzados c/ CineLink', `${t.matched}/${t.clips}`, t.matched === t.clips], ['RECs no registro', t.recs]]
+  $('dTiles').innerHTML = [['Clips', t.clips], ['Arquivos', t.files], ['Total', gb(t.bytes)], ['Duração', t.durationTxt || '0'], ['Verificados', `${t.verified}/${t.files}`, t.verified === t.files], ['Cruzados c/ CineLink', `${t.matched}/${t.clips}`, t.matched === t.clips], ['RECs no registro', t.recs], ['Duplicados', t.duplicates, !t.duplicates], ['Clips danificados', t.damaged, !t.damaged]]
     .map(([k, v, ok]) => `<div class="tile"><small>${k}</small><b class="${ok === true ? 'g' : ok === false ? 'y' : ''}">${esc(v)}</b></div>`).join('');
   $('dWarn').innerHTML = d.warnings.map((w) => `<div class="err">⚠ ${esc(w)}</div>`).join('');
   const cols = [['camLetter', 'Cam'], ['name', 'Clip'], ['scene', 'Cena'], ['take', 'Take'], ['good', 'Bom'], ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['fps', 'FPS'], ['codec', 'Codec'], ['res', 'Resolução'], ['sizeTxt', 'Tamanho'], ['xxh64', 'xxHash64'], ['verified', 'Cópias'], ['matchHow', 'Cruzado por'], ['note', 'Obs.']];
@@ -158,14 +170,21 @@ async function loadDay() {
     if (k === 'verified') return `<td class="${r.verified === 'Sim' ? 'g' : 'r'}">${r.verified === 'Sim' ? '✓' : '✗'} ${r.copies}</td>`;
     if (k === 'matchHow') return `<td class="${r.matchHow ? (r.matchHow === 'hora de início' || r.matchHow === 'gerado do arquivo' ? 'y' : 'g') : 'r'}">${esc(r.matchHow || 'sem registro')}</td>`;
     if (k === 'good') return `<td>${r.good ? '★' : ''}</td>`;
+    if (k === 'name' && r.damaged) return `<td class="r" title="${esc(r.damaged)}">⚠ ${esc(r.name)}</td>`;
     return `<td class="${k === 'xxh64' ? 'mono' : ''}">${esc(r[k])}</td>`;
   }).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}" class="hint">Nenhum clip descarregado neste dia${$('dProj').value ? ' para este projeto' : ''}.</td></tr>`);
   const noRec = clips.filter((r) => !r.matchHow);
   $('dGenRow').style.display = noRec.length ? '' : 'none';
   $('dGen').textContent = `Criar registro dos ${noRec.length} clip(s) sem REC` + (info.config.sheetUrl ? ' e enviar à planilha' : '');
-  $('dOrph').innerHTML = `<h2>Conferência com o CineLink</h2>` +
+  const dmg = clips.filter((r) => r.damaged);
+  $('dOrph').innerHTML = (dmg.length ? `<h2>Clips danificados no cartão</h2>${dmg.map((r) => `<div class="err">⚠ ${esc(r.card)}/${esc(r.rel)}: ${esc(r.damaged)}</div>`).join('')}<p class="hint">A cópia é idêntica ao cartão (xxHash confere), mas o próprio arquivo veio incompleto da câmera. Teste no DaVinci.</p>` : '') +
+    `<h2>Conferência com o CineLink</h2>` +
     (d.orphanRecs.length ? `<p class="r"><b>${d.orphanRecs.length} REC(s) registrados sem arquivo nos cartões descarregados:</b></p><table><tr><th>Câmera</th><th>Prefixo</th><th>Cena</th><th>Take</th><th>Início</th><th>TC entrada</th><th>Duração</th><th>Clip</th></tr>${d.orphanRecs.map((x) => `<tr><td>${esc(x.camera || x.camName)}</td><td>${esc(x.prefix)}</td><td>${esc(x.scene)}</td><td>${esc(x.take)}</td><td>${esc(x.start)}</td><td>${esc(x.tcIn)}</td><td>${esc(x.duration)}</td><td>${esc(x.clip)}</td></tr>`).join('')}</table>` : '<p class="g">✓ Todo REC do registro tem arquivo.</p>') +
-    (noRec.length ? `<p class="y"><b>${noRec.length} arquivo(s) sem REC no registro:</b> ${noRec.map((r) => esc(r.name)).join(', ')}</p>` : clips.length ? '<p class="g">✓ Todo arquivo tem REC no registro.</p>' : '');
+    (noRec.length ? `<p class="y"><b>${noRec.length} arquivo(s) sem REC no registro:</b> ${noRec.map((r) => esc(r.name)).join(', ')}</p>` : clips.length ? '<p class="g">✓ Todo arquivo tem REC no registro.</p>' : '') +
+    `<h2 style="margin-top:16px">Duplicados em todos os cartões${$('dProj').value ? ' do projeto' : ''}</h2>` +
+    (d.dupGroups.length ? d.dupGroups.map((g) => `<div style="margin:8px 0"><b class="${g.kind === 'idêntico' ? 'y' : 'r'}">${g.kind === 'idêntico' ? `Idênticos (mesmo xxHash ${esc(g.xxh64)})${g.sameName ? '' : ', com nomes diferentes'}` : `Mesmo nome “${esc(g.name)}”, conteúdo diferente`}</b>` +
+      g.items.map((it) => `<div class="mono hint">${esc(it.card)}/${esc(it.rel)} · ${gb(it.size)} · ${esc(it.xxh64 || '?')}</div>`).join('') + '</div>').join('')
+      : '<p class="g">✓ Nenhum duplicado: nenhum nome repetido com conteúdo diferente e nenhum conteúdo igual em dois lugares (comparado pelo xxHash64).</p>');
 }
 $('dLoad').onclick = loadDay;
 $('dGen').onclick = async () => {
@@ -195,11 +214,13 @@ $('dReport').onclick = async () => {
 const bSel = new Set();
 async function loadHist() {
   const h = await api('descargas');
-  $('hTable').innerHTML = '<tr><th></th><th>Data</th><th>Projeto</th><th>Cam</th><th>Cartão</th><th>Arquivos</th><th>Tamanho</th><th>Status</th><th>Cópias</th></tr>' + (h.offloads.length ? h.offloads.map((o) => `<tr>
+  $('hTable').innerHTML = '<tr><th></th><th>Data</th><th>Projeto</th><th>Cam</th><th>Cartão</th><th>Arquivos</th><th>Tamanho</th><th>Status</th><th>Cópias</th><th></th></tr>' + (h.offloads.length ? h.offloads.map((o) => `<tr>
     <td><input type="checkbox" data-o="${o.id}" ${bSel.has(o.id) ? 'checked' : ''} ${o.dests.some((d) => d.ok) ? '' : 'disabled'}></td>
     <td>${esc(o.date)}</td><td>${esc(o.project)}</td><td>${esc(o.camLetter)}</td><td>${esc(o.card)}</td><td>${o.files}</td><td>${gb(o.bytes)}</td>
-    <td><span class="pill ${o.status === 'ok' ? 'ok' : 'bad'}">${esc(o.status)}</span></td>
-    <td>${o.dests.map((d) => `<div class="${d.ok ? 'g' : 'r'}">${d.ok ? '✓' : '✗'} <span class="mono">${esc(d.root)}</span></div>`).join('')}</td></tr>`).join('') : '<tr><td colspan="9" class="hint">Nenhuma descarga ainda.</td></tr>');
+    <td><span class="pill ${o.status === 'ok' ? 'ok' : 'bad'}">${esc(o.status)}</span>${o.damaged ? `<div class="y" style="font-size:11.5px">⚠ ${o.damaged} clip(s) danificado(s) no cartão</div>` : ''}</td>
+    <td>${o.dests.map((d) => `<div class="${d.ok ? 'g' : 'r'}">${d.ok ? '✓' : '✗'} <span class="mono">${esc(d.root)}</span>${d.ok ? '' : ` · faltam ${d.pending ?? '?'}${d.gone ? ' (HD desconectado)' : ''}`}</div>`).join('')}</td>
+    <td>${o.status !== 'ok' && o.status !== 'copiando' ? `<button data-redo="${o.id}">Refazer o que falta</button>` : ''}</td></tr>`).join('') : '<tr><td colspan="10" class="hint">Nenhuma descarga ainda.</td></tr>');
+  document.querySelectorAll('[data-redo]').forEach((b) => b.onclick = () => redo([b.dataset.redo]));
   document.querySelectorAll('[data-o]').forEach((c) => c.onchange = () => { c.checked ? bSel.add(c.dataset.o) : bSel.delete(c.dataset.o); });
   drawVols();
 }

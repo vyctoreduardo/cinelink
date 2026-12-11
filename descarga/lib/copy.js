@@ -10,6 +10,8 @@ const IGNORE = [/^\.DS_Store$/, /^\._/, /^\.Spotlight-V100$/, /^\.fseventsd$/, /
 const ignored = (name) => IGNORE.some((r) => r.test(name));
 
 let hasherP = null;
+const corrupted = new Set();
+const SLOW = +process.env.DESCARGA_TESTE_LENTO || 0;
 const hasher = () => (hasherP ||= xxhash());
 const hex64 = (v) => v.toString(16).padStart(16, '0');
 
@@ -42,6 +44,7 @@ async function readChunks(file, onChunk, signal) {
       const { bytesRead } = await fh.read(buf, 0, CHUNK, null);
       if (!bytesRead) break;
       await onChunk(buf.subarray(0, bytesRead));
+      if (SLOW && /\.bin$/.test(file)) await new Promise((r) => setTimeout(r, SLOW)); // só no teste automático
     }
   } finally { await fh.close(); }
 }
@@ -69,6 +72,9 @@ async function copyToMany(src, targets, onBytes, signal) {
     for (const o of outs) { await o.fh.sync().catch(() => {}); await o.fh.close(); o.fh = null; }
     const st = await fsp.stat(src);
     for (const o of outs) { await fsp.rename(o.part, o.t); await fsp.utimes(o.t, st.atime, st.mtime).catch(() => {}); }
+    // Só para o teste automático: estraga uma vez a cópia de um arquivo para provar que o app percebe e refaz.
+    const bad = process.env.DESCARGA_TESTE_CORROMPER;
+    if (bad && path.basename(src) === bad && !corrupted.has(bad)) { corrupted.add(bad); const fd = fs.openSync(outs[0].t, 'r+'), b1 = Buffer.alloc(1); fs.readSync(fd, b1, 0, 1, 100); b1[0] ^= 0xff; fs.writeSync(fd, b1, 0, 1, 100); fs.closeSync(fd); }
     return hex64(h.digest());
   } catch (e) {
     for (const o of outs) { if (o.fh) await o.fh.close().catch(() => {}); await fsp.unlink(o.part).catch(() => {}); }

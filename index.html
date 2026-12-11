@@ -264,12 +264,17 @@
   .sw.dis{opacity:.35;pointer-events:none}
   .ach.bt .srcstep,.ach.bt .srcGrid{opacity:.35;pointer-events:none}
   .ach.bt .lbl:first-of-type::after{content:' — escolha no menu da câmera (Bluetooth)';font-weight:600;letter-spacing:0;text-transform:none;color:#e9b949}
+
+.gsg{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--bg)}
+.gsg summary{cursor:pointer;font-weight:600;color:var(--acc)}
+.gsg ol{margin:10px 0;padding-left:20px;line-height:1.55}.gsg li{margin-bottom:6px}
+.gsc{max-height:220px;overflow:auto;font-size:11px;background:#050b18;border:1px solid var(--line);border-radius:8px;padding:10px;white-space:pre}
 </style>
 </head>
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v37</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v38</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -606,9 +611,38 @@
     <div class="card">
       <h2>Exportar</h2>
       <div class="row"><button class="pri" id="expCsv">Baixar planilha (CSV)</button><button id="expCopy">Copiar para colar no Sheets/Excel</button><button id="expClear">Limpar</button></div>
-      <p class="hint">Tempo real: com a <b>ponte</b> conectada (aba ATEM), cada REC vira uma linha no arquivo <code>ponte/registros/REC-data.csv</code> na hora. Para Google Planilhas, cole abaixo o endereço do Apps Script (instruções no README).</p>
+      <p class="hint">Tempo real: com a <b>ponte</b> conectada (aba ATEM), cada REC vira uma linha no arquivo <code>ponte/registros/REC-data.csv</code> na hora. Para Google Planilhas, cole abaixo o endereço do Apps Script (passo a passo logo abaixo).</p>
       <div class="row"><label>Google Planilhas</label><input id="sheetUrl" class="txt" placeholder="https://script.google.com/macros/s/.../exec"><button id="sheetTest">Testar</button></div>
       <p class="hint" id="liveStatus"></p>
+      <details id="gsGuide" class="gsg"><summary>Passo a passo do Google Planilhas (do zero)</summary>
+        <ol>
+          <li>No computador, abra <b>sheets.new</b> para criar uma planilha nova.</li>
+          <li>No menu, vá em <b>Extensões → Apps Script</b>.</li>
+          <li>Apague tudo que estiver no editor, toque em <b>Copiar código</b> abaixo e cole lá. Clique no disquete para salvar.</li>
+          <li>Clique em <b>Implantar → Nova implantação</b>. Na engrenagem, escolha <b>App da Web</b>.</li>
+          <li><b>Executar como:</b> Eu. <b>Quem pode acessar:</b> <b>Qualquer pessoa</b>. Clique em Implantar.</li>
+          <li>Clique em <b>Autorizar acesso</b> e escolha sua conta. Se aparecer "O Google não verificou este app", clique em <b>Avançado → Acessar (não seguro)</b> e depois <b>Permitir</b>. O script é seu, só escreve nessa planilha.</li>
+          <li>Copie o <b>URL do app da Web</b> (termina em <code>/exec</code>), cole no campo acima e toque em <b>Testar</b>.</li>
+          <li>Volte na planilha: deve aparecer a aba <b>REC</b> com a linha "TESTE CineLink". Pronto, cada REC entra sozinho.</li>
+        </ol>
+        <p class="hint">Se mudar o código depois, use <b>Implantar → Gerenciar implantações → editar → Nova versão</b>, senão o Google continua rodando o antigo.</p>
+        <div class="row"><button class="pri" id="gsCopy">Copiar código</button></div>
+        <pre id="gsCode" class="gsc">function doPost(e) {
+  const d = JSON.parse(e.postData.contents);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName('REC') || ss.insertSheet('REC');
+  const keys = d.columns.map((c) =&gt; c[0]);
+  if (sh.getLastRow() === 0) sh.appendRow(['id'].concat(d.columns.map((c) =&gt; c[1])));
+  const row = [d.row.id].concat(keys.map((k) =&gt; d.row[k] == null ? '' : d.row[k]));
+  const n = sh.getLastRow() - 1;
+  const ids = n &gt; 0 ? sh.getRange(2, 1, n, 1).getValues().map((r) =&gt; r[0]) : [];
+  const i = ids.indexOf(d.row.id);
+  if (i &gt;= 0) sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
+  else sh.appendRow(row);
+  return ContentService.createTextOutput('ok');
+}
+</pre>
+      </details>
     </div>
     <div class="card">
       <h2>Gravações <span id="logCount" style="text-transform:none"></span></h2>
@@ -635,9 +669,9 @@
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=37"></script>
-<script src="outputs.js?v=37"></script>
-<script src="transports.js?v=37"></script>
-<script src="app.js?v=37"></script>
+<script src="protocol.js?v=38"></script>
+<script src="outputs.js?v=38"></script>
+<script src="transports.js?v=38"></script>
+<script src="app.js?v=38"></script>
 </body>
 </html>

@@ -942,14 +942,22 @@
     sendLiveAll();
     const url = $('sheetUrl').value.trim();
     if (url) fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ columns: COLS, row: e }) })
-      .then(() => { $('liveStatus').textContent = `Enviado ao Google Planilhas às ${hhmmss(new Date())}.`; })
+      .then(() => { $('liveStatus').textContent = `Enviado ao Google Planilhas às ${hhmmss(new Date())}. Confira a aba REC da planilha; se não aparecer, revise o passo 5 (Qualquer pessoa).`; })
       .catch((err) => { $('liveStatus').textContent = 'Falha ao enviar ao Google Planilhas: ' + err.message; });
   }
   function sendLiveAll() {
     if (typeof atem !== 'undefined' && atem.ws?.readyState === 1) atem.ws.send(JSON.stringify({ type: 'recLog', csv: toCsv(recLog), count: recLog.length }));
   }
+  $('gsCopy').onclick = async () => {
+    try { await navigator.clipboard.writeText($('gsCode').textContent); toast('Código copiado. Cole no Apps Script.'); }
+    catch (e) { const r = document.createRange(); r.selectNodeContents($('gsCode')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Código selecionado: copie com Ctrl+C / Copiar.'); }
+  };
   $('sheetTest').onclick = () => {
-    localStorage.setItem('sheetUrl', $('sheetUrl').value.trim());
+    const u = $('sheetUrl').value.trim();
+    localStorage.setItem('sheetUrl', u);
+    if (!u) { $('liveStatus').textContent = 'Cole primeiro o URL do app da Web (passo 7).'; $('gsGuide').open = true; return; }
+    if (!/^https:\/\/script\.google\.com\/macros\/s\//.test(u)) { $('liveStatus').textContent = 'Esse não é o URL do app da Web. Ele começa com https://script.google.com/macros/s/ (passo 7). Não use o link da planilha.'; $('gsGuide').open = true; return; }
+    if (/\/dev\/?$/.test(u) || !/\/exec\/?$/.test(u)) { $('liveStatus').textContent = 'O URL precisa terminar em /exec (não /dev). Copie o "URL do app da Web" da implantação.'; return; }
     sendLive({ id: 'teste-' + Date.now(), date: new Date().toLocaleDateString('pt-BR'), start: hhmmss(new Date()), camName: 'TESTE CineLink', note: 'linha de teste, pode apagar' });
   };
   fillSlate(); drawLog();

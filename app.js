@@ -22,11 +22,11 @@
   function targets() { return state.target === 'all' ? state.cams : state.cams.filter((c) => c === state.target); }
   function act(action, ...args) { for (const c of targets()) c.do(action, ...args); }
   const throttles = {};
-  function actThrottled(key, action, getArgs) {
+  function actThrottled(key, action, getArgs, ms = 70) {
     const t = throttles[key] || (throttles[key] = { last: 0, timer: null });
     const go = () => { t.last = Date.now(); t.timer = null; act(action, ...getArgs()); };
     clearTimeout(t.timer);
-    if (Date.now() - t.last > 70) go(); else t.timer = setTimeout(go, 70);
+    if (Date.now() - t.last > ms) go(); else t.timer = setTimeout(go, ms);
   }
 
   // ---------- Câmeras ----------
@@ -121,7 +121,7 @@
       case 'focus': if (v != null) setFocus(v, false); break;
       case 'iris': break;
       case 'fstop': if (v) showF(v); break;
-      case 'zoom': if (v != null) { $('zoom').value = v; $('vZoom').textContent = Math.round(v * 100) + '%'; } break;
+      case 'zoom': if (v != null && !zoomRun.on) showZoom(v); break;
       case 'wb': $('wbK').value = v; $('vWbK').textContent = v + 'K'; $('wbRead').textContent = v + 'K'; $('sWb').textContent = v + 'K'; break;
       case 'tint': $('wbT').value = v; $('vWbT').textContent = (v > 0 ? '+' : '') + v; break;
       case 'shutter': {
@@ -169,7 +169,64 @@
   $('fMinus').onclick = () => setF(curI() - 1); // − abre
   $('fPlus').onclick = () => setF(curI() + 1); // + fecha
   [1.4, 2.0, 2.8, 4.0, 5.6, 8.0, 11, 16, 22].forEach((f) => { const b = document.createElement('button'); b.textContent = fTxt(f); b.dataset.f = f; b.onclick = () => setF(STOPS.indexOf(f)); $('fQuick').appendChild(b); });
-  $('zoom').oninput = (e) => { const v = +e.target.value; $('vZoom').textContent = Math.round(v * 100) + '%'; actThrottled('zoom', 'zoom', () => [v]); };
+  // ---------- Zoom com pontos A/B e loop com rampa ----------
+  const zoomRun = { on: false, raf: 0, pos: 0 };
+  const zab = JSON.parse(localStorage.getItem('zoomAB') || '{"a":null,"b":null}');
+  const pct = (v) => Math.round(v * 100) + '%';
+  function showZoom(v) {
+    zoomRun.pos = v; $('zoom').value = v; $('zRead').textContent = pct(v); $('vZoom').textContent = pct(v);
+    $('zPos').style.left = (v * 100) + '%';
+  }
+  function sendZoom(v, ms = 70) { showZoom(v); actThrottled('zoom', 'zoom', () => [v], ms); }
+  function drawAB() {
+    for (const k of ['a', 'b']) {
+      const K = k.toUpperCase(), v = zab[k];
+      $('z' + K + 'val').textContent = v == null ? 'vazio' : pct(v);
+      const m = $('zMark' + K); m.style.display = v == null ? 'none' : 'block'; if (v != null) m.style.left = (v * 100) + '%';
+    }
+  }
+  // Perfil de velocidade trapezoidal: acelera durante "r" do tempo, velocidade constante, freia durante "r"
+  function ramp(t, r) {
+    if (r <= 0) return t;
+    const vmax = 1 / (1 - r);
+    if (t < r) return vmax * t * t / (2 * r);
+    if (t > 1 - r) return 1 - vmax * (1 - t) * (1 - t) / (2 * r);
+    return vmax * (r / 2 + t - r);
+  }
+  function moveZoom(from, to, done) {
+    cancelAnimationFrame(zoomRun.raf);
+    const dur = +$('zDur').value * 1000 * Math.max(0.05, Math.abs(to - from) / Math.max(0.001, Math.abs((zab.b ?? 1) - (zab.a ?? 0)))), r = +$('zRamp').value / 100, t0 = performance.now();
+    const step = (now) => {
+      const x = Math.min(1, (now - t0) / dur);
+      sendZoom(from + (to - from) * ramp(x, r), 40);
+      if (x < 1) zoomRun.raf = requestAnimationFrame(step); else { act('zoom', to); done && done(); }
+    };
+    zoomRun.raf = requestAnimationFrame(step);
+  }
+  function stopLoop() { zoomRun.on = false; cancelAnimationFrame(zoomRun.raf); clearTimeout(zoomRun.hold); $('zLoop').classList.remove('on'); $('zLoop').textContent = '▶ Loop A ⇄ B'; }
+  function loopTo(target) {
+    if (!zoomRun.on) return;
+    moveZoom(zoomRun.pos, zab[target], () => { zoomRun.hold = setTimeout(() => loopTo(target === 'a' ? 'b' : 'a'), +$('zHold').value * 1000); });
+  }
+  $('zLoop').onclick = () => {
+    if (zoomRun.on) return stopLoop();
+    if (zab.a == null || zab.b == null) return alert('Marque os pontos A e B primeiro.');
+    zoomRun.on = true; $('zLoop').classList.add('on'); $('zLoop').textContent = '■ Parar loop';
+    // vai até o ponto mais perto e começa o vai-e-volta
+    loopTo(Math.abs(zoomRun.pos - zab.a) < 0.003 ? 'b' : 'a'); // se já está em A vai para B, senão volta para A
+  };
+  for (const k of ['a', 'b']) {
+    const K = k.toUpperCase();
+    $('zSet' + K).onclick = () => { zab[k] = zoomRun.pos; localStorage.setItem('zoomAB', JSON.stringify(zab)); drawAB(); navigator.vibrate?.(30); };
+    $('zGo' + K).onclick = () => { if (zab[k] == null) return; stopLoop(); moveZoom(zoomRun.pos, zab[k]); };
+  }
+  $('zoom').oninput = (e) => { stopLoop(); sendZoom(+e.target.value); };
+  const zStep = (d) => { stopLoop(); sendZoom(Math.max(0, Math.min(1, Math.round((zoomRun.pos + d) * 100) / 100))); };
+  $('zMinus').onclick = () => zStep(-0.01); $('zPlus').onclick = () => zStep(0.01);
+  $('zDur').oninput = () => { $('vZDur').textContent = fmt(+$('zDur').value, 1) + ' s'; };
+  $('zRamp').oninput = () => { $('vZRamp').textContent = $('zRamp').value + '%'; };
+  $('zHold').oninput = () => { $('vZHold').textContent = fmt(+$('zHold').value, 1) + ' s'; };
+  drawAB(); showZoom(0);
   $('aiBtn').onclick = $('qAI').onclick = () => act('autoIris');
   $('ois').onchange = (e) => act('ois', e.target.checked);
   $('rackDur').oninput = (e) => $('vRackDur').textContent = fmt(+e.target.value, 1) + ' s';

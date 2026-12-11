@@ -78,7 +78,11 @@
         const inc = await svc.getCharacteristic(P.UUID.incoming);
         await inc.startNotifications();
         inc.addEventListener('characteristicvaluechanged', (ev) => {
-          const u8 = new Uint8Array(ev.target.value.buffer); this.log('←', this.name + ' ' + P.hex(u8));
+          const u8 = new Uint8Array(ev.target.value.buffer);
+          // Bateria (9.0) chega a cada segundo: não polui o log. Guarda o primeiro estado de formato/codec para diagnóstico.
+          if (!(u8[4] === 9 && u8[5] === 0)) this.log('←', this.name + ' ' + P.hex(u8));
+          if (u8[4] === 1 && u8[5] === 9) this.diag = Object.assign(this.diag || {}, { fmt: P.hex(u8) });
+          if (u8[4] === 10 && u8[5] === 0) this.diag = Object.assign(this.diag || {}, { codec: P.hex(u8) });
           for (const c of P.parse(u8)) for (const [key, val] of bleToUpdates(c)) { if (key === 'fmt') { this.fmt = val; this.inFmt = val; continue; } if (key === 'codec') this.inCodec = val; this.onUpdate(key, val); }
         });
       } catch (e) { this.log('!', 'notificações: ' + e.message); }

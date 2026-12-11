@@ -932,7 +932,9 @@
     b.appendChild(s); setTimeout(() => s.remove(), 520);
   }, { passive: true });
 
-  $('logCopy').onclick = async () => { const t = $('log').textContent; try { await navigator.clipboard.writeText(t); toast('Log copiado'); } catch { const r = document.createRange(); r.selectNodeContents($('log')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Selecionei o log, copie com Ctrl+C'); } };
+  $('logCopy').onclick = async () => {
+    const head = state.cams.map((c) => `# ${c.name} | modelo: ${c.model || '?'} | versão app: ${$('ver').textContent} | formato: ${c.diag?.fmt || '?'} | codec: ${c.diag?.codec || '?'} | fmt atual: ${c.inFmt || '?'} | codec atual: ${c.inCodec || '?'}`).join('\n');
+    const t = head + '\n' + $('log').textContent; try { await navigator.clipboard.writeText(t); toast('Log copiado'); } catch { const r = document.createRange(); r.selectNodeContents($('log')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Selecionei o log, copie com Ctrl+C'); } };
 
   // ---------- Início ----------
   let demoN = 0;

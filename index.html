@@ -100,6 +100,12 @@
   .abgo{font-size:24px;font-weight:800;padding:12px}
   .abgo small{font-size:13px;font-weight:400;color:var(--mut)}
   .abset{font-size:13px}
+  .ab4{grid-template-columns:repeat(4,1fr);gap:6px}
+  .ab4 .abgo{font-size:20px;padding:10px 4px}
+  .ab4 .abset{font-size:11px;padding:6px 2px}
+  #rackLoop.on{background:var(--rec);border-color:var(--rec);color:#fff}
+  .zbar span.mk{display:block;position:absolute;top:4px;font-size:11px;font-weight:700;color:var(--mut);transform:translateX(-50%)}
+  #rackPos{position:absolute;top:3px;bottom:3px;width:4px;margin-left:-2px;background:var(--acc);border-radius:2px;left:50%}
   #zLoop.on{background:var(--rec);border-color:var(--rec);color:#fff}
   .zbar{position:relative;height:26px;background:#11151b;border-radius:8px;margin:12px 0 4px}
   .zbar #zPos{position:absolute;top:3px;bottom:3px;width:4px;margin-left:-2px;background:var(--acc);border-radius:2px;left:0}
@@ -124,7 +130,7 @@
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v19</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v20</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -194,14 +200,13 @@
     </div>
     <div class="card">
       <h2>Rack focus</h2>
-      <p class="hint">Salve até 4 pontos de foco e toque para ir até eles com a duração escolhida.</p>
-      <div class="grid" id="rackPts" style="grid-template-columns:repeat(4,1fr)"></div>
-      <div class="row"><label>Duração</label><input type="range" id="rackDur" min="0" max="10" step="0.1" value="2"><span class="val" id="vRackDur">2,0 s</span></div>
-      <div class="row"><label>Curva</label>
-        <select id="rackEase" style="flex:1;background:#222833;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px">
-          <option value="ease">Suave (ease in/out)</option><option value="linear">Linear</option>
-        </select></div>
-      <p class="hint">Toque e segure um ponto para salvar o foco atual nele.</p>
+      <div class="ab ab4" id="rackPts"></div>
+      <button id="rackLoop" class="pri wide" style="margin-top:10px;padding:14px;font-size:16px">▶ Loop entre os pontos</button>
+      <div class="knob"><div class="kh"><span>Duração de cada passagem</span><b id="vRackDur">2,0 s</b></div><div class="kr"><button class="stp" data-for="rackDur" data-d="-1">−</button><input type="range" id="rackDur" min="0" max="20" step="0.1" value="2"><button class="stp" data-for="rackDur" data-d="1">+</button></div></div>
+      <div class="knob"><div class="kh"><span>Rampa (entrada e saída suaves)</span><b id="vRackRamp">40%</b></div><div class="kr"><button class="stp" data-for="rackRamp" data-d="-1">−</button><input type="range" id="rackRamp" min="0" max="50" step="1" value="40"><button class="stp" data-for="rackRamp" data-d="1">+</button></div></div>
+      <div class="knob"><div class="kh"><span>Pausa em cada ponto (loop)</span><b id="vRackHold">1,0 s</b></div><div class="kr"><button class="stp" data-for="rackHold" data-d="-1">−</button><input type="range" id="rackHold" min="0" max="10" step="0.5" value="1"><button class="stp" data-for="rackHold" data-d="1">+</button></div></div>
+      <div class="zbar" id="rackBar"><div id="rackPos"></div></div>
+      <p class="hint">"Marcar" guarda o foco atual no ponto. Tocar na letra leva o foco até lá. O loop passa pelos pontos marcados em ordem (A → B → … → A).</p>
     </div>
     <div class="card">
       <h2>Íris e zoom</h2>
@@ -405,9 +410,9 @@
   </section>
 </main>
 
-<script src="protocol.js?v=19"></script>
-<script src="outputs.js?v=19"></script>
-<script src="transports.js?v=19"></script>
-<script src="app.js?v=19"></script>
+<script src="protocol.js?v=20"></script>
+<script src="outputs.js?v=20"></script>
+<script src="transports.js?v=20"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>

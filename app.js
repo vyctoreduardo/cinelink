@@ -154,9 +154,10 @@
   // ---------- Lente ----------
   function setFocus(v, sendIt = true) {
     state.focus = v; $('focus').value = v; $('vFocus').textContent = Math.round(v * 100) + '%';
+    const rp = document.getElementById('rackPos'); if (rp) rp.style.left = v * 100 + '%';
     if (sendIt) actThrottled('focus', 'focus', () => [v]);
   }
-  $('focus').oninput = (e) => setFocus(+e.target.value);
+  $('focus').oninput = (e) => { if (typeof stopRackLoop === 'function') stopRackLoop(); setFocus(+e.target.value); };
   wireStep($('fcMinus'), $('focus'), -10); wireStep($('fcPlus'), $('focus'), 10); // − = mais perto, + = mais longe (1% por toque)
   $('afBtn').onclick = $('qAF').onclick = () => act('autoFocus');
   // Íris em f-stop (passos de 1/3)
@@ -232,34 +233,49 @@
   $('ois').onchange = (e) => act('ois', e.target.checked);
   $('rackDur').oninput = (e) => $('vRackDur').textContent = fmt(+e.target.value, 1) + ' s';
 
-  // Rack focus
-  let rackAnim = null;
+  // Rack focus: até 4 pontos, ida suave com rampa e loop entre os pontos marcados
+  const rack = { raf: 0, on: false, hold: 0, idx: 0 };
   function drawRack() {
     const box = $('rackPts'); box.innerHTML = '';
+    const bar = $('rackBar'); bar.querySelectorAll('.mk').forEach((m) => m.remove());
     'ABCD'.split('').forEach((n, i) => {
-      const b = document.createElement('button');
-      const v = state.rack[i];
-      b.innerHTML = `<b>${n}</b><br><small>${v == null ? 'vazio' : Math.round(v * 100) + '%'}</small>`;
-      let hold;
-      const save = () => { state.rack[i] = state.focus; localStorage.setItem('rack', JSON.stringify(state.rack)); drawRack(); navigator.vibrate?.(30); };
-      b.onpointerdown = () => { hold = setTimeout(() => { hold = null; save(); }, 600); };
-      b.onpointerup = () => { if (hold) { clearTimeout(hold); if (v != null) rackTo(v); else save(); } };
-      b.onpointerleave = () => clearTimeout(hold);
-      box.appendChild(b);
+      const v = state.rack[i], col = document.createElement('div');
+      const set = document.createElement('button'); set.className = 'abset'; set.textContent = 'Marcar ' + n;
+      set.onclick = () => { state.rack[i] = state.focus; localStorage.setItem('rack', JSON.stringify(state.rack)); drawRack(); navigator.vibrate?.(30); };
+      const go = document.createElement('button'); go.className = 'abgo'; go.innerHTML = `${n}<br><small>${v == null ? 'vazio' : Math.round(v * 100) + '%'}</small>`;
+      go.disabled = v == null; go.onclick = () => { stopRackLoop(); rackTo(v); };
+      col.append(set, go); box.appendChild(col);
+      if (v != null) { const m = document.createElement('span'); m.className = 'mk'; m.textContent = n; m.style.left = v * 100 + '%'; bar.appendChild(m); }
     });
   }
-  function rackTo(target) {
-    cancelAnimationFrame(rackAnim);
-    const dur = +$('rackDur').value * 1000, from = state.focus, t0 = performance.now();
-    const ease = $('rackEase').value === 'ease' ? (x) => (x < .5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2) : (x) => x;
-    if (dur <= 0) { setFocus(target); return; }
+  function rackTo(target, done) {
+    cancelAnimationFrame(rack.raf);
+    const dur = +$('rackDur').value * 1000, from = state.focus, r = +$('rackRamp').value / 100, t0 = performance.now();
+    if (dur <= 0) { setFocus(target); done && done(); return; }
     const step = (now) => {
       const x = Math.min(1, (now - t0) / dur);
-      setFocus(from + (target - from) * ease(x));
-      if (x < 1) rackAnim = requestAnimationFrame(step); else act('focus', target);
+      setFocus(from + (target - from) * ramp(x, r));
+      if (x < 1) rack.raf = requestAnimationFrame(step); else { act('focus', target); done && done(); }
     };
-    rackAnim = requestAnimationFrame(step);
+    rack.raf = requestAnimationFrame(step);
   }
+  function stopRackLoop() { rack.on = false; cancelAnimationFrame(rack.raf); clearTimeout(rack.hold); $('rackLoop').classList.remove('on'); $('rackLoop').textContent = '▶ Loop entre os pontos'; }
+  function rackNext() {
+    if (!rack.on) return;
+    const pts = state.rack.map((v, i) => ({ v, i })).filter((p) => p.v != null);
+    rack.idx = (rack.idx + 1) % pts.length;
+    rackTo(pts[rack.idx].v, () => { rack.hold = setTimeout(rackNext, +$('rackHold').value * 1000); });
+  }
+  $('rackLoop').onclick = () => {
+    if (rack.on) return stopRackLoop();
+    const pts = state.rack.filter((v) => v != null);
+    if (pts.length < 2) return alert('Marque pelo menos dois pontos (A e B).');
+    rack.on = true; rack.idx = -1; $('rackLoop').classList.add('on'); $('rackLoop').textContent = '■ Parar loop';
+    rackNext();
+  };
+  $('rackDur').oninput = () => { $('vRackDur').textContent = fmt(+$('rackDur').value, 1) + ' s'; };
+  $('rackRamp').oninput = () => { $('vRackRamp').textContent = $('rackRamp').value + '%'; };
+  $('rackHold').oninput = () => { $('vRackHold').textContent = fmt(+$('rackHold').value, 1) + ' s'; };
   drawRack();
 
   // ---------- Exposição ----------

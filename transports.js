@@ -1,0 +1,232 @@
+// Transportes: cada câmera conectada é um objeto com .do(acao, ...args) e .onUpdate(chave, valor)
+// Ações comuns: focus, autoFocus, iris, autoIris, zoom, ois, iso, shutterAngle, shutterSpeed,
+// wb(k, tint), autoWB, record(on), lift/gamma/gain/offset(r,g,b,y), contrast(pivot,adj), hueSat(h,s),
+// lumaMix, resetColor, tools(flags), zebraLevel, peakingLevel, colorBars, codec(c,v), dynamicRange, audio(l,r)
+(function (root) {
+  const P = root.BMProto;
+
+  // Converte o que a câmera manda para chaves comuns da interface
+  function bleToUpdates({ category: k, param: p, values: v }) {
+    const m = {
+      '0.0': () => [['focus', v[0]]],
+      '0.2': () => [['fstop', Math.sqrt(2 ** v[0])]],
+      '0.3': () => [['iris', v[0]]],
+      '0.8': () => [['zoom', v[0]]],
+      '1.2': () => [['wb', v[0]], ['tint', v[1]]],
+      '1.11': () => [['shutter', v[0] / 100 + '°']],
+      '1.12': () => [['shutter', '1/' + v[0]]],
+      '1.14': () => [['iso', v[0]]],
+      '10.1': () => [['recording', v[0] === 2]],
+      '8.0': () => [['lift', v.slice(0, 4)]], '8.1': () => [['gamma', v.slice(0, 4)]],
+      '8.2': () => [['gain', v.slice(0, 4)]], '8.3': () => [['offset', v.slice(0, 4)]],
+    }[k + '.' + p];
+    return m ? m() : [];
+  }
+
+  // ---------------- Bluetooth ----------------
+  class BleCam {
+    constructor(log) { this.kind = 'Bluetooth'; this.log = log; this.queue = []; this.busy = false; this.onUpdate = () => {}; this.onClose = () => {}; }
+    async open() {
+      const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [P.UUID.service] }] });
+      this.dev = dev; this.name = dev.name || 'Câmera BT';
+      dev.addEventListener('gattserverdisconnected', () => { this.out = null; this.onClose(); });
+      const svc = await (await dev.gatt.connect()).getPrimaryService(P.UUID.service);
+      this.out = await svc.getCharacteristic(P.UUID.outgoing);
+      // Escrever 0x01 no status liga a câmera e dispara o pareamento (PIN de 6 dígitos na tela dela)
+      try { await (await svc.getCharacteristic(P.UUID.status)).writeValue(new Uint8Array([1])); } catch (e) { this.log('!', 'status: ' + e.message); }
+      try { await (await svc.getCharacteristic(P.UUID.deviceName)).writeValue(new TextEncoder().encode('CineLink')); } catch {}
+      try {
+        const inc = await svc.getCharacteristic(P.UUID.incoming);
+        await inc.startNotifications();
+        inc.addEventListener('characteristicvaluechanged', (ev) => {
+          const u8 = new Uint8Array(ev.target.value.buffer); this.log('←', this.name + ' ' + P.hex(u8));
+          for (const c of P.parse(u8)) for (const [key, val] of bleToUpdates(c)) this.onUpdate(key, val);
+        });
+      } catch (e) { this.log('!', 'notificações: ' + e.message); }
+      try {
+        const tc = await svc.getCharacteristic(P.UUID.timecode);
+        await tc.startNotifications();
+        tc.addEventListener('characteristicvaluechanged', (ev) => {
+          const dv = ev.target.value; if (dv.byteLength < 4) return;
+          const n = dv.getUint32(dv.byteLength - 4, true), b = (x) => ((x >> 4) & 0xf) * 10 + (x & 0xf);
+          this.onUpdate('timecode', [24, 16, 8, 0].map((s) => String(b((n >> s) & 0xff)).padStart(2, '0')).join(':'));
+        });
+      } catch (e) { this.log('!', 'timecode: ' + e.message); }
+    }
+    close() { this.dev?.gatt?.disconnect(); }
+    async do(action, ...a) {
+      const map = {
+        focus: () => P.cmd.focus(a[0]), autoFocus: () => P.cmd.autoFocus(), iris: () => P.cmd.irisNorm(a[0]),
+        autoIris: () => P.cmd.autoIris(), zoom: () => P.cmd.zoomNorm(a[0]), ois: () => P.cmd.ois(a[0]),
+        iso: () => P.cmd.iso(a[0]), shutterAngle: () => P.cmd.shutterAngle(a[0]), shutterSpeed: () => P.cmd.shutterSpeed(a[0]),
+        wb: () => P.cmd.whiteBalance(a[0], a[1]), autoWB: () => P.cmd.autoWB(), record: () => P.cmd.record(a[0]),
+        lift: () => P.cmd.lift(...a), gamma: () => P.cmd.gamma(...a), gain: () => P.cmd.gain(...a), offset: () => P.cmd.offset(...a),
+        contrast: () => P.cmd.contrast(a[0], a[1]), hueSat: () => P.cmd.hueSat(a[0], a[1]), lumaMix: () => P.cmd.lumaMix(a[0]),
+        resetColor: () => P.cmd.resetColor(), tools: () => P.cmd.displayTools(a[0]), zebraLevel: () => P.cmd.zebraLevel(a[0]),
+        peakingLevel: () => P.cmd.peakingLevel(a[0]), colorBars: () => P.cmd.colorBars(a[0]), codec: () => P.cmd.codec(a[0], a[1]),
+        dynamicRange: () => P.cmd.dynamicRange(a[0]), audio: () => P.cmd.inputLevels(a[0], a[1]),
+      };
+      if (!map[action]) return;
+      const pkt = map[action]();
+      this.log('→', this.name + ' ' + P.hex(pkt));
+      if (!this.out) return;
+      this.queue.push(pkt);
+      if (this.busy) return;
+      this.busy = true;
+      while (this.queue.length) {
+        const p = this.queue.shift();
+        try { await (this.out.writeValueWithResponse ? this.out.writeValueWithResponse(p) : this.out.writeValue(p)); }
+        catch (e) { this.log('!', 'falha ao enviar: ' + e.message); }
+      }
+      this.busy = false;
+    }
+  }
+
+  // ---------------- Rede (REST API, firmware 8.6+) ----------------
+  const BRAW_REST = { 0: 'BRaw:Q0', 1: 'BRaw:Q5', 2: 'BRaw:3_1', 3: 'BRaw:5_1', 4: 'BRaw:8_1', 5: 'BRaw:12_1', 7: 'BRaw:Q1', 8: 'BRaw:Q3' };
+  const PRORES_REST = { 0: 'ProRes:HQ', 1: 'ProRes:422', 2: 'ProRes:LT', 3: 'ProRes:Proxy' };
+  class RestCam {
+    constructor(host, log) {
+      this.kind = 'Rede'; this.log = log; this.onUpdate = () => {}; this.onClose = () => {};
+      this.host = host.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+      this.base = 'http://' + this.host + '/control/api/v1';
+      this.name = this.host.replace(/\.local$/, '').replace(/-/g, ' ');
+      this.display = 'LCD';
+    }
+    async req(method, path, body) {
+      this.log('→', `${this.name} ${method} ${path} ${body ? JSON.stringify(body) : ''}`);
+      const r = await fetch(this.base + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+      if (!r.ok) throw new Error(`${r.status} em ${path}`);
+      const t = await r.text(); return t ? JSON.parse(t) : null;
+    }
+    async open() {
+      const info = await this.req('GET', '/system/product').catch(() => null);
+      if (info?.deviceName || info?.productName) this.name = info.deviceName || info.productName;
+      await this.req('GET', '/video/iso'); // confirma que a API responde
+      const disp = await this.req('GET', '/monitoring/display').catch(() => null);
+      const list = disp?.displays || disp?.display || [];
+      if (Array.isArray(list) && list.length) this.display = list[0];
+      // Valores atuais
+      const pull = async (path, fn) => { try { fn(await this.req('GET', path)); } catch {} };
+      await Promise.all([
+        pull('/video/iso', (d) => this.handle('/video/iso', d)), pull('/video/whiteBalance', (d) => this.handle('/video/whiteBalance', d)),
+        pull('/video/whiteBalanceTint', (d) => this.handle('/video/whiteBalanceTint', d)), pull('/video/shutter', (d) => this.handle('/video/shutter', d)),
+        pull('/lens/iris', (d) => this.handle('/lens/iris', d)), pull('/lens/focus', (d) => this.handle('/lens/focus', d)),
+        pull('/lens/zoom', (d) => this.handle('/lens/zoom', d)), pull('/transports/0/record', (d) => this.handle('/transports/0/record', d)),
+      ]);
+      this.openSocket();
+    }
+    openSocket() {
+      try {
+        const ws = new WebSocket('ws://' + this.host + '/control/api/v1/event/websocket');
+        this.ws = ws;
+        ws.onopen = () => ws.send(JSON.stringify({ type: 'request', data: { action: 'subscribe', properties: [
+          '/transports/0/record', '/transports/0/timecode', '/lens/focus', '/lens/iris', '/lens/zoom', '/video/iso', '/video/whiteBalance',
+          '/video/whiteBalanceTint', '/video/shutter', '/colorCorrection/lift', '/colorCorrection/gamma', '/colorCorrection/gain', '/colorCorrection/offset'] } }));
+        ws.onmessage = (ev) => {
+          try {
+            const m = JSON.parse(ev.data);
+            if (m.type === 'event' && m.data?.action === 'propertyValueChanged') this.handle(m.data.property, m.data.value);
+            else if (m.type === 'response' && m.data?.values) for (const [k, v] of Object.entries(m.data.values)) this.handle(k, v);
+          } catch {}
+        };
+        ws.onclose = () => { if (!this.closed) setTimeout(() => this.openSocket(), 3000); };
+      } catch (e) { this.log('!', 'websocket: ' + e.message); }
+    }
+    handle(prop, d) {
+      if (!d) return;
+      const u = this.onUpdate, cc = (x) => [x.red, x.green, x.blue, x.luma];
+      switch (prop) {
+        case '/transports/0/record': u('recording', !!d.recording); break;
+        case '/transports/0/timecode': if (d.display || d.timeline) u('timecode', d.display || d.timeline); break;
+        case '/lens/focus': u('focus', d.normalised); break;
+        case '/lens/iris': u('iris', d.normalised); if (d.apertureNumber) u('fstop', d.apertureNumber / 100); break;
+        case '/lens/zoom': u('zoom', d.normalised); break;
+        case '/video/iso': u('iso', d.iso); break;
+        case '/video/whiteBalance': u('wb', d.whiteBalance); break;
+        case '/video/whiteBalanceTint': u('tint', d.whiteBalanceTint); break;
+        case '/video/shutter': u('shutter', d.shutterAngle ? d.shutterAngle + '°' : d.shutterSpeed ? '1/' + d.shutterSpeed : '—'); break;
+        case '/colorCorrection/lift': u('lift', cc(d)); break;
+        case '/colorCorrection/gamma': u('gamma', cc(d)); break;
+        case '/colorCorrection/gain': u('gain', cc(d)); break;
+        case '/colorCorrection/offset': u('offset', cc(d)); break;
+      }
+    }
+    close() { this.closed = true; this.ws?.close(); this.onClose(); }
+    async do(action, ...a) {
+      const rgb = (x) => ({ red: x[0], green: x[1], blue: x[2], luma: x[3] });
+      const d = this.display;
+      const map = {
+        focus: ['PUT', '/lens/focus', { normalised: a[0] }],
+        autoFocus: ['PUT', '/lens/focus/doAutoFocus', { position: { x: 0.5, y: 0.5 } }],
+        iris: ['PUT', '/lens/iris', { normalised: a[0] }],
+        autoIris: ['PUT', '/video/autoExposure', { mode: 'OneShot', type: 'Iris' }],
+        zoom: ['PUT', '/lens/zoom', { normalised: a[0] }],
+        iso: ['PUT', '/video/iso', { iso: a[0] }],
+        shutterAngle: ['PUT', '/video/shutter', { shutterAngle: a[0] }],
+        shutterSpeed: ['PUT', '/video/shutter', { shutterSpeed: a[0] }],
+        autoWB: ['PUT', '/video/whiteBalance/doAuto'],
+        record: a[0] ? ['POST', '/transports/0/record'] : ['POST', '/transports/0/stop'],
+        lift: ['PUT', '/colorCorrection/lift', rgb(a)], gamma: ['PUT', '/colorCorrection/gamma', rgb(a)],
+        gain: ['PUT', '/colorCorrection/gain', rgb(a)], offset: ['PUT', '/colorCorrection/offset', rgb(a)],
+        contrast: ['PUT', '/colorCorrection/contrast', { pivot: a[0], adjust: a[1] }],
+        hueSat: ['PUT', '/colorCorrection/color', { hue: a[0], saturation: a[1] }],
+        lumaMix: ['PUT', '/colorCorrection/lumaContribution', { lumaContribution: a[0] }],
+        peakingLevel: ['PUT', '/monitoring/focusAssist', { mode: 'Peak', intensity: Math.round(a[0] * 100) }],
+        audio: null,
+      };
+      try {
+        if (action === 'wb') {
+          await this.req('PUT', '/video/whiteBalance', { whiteBalance: a[0] });
+          await this.req('PUT', '/video/whiteBalanceTint', { whiteBalanceTint: a[1] });
+        } else if (action === 'tools') {
+          const f = a[0];
+          await this.req('PUT', `/monitoring/${d}/zebra`, { enabled: !!(f & 1) });
+          await this.req('PUT', `/monitoring/${d}/focusAssist`, { enabled: !!(f & 2) });
+          await this.req('PUT', `/monitoring/${d}/falseColor`, { enabled: !!(f & 4) });
+        } else if (action === 'codec') {
+          const [c, v] = a; const s = c === 3 ? BRAW_REST[v] : PRORES_REST[v];
+          if (s) await this.req('PUT', '/system/codecFormat', { codec: s });
+        } else if (action === 'resetColor') {
+          await Promise.all([
+            this.req('PUT', '/colorCorrection/lift', rgb([0, 0, 0, 0])), this.req('PUT', '/colorCorrection/gamma', rgb([0, 0, 0, 0])),
+            this.req('PUT', '/colorCorrection/gain', rgb([1, 1, 1, 1])), this.req('PUT', '/colorCorrection/offset', rgb([0, 0, 0, 0])),
+            this.req('PUT', '/colorCorrection/contrast', { pivot: 0.5, adjust: 1 }), this.req('PUT', '/colorCorrection/color', { hue: 0, saturation: 1 }),
+          ]);
+        } else if (action === 'audio') {
+          await this.req('PUT', '/audio/channel/0/level', { normalised: a[0] });
+          await this.req('PUT', '/audio/channel/1/level', { normalised: a[1] });
+        } else if (map[action]) {
+          const [m, p, b] = map[action];
+          await this.req(m, p, b);
+        } else {
+          this.log('·', `${this.name}: "${action}" não existe na API de rede, use Bluetooth para isso`);
+        }
+      } catch (e) { this.log('!', `${this.name}: ${e.message}`); }
+    }
+  }
+
+  // ---------------- Demonstração ----------------
+  class DemoCam {
+    constructor(log, n) { this.kind = 'Demo'; this.name = 'Demo ' + n; this.log = log; this.onUpdate = () => {}; this.onClose = () => {}; this.frames = 0; }
+    async open() {
+      this.timer = setInterval(() => {
+        if (this.rec) this.frames++;
+        const f = this.frames, s = Math.floor(f / 24);
+        this.onUpdate('timecode', [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60, f % 24].map((x) => String(x).padStart(2, '0')).join(':'));
+      }, 1000 / 24);
+    }
+    close() { clearInterval(this.timer); this.onClose(); }
+    async do(action, ...a) {
+      this.log('→', `${this.name} ${action}(${a.map((x) => (typeof x === 'number' ? +x.toFixed(3) : x)).join(', ')})`);
+      const u = this.onUpdate;
+      ({
+        record: () => { this.rec = a[0]; u('recording', a[0]); }, focus: () => u('focus', a[0]), iris: () => u('iris', a[0]),
+        iso: () => u('iso', a[0]), wb: () => { u('wb', a[0]); u('tint', a[1]); },
+        shutterAngle: () => u('shutter', a[0] + '°'), shutterSpeed: () => u('shutter', '1/' + a[0]),
+      }[action] || (() => {}))();
+    }
+  }
+
+  root.CamTransports = { BleCam, RestCam, DemoCam };
+})(typeof window !== 'undefined' ? window : globalThis);

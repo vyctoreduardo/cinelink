@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1116">
+<link rel="icon" href="icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<title>CineLink · Controle de câmera</title>
+<style>
+  :root{--bg:#0e1116;--card:#171b22;--line:#262c36;--fg:#e8ecf2;--mut:#8a94a6;--acc:#f5a524;--rec:#e5484d;--ok:#30a46c}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+  header{position:sticky;top:0;z-index:5;background:rgba(14,17,22,.95);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;align-items:center;gap:10px}
+  header h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.3px}
+  header h1 span{color:var(--acc)}
+  .dot{width:10px;height:10px;border-radius:50%;background:#555}
+  .dot.on{background:var(--ok)}
+  #camName{color:var(--mut);font-size:13px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  button{font:inherit;color:var(--fg);background:#222833;border:1px solid var(--line);border-radius:10px;padding:9px 12px;cursor:pointer}
+  button:active{transform:scale(.97)}
+  button:disabled{opacity:.4}
+  button.pri{background:var(--acc);color:#111;border-color:var(--acc);font-weight:600}
+  button.sel{border-color:var(--acc);color:var(--acc)}
+  nav{display:flex;gap:6px;overflow-x:auto;padding:10px 14px;border-bottom:1px solid var(--line)}
+  nav button{flex:none;border-radius:20px;padding:7px 14px}
+  main{padding:14px;max-width:760px;margin:0 auto}
+  section{display:none}
+  section.act{display:block}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+  .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin:0 0 10px}
+  .row{display:flex;align-items:center;gap:10px;margin:8px 0;flex-wrap:wrap}
+  .row label{min-width:86px;color:var(--mut);font-size:13px}
+  .row input[type=range]{flex:1;min-width:140px;accent-color:var(--acc)}
+  .val{min-width:62px;text-align:right;font-variant-numeric:tabular-nums}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px}
+  #rec{width:100%;padding:18px;font-size:18px;font-weight:700;border-radius:14px;background:#2a1517;border-color:var(--rec);color:var(--rec)}
+  #rec.on{background:var(--rec);color:#fff;animation:pulse 1.2s infinite}
+  @keyframes pulse{50%{opacity:.75}}
+  #tc{font:600 30px ui-monospace,Menlo,monospace;text-align:center;letter-spacing:2px;margin:6px 0 12px}
+  .stat{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
+  .stat div{background:#11151b;border-radius:10px;padding:8px 4px}
+  .stat b{display:block;font-size:17px}
+  .stat small{color:var(--mut);font-size:11px}
+  #log{font:12px ui-monospace,Menlo,monospace;color:var(--mut);max-height:220px;overflow:auto;white-space:pre-wrap}
+  .hint{color:var(--mut);font-size:13px}
+  .warn{background:#3a2a0f;border-color:#6b4e12;color:#f5d08a}
+  .rgb{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center}
+  .rgb span:first-child{font-weight:700;width:16px}
+  .r{color:#ff6b6b}.g{color:#5fd38d}.b{color:#6ba6ff}.y{color:#ddd}
+  .toggle{display:flex;align-items:center;gap:8px}
+  .toggle input{width:20px;height:20px;accent-color:var(--acc)}
+  #camBar{display:flex;gap:6px;overflow-x:auto;padding:8px 14px 0}
+  #camBar:empty{display:none}
+  .chip{flex:none;border-radius:20px;padding:6px 12px;font-size:13px;display:flex;gap:6px;align-items:center}
+  .chip .x{color:var(--mut);padding-left:4px}
+  .chip.rec{border-color:var(--rec)}
+  dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:16px;max-width:420px;width:92vw}
+  dialog::backdrop{background:rgba(0,0,0,.6)}
+  dialog input{flex:1;background:#11151b;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;min-width:0}
+  .wide{width:100%;margin-bottom:4px}
+  .hint.warn{padding:8px;border-radius:8px;border:1px solid #6b4e12}
+</style>
+</head>
+<body>
+<header>
+  <div class="dot" id="dot"></div>
+  <h1>Cine<span>Link</span></h1>
+  <div id="camName">nenhuma câmera</div>
+  <button class="pri" id="connect">+ Câmera</button>
+</header>
+<div id="camBar"></div>
+<dialog id="addDlg">
+  <h3 style="margin:0 0 10px">Adicionar câmera</h3>
+  <button class="pri wide" id="addBt">Bluetooth</button>
+  <p class="hint">Pocket 4K/6K, Cinema Camera, URSA. Na câmera: Setup → Bluetooth ligado. Digite o PIN que aparecer na tela dela.</p>
+  <div class="row"><input id="hostIn" placeholder="ex.: Pocket-6K.local ou 192.168.0.20" autocapitalize="off" autocorrect="off"><button id="addNet">Rede</button></div>
+  <p class="hint">Firmware 8.6 ou mais novo, com "Web media manager"/rede habilitado na câmera. Funciona por Wi‑Fi ou Ethernet.</p>
+  <p class="hint warn" id="mixWarn" hidden>Atenção: aberto por HTTPS, o navegador bloqueia acesso à câmera pela rede. Para usar Rede, abra o app pelo arquivo no computador (index.html) ou pelo endereço http.</p>
+  <div class="row"><button id="addDemo">Câmera demonstração</button><span style="flex:1"></span><button id="dlgClose">Fechar</button></div>
+</dialog>
+
+<nav id="tabs">
+  <button data-t="main" class="sel">Principal</button>
+  <button data-t="lens">Lente</button>
+  <button data-t="exp">Exposição</button>
+  <button data-t="color">Cor</button>
+  <button data-t="mon">Monitor</button>
+  <button data-t="rec">Gravação</button>
+  <button data-t="log">Log</button>
+</nav>
+
+<main>
+  <div class="card warn" id="nobt" hidden>Este navegador não tem Bluetooth Web. Use o Chrome no Android ou no computador, ou o navegador Bluefy no iPhone. A conexão por rede e o modo demonstração continuam funcionando.</div>
+
+  <!-- PRINCIPAL -->
+  <section id="t-main" class="act">
+    <div class="card">
+      <div id="tc">--:--:--:--</div>
+      <button id="rec">● REC</button>
+    </div>
+    <div class="card">
+      <div class="stat">
+        <div><b id="sIso">—</b><small>ISO</small></div>
+        <div><b id="sShut">—</b><small>Obturador</small></div>
+        <div><b id="sWb">—</b><small>WB</small></div>
+        <div><b id="sIris">—</b><small>Íris</small></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Rápido</h2>
+      <div class="grid">
+        <button id="qAF">Auto foco</button>
+        <button id="qAI">Auto íris</button>
+        <button id="qAWB">Auto WB</button>
+        <button id="qBars">Barras 5s</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- LENTE -->
+  <section id="t-lens">
+    <div class="card">
+      <h2>Foco</h2>
+      <div class="row"><label>Foco</label><input type="range" id="focus" min="0" max="1" step="0.001" value="0.5"><span class="val" id="vFocus">50%</span></div>
+      <div class="row"><button id="afBtn">Auto foco</button><button id="peakBtn">Peaking</button></div>
+    </div>
+    <div class="card">
+      <h2>Rack focus</h2>
+      <p class="hint">Salve até 4 pontos de foco e toque para ir até eles com a duração escolhida.</p>
+      <div class="grid" id="rackPts" style="grid-template-columns:repeat(4,1fr)"></div>
+      <div class="row"><label>Duração</label><input type="range" id="rackDur" min="0" max="10" step="0.1" value="2"><span class="val" id="vRackDur">2,0 s</span></div>
+      <div class="row"><label>Curva</label>
+        <select id="rackEase" style="flex:1;background:#222833;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px">
+          <option value="ease">Suave (ease in/out)</option><option value="linear">Linear</option>
+        </select></div>
+      <p class="hint">Toque e segure um ponto para salvar o foco atual nele.</p>
+    </div>
+    <div class="card">
+      <h2>Íris e zoom</h2>
+      <div class="row"><label>Íris</label><input type="range" id="iris" min="0" max="1" step="0.001" value="0.5"><span class="val" id="vIris">50%</span></div>
+      <div class="row"><label>Zoom</label><input type="range" id="zoom" min="0" max="1" step="0.001" value="0"><span class="val" id="vZoom">0%</span></div>
+      <div class="row"><button id="aiBtn">Auto íris</button>
+        <span class="toggle"><input type="checkbox" id="ois"><label for="ois">Estabilizador (OIS)</label></span></div>
+      <p class="hint">Íris e zoom só funcionam com lentes eletrônicas compatíveis.</p>
+    </div>
+  </section>
+
+  <!-- EXPOSIÇÃO -->
+  <section id="t-exp">
+    <div class="card"><h2>ISO</h2><div class="grid" id="isoGrid"></div></div>
+    <div class="card">
+      <h2>Obturador</h2>
+      <div class="row"><button id="modeAng" class="sel">Ângulo</button><button id="modeSpd">Velocidade</button></div>
+      <div class="grid" id="shutGrid"></div>
+    </div>
+    <div class="card">
+      <h2>Balanço de branco</h2>
+      <div class="row"><label>Temperatura</label><input type="range" id="wbK" min="2500" max="10000" step="50" value="5600"><span class="val" id="vWbK">5600K</span></div>
+      <div class="row"><label>Tint</label><input type="range" id="wbT" min="-50" max="50" step="1" value="0"><span class="val" id="vWbT">0</span></div>
+      <div class="grid" id="wbPresets"></div>
+      <div class="row"><button id="awbBtn">Auto WB</button></div>
+    </div>
+  </section>
+
+  <!-- COR -->
+  <section id="t-color">
+    <div class="card"><h2>Lift</h2><div class="rgb" data-cc="lift" data-def="0" data-min="-2" data-max="2"></div></div>
+    <div class="card"><h2>Gamma</h2><div class="rgb" data-cc="gamma" data-def="0" data-min="-4" data-max="4"></div></div>
+    <div class="card"><h2>Gain</h2><div class="rgb" data-cc="gain" data-def="1" data-min="0" data-max="4"></div></div>
+    <div class="card"><h2>Offset</h2><div class="rgb" data-cc="offset" data-def="0" data-min="-8" data-max="8"></div></div>
+    <div class="card">
+      <h2>Ajustes</h2>
+      <div class="row"><label>Contraste</label><input type="range" id="ctr" min="0" max="2" step="0.01" value="1"><span class="val" id="vCtr">1,00</span></div>
+      <div class="row"><label>Pivô</label><input type="range" id="piv" min="0" max="1" step="0.01" value="0.5"><span class="val" id="vPiv">0,50</span></div>
+      <div class="row"><label>Saturação</label><input type="range" id="sat" min="0" max="2" step="0.01" value="1"><span class="val" id="vSat">1,00</span></div>
+      <div class="row"><label>Matiz</label><input type="range" id="hue" min="-1" max="1" step="0.01" value="0"><span class="val" id="vHue">0,00</span></div>
+      <div class="row"><label>Luma mix</label><input type="range" id="lmix" min="0" max="1" step="0.01" value="1"><span class="val" id="vLmix">1,00</span></div>
+      <div class="row"><button id="ccReset">Zerar correção de cor</button></div>
+    </div>
+  </section>
+
+  <!-- MONITOR -->
+  <section id="t-mon">
+    <div class="card">
+      <h2>Ferramentas na tela da câmera</h2>
+      <div class="row toggle"><input type="checkbox" id="tZebra"><label for="tZebra">Zebra</label></div>
+      <div class="row"><label>Nível zebra</label><input type="range" id="zebraLvl" min="0.5" max="1" step="0.05" value="0.95"><span class="val" id="vZebra">95%</span></div>
+      <div class="row toggle"><input type="checkbox" id="tPeak"><label for="tPeak">Peaking (assistente de foco)</label></div>
+      <div class="row"><label>Nível peaking</label><input type="range" id="peakLvl" min="0" max="1" step="0.05" value="0.5"><span class="val" id="vPeak">50%</span></div>
+      <div class="row toggle"><input type="checkbox" id="tFalse"><label for="tFalse">False color</label></div>
+      <div class="row"><button id="barsBtn">Barras de cor (5s)</button></div>
+    </div>
+  </section>
+
+  <!-- GRAVAÇÃO -->
+  <section id="t-rec">
+    <div class="card">
+      <h2>Faixa dinâmica</h2>
+      <div class="grid"><button data-dr="0">Film</button><button data-dr="1">Video</button><button data-dr="2">Extended</button></div>
+    </div>
+    <div class="card">
+      <h2>Codec</h2>
+      <div class="grid">
+        <button data-codec="3,0">BRAW Q0</button><button data-codec="3,7">BRAW Q1</button><button data-codec="3,8">BRAW Q3</button><button data-codec="3,1">BRAW Q5</button><button data-codec="3,2">BRAW 3:1</button>
+        <button data-codec="3,3">BRAW 5:1</button><button data-codec="3,4">BRAW 8:1</button><button data-codec="3,5">BRAW 12:1</button>
+        <button data-codec="2,0">ProRes HQ</button><button data-codec="2,1">ProRes 422</button><button data-codec="2,2">ProRes LT</button><button data-codec="2,3">ProRes Proxy</button>
+      </div>
+      <p class="hint">A câmera recusa codecs que o modelo não suporta.</p>
+    </div>
+    <div class="card">
+      <h2>Áudio</h2>
+      <div class="row"><label>Entrada L</label><input type="range" id="aL" min="0" max="1" step="0.01" value="0.5"><span class="val" id="vAL">50%</span></div>
+      <div class="row"><label>Entrada R</label><input type="range" id="aR" min="0" max="1" step="0.01" value="0.5"><span class="val" id="vAR">50%</span></div>
+    </div>
+  </section>
+
+  <!-- LOG -->
+  <section id="t-log">
+    <div class="card"><h2>Pacotes</h2><div id="log"></div></div>
+  </section>
+</main>
+
+<script src="protocol.js"></script>
+<script src="transports.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

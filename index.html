@@ -274,7 +274,7 @@
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v41</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v42</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -609,6 +609,12 @@
   <!-- REGISTRO REC -->
   <section id="t-reclog">
     <div class="card">
+      <h2>Projeto</h2>
+      <div class="row"><input id="projName" class="txt" list="projList" maxlength="60" placeholder="Nome do projeto (ex.: Culto Domingo)"><datalist id="projList"></datalist><button class="pri" id="projSet">Usar este projeto</button></div>
+      <p class="hint" id="projInfo"></p>
+      <div class="tiles" id="projRecent"></div>
+    </div>
+    <div class="card">
       <h2>Exportar</h2>
       <div class="row"><button class="pri" id="expCsv">Baixar planilha (CSV)</button><button id="expCopy">Copiar para colar no Sheets/Excel</button><button id="expClear">Limpar</button></div>
       <p class="hint">Tempo real: com a <b>ponte</b> conectada (aba ATEM), cada REC vira uma linha no arquivo <code>ponte/registros/REC-data.csv</code> na hora. Para Google Planilhas, cole abaixo o endereço do Apps Script (passo a passo logo abaixo).</p>
@@ -634,19 +640,33 @@
 function doGet(e) {
   if (!e.parameter.d) return ContentService.createTextOutput('CineLink: o script está funcionando. Agora toque em Testar no app.');
   gravar(JSON.parse(e.parameter.d));
-  return ContentService.createTextOutput('CineLink OK: linha de teste gravada na aba REC. Pode fechar esta aba.');
+  return ContentService.createTextOutput('CineLink OK: linha gravada. Pode fechar esta aba.');
 }
+// Uma aba por projeto. Colunas casadas pelo nome do cabeçalho.
 function gravar(d) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sh = ss.getSheetByName('REC') || ss.insertSheet('REC');
-  const keys = d.columns.map((c) =&gt; c[0]);
-  if (sh.getLastRow() === 0) sh.appendRow(['id'].concat(d.columns.map((c) =&gt; c[1])));
-  const row = [d.row.id].concat(keys.map((k) =&gt; d.row[k] == null ? '' : d.row[k]));
-  const n = sh.getLastRow() - 1;
-  const ids = n &gt; 0 ? sh.getRange(2, 1, n, 1).getValues().map((r) =&gt; r[0]) : [];
-  const i = ids.indexOf(d.row.id);
-  if (i &gt;= 0) sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
-  else sh.appendRow(row);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const nome = String(d.sheet || 'REC').replace(/[\[\]*?\/\\:]/g, ' ').trim().slice(0, 90) || 'REC';
+    const sh = ss.getSheetByName(nome) || ss.insertSheet(nome);
+    if (sh.getLastRow() === 0) {
+      sh.appendRow(['id'].concat(d.columns.map((c) =&gt; c[1])));
+      sh.setFrozenRows(1);
+    }
+    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    d.columns.forEach((c) =&gt; { if (head.indexOf(c[1]) &lt; 0) { head.push(c[1]); sh.getRange(1, head.length).setValue(c[1]); } });
+    sh.getRange(1, 1, 1, head.length).setFontWeight('bold');
+    const val = {}; d.columns.forEach((c) =&gt; { val[c[1]] = d.row[c[0]] == null ? '' : d.row[c[0]]; });
+    const row = head.map((h) =&gt; h === 'id' ? d.row.id : (h in val ? val[h] : ''));
+    const n = sh.getLastRow() - 1;
+    const ids = n &gt; 0 ? sh.getRange(2, 1, n, 1).getValues().map((r) =&gt; String(r[0])) : [];
+    const i = ids.indexOf(String(d.row.id));
+    if (i &gt;= 0) sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
+    else sh.appendRow(row);
+  } finally {
+    lock.releaseLock();
+  }
 }
 </pre>
       </details>
@@ -676,9 +696,9 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=41"></script>
-<script src="outputs.js?v=41"></script>
-<script src="transports.js?v=41"></script>
-<script src="app.js?v=41"></script>
+<script src="protocol.js?v=42"></script>
+<script src="outputs.js?v=42"></script>
+<script src="transports.js?v=42"></script>
+<script src="app.js?v=42"></script>
 </body>
 </html>

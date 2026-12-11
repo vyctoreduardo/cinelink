@@ -51,18 +51,32 @@ function doPost(e) {
 function doGet(e) {
   if (!e.parameter.d) return ContentService.createTextOutput('CineLink: o script está funcionando. Agora toque em Testar no app.');
   gravar(JSON.parse(e.parameter.d));
-  return ContentService.createTextOutput('CineLink OK: linha de teste gravada na aba REC. Pode fechar esta aba.');
+  return ContentService.createTextOutput('CineLink OK: linha gravada. Pode fechar esta aba.');
 }
+// Uma aba por projeto. Colunas casadas pelo nome do cabeçalho.
 function gravar(d) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sh = ss.getSheetByName('REC') || ss.insertSheet('REC');
-  const keys = d.columns.map((c) => c[0]);
-  if (sh.getLastRow() === 0) sh.appendRow(['id'].concat(d.columns.map((c) => c[1])));
-  const row = [d.row.id].concat(keys.map((k) => d.row[k] == null ? '' : d.row[k]));
-  const n = sh.getLastRow() - 1;
-  const ids = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map((r) => r[0]) : [];
-  const i = ids.indexOf(d.row.id);
-  if (i >= 0) sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
-  else sh.appendRow(row);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const nome = String(d.sheet || 'REC').replace(/[\[\]*?\/\\:]/g, ' ').trim().slice(0, 90) || 'REC';
+    const sh = ss.getSheetByName(nome) || ss.insertSheet(nome);
+    if (sh.getLastRow() === 0) {
+      sh.appendRow(['id'].concat(d.columns.map((c) => c[1])));
+      sh.setFrozenRows(1);
+    }
+    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    d.columns.forEach((c) => { if (head.indexOf(c[1]) < 0) { head.push(c[1]); sh.getRange(1, head.length).setValue(c[1]); } });
+    sh.getRange(1, 1, 1, head.length).setFontWeight('bold');
+    const val = {}; d.columns.forEach((c) => { val[c[1]] = d.row[c[0]] == null ? '' : d.row[c[0]]; });
+    const row = head.map((h) => h === 'id' ? d.row.id : (h in val ? val[h] : ''));
+    const n = sh.getLastRow() - 1;
+    const ids = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map((r) => String(r[0])) : [];
+    const i = ids.indexOf(String(d.row.id));
+    if (i >= 0) sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
+    else sh.appendRow(row);
+  } finally {
+    lock.releaseLock();
+  }
 }
 ```

@@ -886,7 +886,34 @@
     ['director', 'Diretor'], ['reel', 'Rolo'], ['scene', 'Cena'], ['take', 'Take'], ['shot', 'Plano'], ['location', 'Int/Ext'], ['time', 'Dia/Noite'],
     ['takeType', 'Tipo de take'], ['goodTake', 'Bom take'], ['clip', 'Clip'], ['iso', 'ISO'], ['shutter', 'Obturador'], ['wb', 'WB'], ['iris', 'Íris'],
     ['onAir', 'No ar (ATEM)'], ['lens', 'Lente'], ['filter', 'Filtro'], ['note', 'Observação'],
+    ['dateIso', 'Data ISO'], ['fps', 'FPS'], ['codec', 'Codec'], ['res', 'Resolução'], ['startIso', 'Início ISO'],
   ];
+  const codecTxt = (c) => (Array.isArray(c) && document.querySelector(`[data-codec="${c[0]},${c[1]}"]`)?.textContent) || '';
+  const resTxt = (r) => Array.isArray(r) && r[0] ? (RES_NAME[r[0] + 'x' + r[1]] ? `${RES_NAME[r[0] + 'x' + r[1]]} (${r[0]}x${r[1]})` : `${r[0]}x${r[1]}`) : '';
+  const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  // ---------- Projeto ativo (uma aba por projeto no Google Planilhas) ----------
+  let projRecent = JSON.parse(localStorage.getItem('projRecent') || '[]');
+  const activeProject = () => localStorage.getItem('activeProject') || '';
+  function drawProj() {
+    const p = activeProject();
+    $('projName').value = p;
+    $('projInfo').innerHTML = p ? `Projeto ativo: <b>${p.replace(/</g, '&lt;')}</b>. Cada REC entra na aba <b>${p.replace(/</g, '&lt;')}</b> da planilha (ela é criada sozinha se ainda não existir).` : 'Nenhum projeto escolhido: os RECs vão para a aba <b>REC</b>.';
+    $('projList').innerHTML = projRecent.map((x) => `<option value="${x.replace(/"/g, '&quot;')}">`).join('');
+    $('projRecent').innerHTML = projRecent.slice(0, 6).map((x, i) => `<button data-proj="${i}" class="${x === p ? 'sel' : ''}">${x.replace(/</g, '&lt;')}</button>`).join('');
+    $('projRecent').querySelectorAll('[data-proj]').forEach((b) => b.onclick = () => setProject(projRecent[+b.dataset.proj]));
+  }
+  function setProject(name) {
+    name = String(name || '').replace(/[\[\]*?\/\\:]/g, ' ').replace(/\s+/g, ' ').trim();
+    localStorage.setItem('activeProject', name);
+    if (name) { projRecent = [name, ...projRecent.filter((x) => x !== name)].slice(0, 12); localStorage.setItem('projRecent', JSON.stringify(projRecent)); }
+    state.cams.forEach((c) => { slateOf(c).project = name; c.do('slate', slateOf(c)); });
+    if (typeof saveSlates === 'function') saveSlates();
+    if (typeof fillSlate === 'function') fillSlate();
+    drawProj(); toast(name ? `Projeto "${name}" ativo` : 'Projeto limpo');
+  }
+  $('projSet').onclick = () => setProject($('projName').value);
+  $('projName').onkeydown = (ev) => { if (ev.key === 'Enter') setProject($('projName').value); };
+  drawProj();
   const recLog = JSON.parse(localStorage.getItem('recLog') || '[]');
   const pad = (n) => String(n).padStart(2, '0');
   const hhmmss = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
@@ -898,7 +925,8 @@
     const e = {
       id: `${t1.getTime()}-${cam.name}`, date: s0.t.toLocaleDateString('pt-BR'), start: hhmmss(s0.t), end: hhmmss(t1),
       duration: `${pad(Math.floor(sec / 3600))}:${pad(Math.floor(sec / 60) % 60)}:${pad(sec % 60)}`, tcIn: s0.tc, tcOut: st.timecode || '',
-      camName: cam.name, model: cam.model || '', conn: cam.kind, ...sl, shot: sl.shot === 'None' ? '' : sl.shot, takeType: sl.takeType === 'None' ? '' : sl.takeType, time: sl.time === 'Night' ? 'Noite' : 'Dia', goodTake: sl.goodTake ? 'Sim' : '', clip: st.clipName || '',
+      camName: cam.name, model: cam.model || '', conn: cam.kind, ...sl, project: activeProject() || sl.project || '', shot: sl.shot === 'None' ? '' : sl.shot, takeType: sl.takeType === 'None' ? '' : sl.takeType, time: sl.time === 'Night' ? 'Noite' : 'Dia', goodTake: sl.goodTake ? 'Sim' : '', clip: st.clipName || '',
+      dateIso: isoDate(s0.t), startIso: s0.t.toISOString(), fps: st.fps || '', codec: codecTxt(st.codec), res: resTxt(st.res),
       iso: st.iso ?? '', shutter: st.shutter ?? '', wb: st.wb ? st.wb + 'K' : '', iris: st.fstop ? 'f/' + (+st.fstop).toFixed(1) : '', onAir: s0.onAir ? 'Sim' : '',
     };
     recLog.push(e); saveLog(); sendLive(e); drawLog();
@@ -941,8 +969,8 @@
   function sendLive(e) {
     sendLiveAll();
     const url = $('sheetUrl').value.trim();
-    if (url) fetch(url, { method: 'POST', mode: 'no-cors', credentials: 'omit', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ columns: COLS, row: e }) })
-      .then(() => { $('liveStatus').textContent = `Enviado ao Google Planilhas às ${hhmmss(new Date())}. Confira a aba REC da planilha; se não aparecer, revise o passo 5 (Qualquer pessoa).`; })
+    if (url) fetch(url, { method: 'POST', mode: 'no-cors', credentials: 'omit', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ sheet: e.project || activeProject() || 'REC', columns: COLS, row: e }) })
+      .then(() => { $('liveStatus').textContent = `Enviado ao Google Planilhas às ${hhmmss(new Date())}. Confira a aba ${e.project || activeProject() || 'REC'} da planilha; se não aparecer, revise o passo 5 (Qualquer pessoa).`; })
       .catch((err) => { $('liveStatus').textContent = 'Falha ao enviar ao Google Planilhas: ' + err.message; });
   }
   function sendLiveAll() {
@@ -962,9 +990,9 @@
     if (!u) { $('liveStatus').textContent = 'Cole primeiro o URL do app da Web (passo 7).'; $('gsGuide').open = true; return; }
     if (!/^https:\/\/script\.google\.com\/macros\/s\//.test(u)) { $('liveStatus').textContent = 'Esse não é o URL do app da Web. Ele começa com https://script.google.com/macros/s/ (passo 7). Não use o link da planilha.'; $('gsGuide').open = true; return; }
     if (/\/dev\/?$/.test(u) || !/\/exec\/?$/.test(u)) { $('liveStatus').textContent = 'O URL precisa terminar em /exec (não /dev). Copie o "URL do app da Web" da implantação.'; return; }
-    const e = { id: 'teste-' + Date.now(), date: new Date().toLocaleDateString('pt-BR'), start: hhmmss(new Date()), camName: 'TESTE CineLink', note: 'linha de teste, pode apagar' };
+    const e = { id: 'teste-' + Date.now(), project: activeProject(), date: new Date().toLocaleDateString('pt-BR'), start: hhmmss(new Date()), camName: 'TESTE CineLink', note: 'linha de teste, pode apagar' };
     sendLive(e);
-    $('liveStatus').textContent = 'Linha de teste enviada (sem usar a sua conta Google). Abra a planilha e veja a aba REC: deve ter a linha "TESTE CineLink".';
+    $('liveStatus').textContent = 'Linha de teste enviada (sem usar a sua conta Google). Abra a planilha e veja a aba REC: deve ter a linha "TESTE CineLink" na aba ' + (activeProject() || 'REC') + '. Se não aparecer, troque o código do Apps Script pelo novo (Copiar código) e faça uma nova implantação.';
   };
   fillSlate(); drawLog();
 

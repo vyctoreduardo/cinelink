@@ -274,7 +274,7 @@
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v45</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v46</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -668,8 +668,9 @@ function gravar(d) {
     // lê o que já existe (por nome de coluna)
     const old = sh.getLastRow() &gt; 0 ? sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues() : [];
     const oldHead = old.length ? old[0].map(String) : [];
-    const head = d.columns.map((c) =&gt; c[1]);
-    oldHead.forEach((h) =&gt; { if (h &amp;&amp; head.indexOf(h) &lt; 0) head.push(h); });
+    // mantém a ordem e as colunas que já existem (inclusive as de outros apps); novas entram no fim
+    const head = oldHead.filter((h) =&gt; h);
+    d.columns.forEach((c) =&gt; { if (head.indexOf(c[1]) &lt; 0) head.push(c[1]); });
     const rows = old.slice(1).map((r) =&gt; { const o = {}; oldHead.forEach((h, i) =&gt; { o[h] = r[i]; }); return o; });
     (d.rows || [d.row]).forEach((x) =&gt; {
       const novo = {}; d.columns.forEach((c) =&gt; { novo[c[1]] = x[c[0]] == null ? '' : String(x[c[0]]); });
@@ -741,9 +742,9 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=45"></script>
-<script src="outputs.js?v=45"></script>
-<script src="transports.js?v=45"></script>
-<script src="app.js?v=45"></script>
+<script src="protocol.js?v=46"></script>
+<script src="outputs.js?v=46"></script>
+<script src="transports.js?v=46"></script>
+<script src="app.js?v=46"></script>
 </body>
 </html>

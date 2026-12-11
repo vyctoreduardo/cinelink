@@ -78,8 +78,9 @@ function gravar(d) {
     // lê o que já existe (por nome de coluna)
     const old = sh.getLastRow() > 0 ? sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues() : [];
     const oldHead = old.length ? old[0].map(String) : [];
-    const head = d.columns.map((c) => c[1]);
-    oldHead.forEach((h) => { if (h && head.indexOf(h) < 0) head.push(h); });
+    // mantém a ordem e as colunas que já existem (inclusive as de outros apps); novas entram no fim
+    const head = oldHead.filter((h) => h);
+    d.columns.forEach((c) => { if (head.indexOf(c[1]) < 0) head.push(c[1]); });
     const rows = old.slice(1).map((r) => { const o = {}; oldHead.forEach((h, i) => { o[h] = r[i]; }); return o; });
     (d.rows || [d.row]).forEach((x) => {
       const novo = {}; d.columns.forEach((c) => { novo[c[1]] = x[c[0]] == null ? '' : String(x[c[0]]); });

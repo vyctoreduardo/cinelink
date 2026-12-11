@@ -122,9 +122,15 @@
       case 'iris': break;
       case 'fstop': if (v) showF(v); break;
       case 'zoom': if (v != null) { $('zoom').value = v; $('vZoom').textContent = Math.round(v * 100) + '%'; } break;
-      case 'wb': $('wbK').value = v; $('vWbK').textContent = v + 'K'; $('sWb').textContent = v + 'K'; break;
-      case 'tint': $('wbT').value = v; $('vWbT').textContent = v; break;
-      case 'shutter': $('sShut').textContent = v; break;
+      case 'wb': $('wbK').value = v; $('vWbK').textContent = v + 'K'; $('wbRead').textContent = v + 'K'; $('sWb').textContent = v + 'K'; break;
+      case 'tint': $('wbT').value = v; $('vWbT').textContent = (v > 0 ? '+' : '') + v; break;
+      case 'shutter': {
+        const m = String(v).match(/^([\d.]+)°$/), n = String(v).match(/^1\/(\d+)$/);
+        if (m) { shut.angle = +m[1]; if (state.shutterMode === 'angle') showShut(shut.angle); else $('sShut').textContent = v; }
+        else if (n) { shut.speed = +n[1]; if (state.shutterMode === 'speed') showShut(shut.speed); else $('sShut').textContent = v; }
+        else $('sShut').textContent = v;
+        break;
+      }
       case 'iso': expo.iso = v; if (expo.mode === 'iso') showExpo(v); break;
       case 'gainDb': expo.gain = v; if (expo.mode === 'gain') showExpo(v); break;
       case 'recording': drawCams(); break;
@@ -240,31 +246,50 @@
     if (m !== expo.mode) { expo.mode = m; drawExpo(); }
   }
   drawExpo();
-  const ANGLES = [11.2, 15, 22.5, 45, 72, 90, 120, 144, 172.8, 180, 270, 360];
-  const SPEEDS = [24, 25, 30, 48, 50, 60, 100, 120, 125, 250, 500, 1000, 2000];
+  // Obturador em ângulo ou velocidade, com − / +, barra e atalhos
+  const ANGLES = [11.2, 15, 22.5, 30, 45, 60, 72, 90, 120, 144, 150, 172.8, 180, 216, 270, 324, 360];
+  const SPEEDS = [24, 25, 30, 40, 48, 50, 60, 75, 80, 96, 100, 120, 125, 150, 200, 250, 500, 1000, 2000];
+  const shut = { angle: 180, speed: 50 };
+  const shTxt = (v, angle) => (angle ? String(v) + '°' : '1/' + v);
+  function shList() { return state.shutterMode === 'angle' ? ANGLES : SPEEDS; }
   function drawShutter() {
-    const g = $('shutGrid'); g.innerHTML = '';
-    const angle = state.shutterMode === 'angle';
-    (angle ? ANGLES : SPEEDS).forEach((v) => {
-      const b = document.createElement('button'); b.textContent = angle ? v + '°' : '1/' + v; b.dataset.v = String(v);
-      b.onclick = () => {
-        act(angle ? 'shutterAngle' : 'shutterSpeed', v);
-        $('sShut').textContent = b.textContent; markSel('shutGrid', String(v));
-      };
-      g.appendChild(b);
-    });
+    const angle = state.shutterMode === 'angle', list = shList();
     $('modeAng').classList.toggle('sel', angle); $('modeSpd').classList.toggle('sel', !angle);
+    $('shLbl').textContent = angle ? 'Ângulo' : 'Velocidade';
+    $('shSlider').max = list.length - 1;
+    const quick = angle ? [45, 90, 144, 172.8, 180, 270, 360] : [24, 25, 30, 48, 50, 60, 100, 120, 250];
+    const g = $('shutGrid'); g.innerHTML = '';
+    quick.forEach((v) => { const b = document.createElement('button'); b.textContent = shTxt(v, angle); b.dataset.v = String(v); b.onclick = () => setShut(list.indexOf(v)); g.appendChild(b); });
+    showShut(angle ? shut.angle : shut.speed);
   }
+  function showShut(v) {
+    const angle = state.shutterMode === 'angle', list = shList();
+    if (v == null) return;
+    $('shRead').textContent = shTxt(v, angle); $('sShut').textContent = shTxt(v, angle);
+    $('shSlider').value = list.reduce((b, x, i) => (Math.abs(x - v) < Math.abs(list[b] - v) ? i : b), 0);
+    markSel('shutGrid', String(v));
+  }
+  function setShut(i) {
+    const list = shList(); i = Math.max(0, Math.min(list.length - 1, i)); const v = list[i];
+    if (state.shutterMode === 'angle') { shut.angle = v; actThrottled('shut', 'shutterAngle', () => [v]); } else { shut.speed = v; actThrottled('shut', 'shutterSpeed', () => [v]); }
+    showShut(v);
+  }
+  $('shSlider').oninput = (e) => setShut(+e.target.value);
+  $('shMinus').onclick = () => setShut(+$('shSlider').value - 1);
+  $('shPlus').onclick = () => setShut(+$('shSlider').value + 1);
   $('modeAng').onclick = () => { state.shutterMode = 'angle'; drawShutter(); };
   $('modeSpd').onclick = () => { state.shutterMode = 'speed'; drawShutter(); };
   drawShutter();
 
   function sendWB() {
     const k = +$('wbK').value, t = +$('wbT').value;
-    $('vWbK').textContent = k + 'K'; $('vWbT').textContent = t; $('sWb').textContent = k + 'K';
+    $('vWbK').textContent = k + 'K'; $('wbRead').textContent = k + 'K'; $('vWbT').textContent = (t > 0 ? '+' : '') + t; $('sWb').textContent = k + 'K';
     actThrottled('wb', 'wb', () => [k, t]);
   }
   $('wbK').oninput = $('wbT').oninput = sendWB;
+  const stepIn = (id, d) => { const el = $(id); el.value = Math.max(+el.min, Math.min(+el.max, +el.value + d)); sendWB(); };
+  $('wbMinus').onclick = () => stepIn('wbK', -50); $('wbPlus').onclick = () => stepIn('wbK', 50);
+  $('tMinus').onclick = () => stepIn('wbT', -1); $('tPlus').onclick = () => stepIn('wbT', 1);
   [['☀️ Sol', 5600], ['☁️ Nublado', 6500], ['💡 Tungstênio', 3200], ['🔆 Fluorescente', 4000], ['🌇 Fim de tarde', 4500]].forEach(([n, k]) => {
     const b = document.createElement('button'); b.textContent = n;
     b.onclick = () => { $('wbK').value = k; $('wbT').value = 0; sendWB(); };
@@ -612,6 +637,29 @@
     sendLive({ id: 'teste-' + Date.now(), date: new Date().toLocaleDateString('pt-BR'), start: hhmmss(new Date()), camName: 'TESTE CineLink', note: 'linha de teste, pode apagar' });
   };
   fillSlate(); drawLog();
+
+  // ---------- Botões − / + nos controles deslizantes (segurar repete) ----------
+  function bump(input, dir) {
+    const st = +input.step || 0.01, v = Math.round((+input.value + dir * st) / st) * st;
+    input.value = Math.max(+input.min, Math.min(+input.max, v)).toFixed(st < 1 ? 2 : 0);
+    input.dispatchEvent(new Event('input'));
+  }
+  function wireStep(btn, input, dir) {
+    let t1, t2;
+    const stop = () => { clearTimeout(t1); clearInterval(t2); };
+    btn.onpointerdown = (e) => { e.preventDefault(); bump(input, dir); t1 = setTimeout(() => { t2 = setInterval(() => bump(input, dir), 60); }, 350); };
+    btn.onpointerup = btn.onpointerleave = btn.onpointercancel = stop;
+    btn.onclick = (e) => e.preventDefault();
+  }
+  document.querySelectorAll('.stp[data-for]').forEach((b) => wireStep(b, $(b.dataset.for), +b.dataset.d));
+  // Y das rodas e ajuste fino R/G/B/Y
+  document.querySelectorAll('#t-color .wheel .lum input, #t-color .rgb input[type=range]').forEach((inp) => {
+    const m = document.createElement('button'); m.className = 'stp sm'; m.textContent = '−';
+    const p = document.createElement('button'); p.className = 'stp sm'; p.textContent = '+';
+    const wrap = document.createElement('span'); wrap.className = 'kr'; wrap.style.flex = '1'; wrap.style.minWidth = '0';
+    inp.replaceWith(wrap); wrap.append(m, inp, p); inp.style.minWidth = '30px';
+    wireStep(m, inp, -1); wireStep(p, inp, 1);
+  });
 
   // ---------- Início ----------
   let demoN = 0;

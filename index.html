@@ -65,6 +65,9 @@
   .wheel .rgbv{font:11px ui-monospace,Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mut);margin:6px 0 2px}
   .wheel .lum{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut)}
   .wheel .lum input{flex:1;min-width:0;accent-color:#ddd}
+  .wheel .lum{flex-wrap:wrap;justify-content:space-between}
+  .wheel .lum .kr{order:3;flex:0 0 100% !important;gap:6px;margin-top:4px}
+  .wheel .lum .val{font:700 16px ui-monospace,Menlo,monospace;color:var(--fg)}
   .wheel button{padding:4px 10px;font-size:12px;margin-top:6px}
   @media (min-width:700px){.wheels{grid-template-columns:repeat(4,minmax(0,1fr))}}
   .mtx{display:grid;gap:4px;align-items:center;margin:8px 0;overflow-x:auto}
@@ -85,6 +88,13 @@
   .fstop{display:flex;align-items:center;justify-content:center;gap:16px;margin:4px 0 6px}
   #fRead,.bigval{font:700 40px ui-monospace,Menlo,monospace;min-width:150px;text-align:center}
   .fstop button{font-size:26px;width:56px;height:56px;border-radius:50%}
+  .knob{margin:10px 0}
+  .knob .kh{display:flex;justify-content:space-between;align-items:baseline;color:var(--mut);font-size:13px}
+  .knob .kh b{font:700 22px ui-monospace,Menlo,monospace;color:var(--fg)}
+  .kr{display:flex;align-items:center;gap:8px}
+  .kr input[type=range]{flex:1;min-width:40px;accent-color:var(--acc)}
+  .stp{width:40px;height:40px;padding:0;border-radius:50%;font-size:18px;flex:none}
+  .stp.sm{width:28px;height:28px;font-size:14px}
   #camBar{display:flex;gap:6px;overflow-x:auto;padding:8px 14px 0}
   #camBar:empty{display:none}
   .chip{flex:none;border-radius:20px;padding:6px 12px;font-size:13px;display:flex;gap:6px;align-items:center}
@@ -100,7 +110,7 @@
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v14</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v17</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -200,13 +210,16 @@
     </div>
     <div class="card">
       <h2>Obturador</h2>
-      <div class="row"><button id="modeAng" class="sel">Ângulo</button><button id="modeSpd">Velocidade</button></div>
+      <div class="fstop"><button id="shMinus" title="Diminuir">−</button><div id="shRead" class="bigval">—</div><button id="shPlus" title="Aumentar">+</button></div>
+      <div class="row"><label id="shLbl">Ângulo</label><input type="range" id="shSlider" min="0" max="11" step="1" value="9"></div>
       <div class="grid" id="shutGrid"></div>
+      <div class="row"><span class="hint">Mostrar como:</span><button id="modeAng" class="sel">Ângulo</button><button id="modeSpd">Velocidade</button></div>
     </div>
     <div class="card">
       <h2>Balanço de branco</h2>
-      <div class="row"><label>Temperatura</label><input type="range" id="wbK" min="2500" max="10000" step="50" value="5600"><span class="val" id="vWbK">5600K</span></div>
-      <div class="row"><label>Tint</label><input type="range" id="wbT" min="-50" max="50" step="1" value="0"><span class="val" id="vWbT">0</span></div>
+      <div class="fstop"><button id="wbMinus" title="−50K">−</button><div id="wbRead" class="bigval">5600K</div><button id="wbPlus" title="+50K">+</button></div>
+      <div class="row"><label>Temperatura</label><input type="range" id="wbK" min="2500" max="10000" step="50" value="5600"><span class="val" id="vWbK" hidden>5600K</span></div>
+      <div class="knob"><div class="kh"><span>Tint</span><b id="vWbT">0</b></div><div class="kr"><button class="stp" id="tMinus">−</button><input type="range" id="wbT" min="-50" max="50" step="1" value="0"><button class="stp" id="tPlus">+</button></div></div>
       <div class="grid" id="wbPresets"></div>
       <div class="row"><button id="awbBtn">Auto WB</button></div>
     </div>
@@ -230,11 +243,11 @@
     </details>
     <div class="card">
       <h2>Ajustes</h2>
-      <div class="row"><label>Contraste</label><input type="range" id="ctr" min="0" max="2" step="0.01" value="1"><span class="val" id="vCtr">1,00</span></div>
-      <div class="row"><label>Pivô</label><input type="range" id="piv" min="0" max="1" step="0.01" value="0.5"><span class="val" id="vPiv">0,50</span></div>
-      <div class="row"><label>Saturação</label><input type="range" id="sat" min="0" max="2" step="0.01" value="1"><span class="val" id="vSat">1,00</span></div>
-      <div class="row"><label>Matiz</label><input type="range" id="hue" min="-1" max="1" step="0.01" value="0"><span class="val" id="vHue">0,00</span></div>
-      <div class="row"><label>Luma mix</label><input type="range" id="lmix" min="0" max="1" step="0.01" value="1"><span class="val" id="vLmix">1,00</span></div>
+      <div class="knob"><div class="kh"><span>Contraste</span><b id="vCtr">1,00</b></div><div class="kr"><button class="stp" data-for="ctr" data-d="-1">−</button><input type="range" id="ctr" min="0" max="2" step="0.01" value="1"><button class="stp" data-for="ctr" data-d="1">+</button></div></div>
+      <div class="knob"><div class="kh"><span>Pivô</span><b id="vPiv">0,50</b></div><div class="kr"><button class="stp" data-for="piv" data-d="-1">−</button><input type="range" id="piv" min="0" max="1" step="0.01" value="0.5"><button class="stp" data-for="piv" data-d="1">+</button></div></div>
+      <div class="knob"><div class="kh"><span>Saturação</span><b id="vSat">1,00</b></div><div class="kr"><button class="stp" data-for="sat" data-d="-1">−</button><input type="range" id="sat" min="0" max="2" step="0.01" value="1"><button class="stp" data-for="sat" data-d="1">+</button></div></div>
+      <div class="knob"><div class="kh"><span>Matiz</span><b id="vHue">0,00</b></div><div class="kr"><button class="stp" data-for="hue" data-d="-1">−</button><input type="range" id="hue" min="-1" max="1" step="0.01" value="0"><button class="stp" data-for="hue" data-d="1">+</button></div></div>
+      <div class="knob"><div class="kh"><span>Luma mix</span><b id="vLmix">1,00</b></div><div class="kr"><button class="stp" data-for="lmix" data-d="-1">−</button><input type="range" id="lmix" min="0" max="1" step="0.01" value="1"><button class="stp" data-for="lmix" data-d="1">+</button></div></div>
       <div class="row"><button id="ccReset">Zerar correção de cor</button></div>
     </div>
   </section>
@@ -353,9 +366,9 @@
   </section>
 </main>
 
-<script src="protocol.js?v=14"></script>
-<script src="outputs.js?v=14"></script>
-<script src="transports.js?v=14"></script>
-<script src="app.js?v=14"></script>
+<script src="protocol.js?v=17"></script>
+<script src="outputs.js?v=17"></script>
+<script src="transports.js?v=17"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

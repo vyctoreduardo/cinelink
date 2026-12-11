@@ -143,6 +143,9 @@
       case 'fps': showFps(String(v)); break;
       case 'codec': if (Array.isArray(v)) markCodec(v[0], v[1]); break;
       case 'res': drawRes(); break;
+      case 'sharp': markSel('sharpGrid', String(v)); break;
+      case 'dlut': $('dlutSw').checked = !!v.on; state.dlutSel = v.sel; break;
+      case 'media': drawMedia(v); break;
       case 'supported': drawRes(); break;
       case 'dr': document.querySelectorAll('[data-dr]').forEach((x) => x.classList.toggle('sel', +x.dataset.dr === +v)); break;
       case 'offSpeed': showOff(+v || 0); break;
@@ -609,7 +612,6 @@
 
   // ---------- Taxa de quadros ----------
   const FPSL = ['23.98', '24', '25', '29.97', '30', '47.95', '48', '50', '59.94', '60'];
-  const SENS = [24, 25, 30, 33, 48, 50, 60, 72, 96, 100, 120];
   const fpsUi = { fps: '24', off: 0 };
   $('fpsGrid').innerHTML = FPSL.map((f) => `<button data-v="${f}">${f}</button>`).join('');
   function showFps(f) {
@@ -617,7 +619,7 @@
   }
   function showOff(o) {
     fpsUi.off = o; $('offSpd').checked = !!o; $('offBox').hidden = !o;
-    if (o) { $('vOff').textContent = o + ' fps'; const i = SENS.indexOf(o); if (i >= 0) $('offSlider').value = i; }
+    if (o) { $('vOff').textContent = o + ' fps'; $('offSlider').value = o; }
   }
   function sendFps() { actThrottled('fps', 'fps', () => [fpsUi.fps, fpsUi.off], 250); }
   const setFps = (f) => { showFps(f); sendFps(); };
@@ -625,8 +627,8 @@
   $('fpsSlider').oninput = (e) => setFps(FPSL[+e.target.value]);
   $('fpsMinus').onclick = () => { const i = FPSL.indexOf(fpsUi.fps); if (i > 0) setFps(FPSL[i - 1]); };
   $('fpsPlus').onclick = () => { const i = FPSL.indexOf(fpsUi.fps); if (i < FPSL.length - 1) setFps(FPSL[i + 1]); };
-  $('offSpd').onchange = (e) => { showOff(e.target.checked ? SENS[+$('offSlider').value] : 0); sendFps(); };
-  $('offSlider').oninput = (e) => { showOff(SENS[+e.target.value]); sendFps(); };
+  $('offSpd').onchange = (e) => { showOff(e.target.checked ? +$('offSlider').value : 0); sendFps(); };
+  $('offSlider').oninput = (e) => { showOff(+e.target.value); sendFps(); };
   wireStep($('offMinus'), $('offSlider'), -1); wireStep($('offPlus'), $('offSlider'), 1);
   $('fpsHint').textContent = 'Off-speed grava o sensor numa taxa diferente da do arquivo (ex.: 60 fps no sensor em arquivo 24p = câmera lenta). Por Bluetooth a câmera precisa ter informado o formato atual antes.';
 
@@ -662,6 +664,21 @@
   document.querySelector('#sheet .sheetBg').onclick = () => closeSheet();
   $('sheetTab').onclick = () => { const t = $('sheetTab').dataset.go; closeSheet(); goTab(t); };
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet.card) closeSheet(); });
+
+  // ---------- Sharpening, LUT, mídia ----------
+  $('sharpGrid').onclick = (e) => { const v = e.target.dataset.v; if (v == null) return; act('sharpening', +v); markSel('sharpGrid', v); };
+  $('dlutSw').onchange = (e) => act('displayLut', state.dlutSel ?? 1, e.target.checked);
+  const MEDIA = { 0: 'CFast', 1: 'SD', 2: 'SSD', 3: 'USB' };
+  function drawMedia(m) {
+    const g = $('mediaGrid'); g.innerHTML = '';
+    (m?.slots || []).forEach((k, i) => {
+      const b = document.createElement('button'); b.disabled = false;
+      const act1 = (i === 0 && m.flags & 32) || (i === 1 && m.flags & 64);
+      b.innerHTML = `<span>${MEDIA[k] ?? 'Slot ' + (i + 1)}</span>`; b.classList.toggle('sel', !!act1); g.appendChild(b);
+    });
+    if (!g.children.length) g.innerHTML = '<p class="hint" style="margin:0;grid-column:1/-1">A câmera ainda não informou os cartões.</p>';
+  }
+  drawMedia(null);
 
   // ---------- Presets ----------
   let presets = JSON.parse(localStorage.getItem('presets') || '[]');
@@ -920,6 +937,14 @@
     $('hTcLbl').textContent = rec ? '● GRAVANDO' : 'TIMECODE';
   }
   setInterval(syncHud, 150);
+  // Hora do dia, duração do clipe e quem está gravando
+  const hms = (sec) => [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((x) => String(x).padStart(2, '0')).join(':');
+  setInterval(() => {
+    $('tod').textContent = new Date().toLocaleTimeString('pt-BR', { hour12: false });
+    const c = viewCam(); $('clipDur').textContent = c?.recStart ? hms(Math.floor((Date.now() - c.recStart.t) / 1000)) : '--:--:--';
+    const who = $('recWho'), html = state.cams.map((k) => `<span class="${k.state?.recording ? 'on' : ''}">${k.state?.recording ? '● REC' : '■'} ${k.name.replace(/</g, '&lt;')}</span>`).join('');
+    if (who.innerHTML !== html) who.innerHTML = html;
+  }, 500);
   // Destaque rápido quando um valor da barra muda
   const hudLast = {};
   setInterval(() => { document.querySelectorAll('#hud b').forEach((b) => { const v = b.textContent; if (hudLast[b.id] !== undefined && hudLast[b.id] !== v) { b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); } hudLast[b.id] = v; }); }, 160);

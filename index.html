@@ -240,12 +240,24 @@
   #toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,40px);opacity:0;z-index:40;background:#123a3a;border:1px solid var(--acc);color:#fff;padding:10px 14px;border-radius:10px;max-width:92vw;font-size:14px;transition:all .25s var(--ease);pointer-events:none}#toast.bad{background:#3a1520;border-color:var(--rec)}#toast.show{opacity:1;transform:translate(-50%,0)}
   #resGrid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}#resGrid button{display:flex;flex-direction:column;align-items:center;gap:2px}#resGrid small{font-size:10px;font-weight:500;opacity:.75}
   #codecFam{grid-template-columns:repeat(2,minmax(0,1fr))}#codecGrid{grid-template-columns:repeat(4,minmax(0,1fr))}#aType{grid-template-columns:repeat(2,minmax(0,1fr))}
+  /* ---- v34: timecodes, REC por câmera ---- */
+  .tcgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px}
+  .tcbox{background:#0a1630;border-radius:8px;padding:8px;text-align:center}
+  .tcbox.main{grid-column:1/-1}
+  .tcbox small{display:block;font-size:10px;font-weight:800;letter-spacing:1px;color:#9cc3e8}
+  .tcbox b{font:700 20px ui-monospace,Menlo,monospace}
+  .tcbox.main b#tc{font-size:32px;letter-spacing:2px;margin:0;display:block}
+  #recWho{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+  #recWho span{font-size:12px;font-weight:800;padding:4px 10px;border-radius:12px;background:#1a2c4d;color:#9cc3e8}
+  #recWho span.on{background:var(--rec);color:#fff;animation:recGlow 1.4s ease-in-out infinite}
+  .chip.rec{background:var(--rec)!important;color:#fff!important;border-color:var(--rec)!important;animation:recGlow 1.4s ease-in-out infinite}
+  #mediaGrid button{cursor:default}
 </style>
 </head>
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v33</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v34</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -295,7 +307,12 @@
   <section id="t-main" class="act">
     <div class="card">
       <div id="tally"></div>
-      <div id="tc">--:--:--:--</div>
+      <div class="tcgrid">
+        <div class="tcbox main"><small>TIMECODE DA CÂMERA</small><b id="tc">--:--:--:--</b></div>
+        <div class="tcbox"><small>HORA DO DIA</small><b id="tod">--:--:--</b></div>
+        <div class="tcbox"><small>DURAÇÃO DO CLIPE</small><b id="clipDur">--:--:--</b></div>
+      </div>
+      <div id="recWho"></div>
       <button id="rec">● REC</button>
     </div>
     <div class="card" hidden>
@@ -462,8 +479,17 @@
       <div class="row"><label>FPS</label><input type="range" id="fpsSlider" min="0" max="9" step="1" value="1"></div>
       <div class="grid tiles" id="fpsGrid"></div>
       <div class="swgrid" style="margin-top:12px"><label class="sw"><small>Off-speed</small><input type="checkbox" id="offSpd"><i></i></label></div>
-      <div class="knob" id="offBox" hidden><div class="kh"><span>Sensor</span><b id="vOff">60 fps</b></div><div class="kr"><button class="stp" id="offMinus">−</button><input type="range" id="offSlider" min="0" max="10" step="1" value="6"><button class="stp" id="offPlus">+</button></div></div>
+      <div class="knob" id="offBox" hidden><div class="kh"><span>Sensor</span><b id="vOff">60 fps</b></div><div class="kr"><button class="stp" id="offMinus">−</button><input type="range" id="offSlider" min="5" max="120" step="1" value="60"><button class="stp" id="offPlus">+</button></div></div>
       <p class="hint" id="fpsHint"></p>
+    </div>
+    <div class="card" id="cRecOpts">
+      <h2>Detail sharpening</h2>
+      <div class="grid tiles" id="sharpGrid" style="grid-template-columns:repeat(4,minmax(0,1fr))"><button data-v="0">Desligado</button><button data-v="1">Baixo</button><button data-v="2">Médio</button><button data-v="3">Alto</button></div>
+      <h2 style="margin-top:14px">LUT</h2>
+      <div class="swgrid"><label class="sw"><small>LUT no monitor</small><input type="checkbox" id="dlutSw"><i></i></label></div>
+      <h2 style="margin-top:14px">Mídia</h2>
+      <div class="grid tiles" id="mediaGrid" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+      <p class="hint" id="mediaHint">Mostra os cartões que a câmera informa. Escolher o cartão de gravação, gravar em todos, time-lapse (intervalo), aplicar LUT no arquivo gravado e orientação horizontal/vertical não existem no protocolo de controle da câmera (Bluetooth nem rede): esses ajustes só pelo menu dela.</p>
     </div>
     <div class="card">
       <h2>Faixa dinâmica</h2>
@@ -578,9 +604,9 @@
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=33"></script>
-<script src="outputs.js?v=33"></script>
-<script src="transports.js?v=33"></script>
-<script src="app.js?v=33"></script>
+<script src="protocol.js?v=34"></script>
+<script src="outputs.js?v=34"></script>
+<script src="transports.js?v=34"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>

@@ -83,7 +83,7 @@
   #recTable td.good{color:var(--ok);font-weight:700;cursor:pointer}
   #recTable td.nogood{color:var(--mut);cursor:pointer}
   .fstop{display:flex;align-items:center;justify-content:center;gap:16px;margin:4px 0 6px}
-  #fRead{font:700 40px ui-monospace,Menlo,monospace;min-width:150px;text-align:center}
+  #fRead,.bigval{font:700 40px ui-monospace,Menlo,monospace;min-width:150px;text-align:center}
   .fstop button{font-size:26px;width:56px;height:56px;border-radius:50%}
   #camBar{display:flex;gap:6px;overflow-x:auto;padding:8px 14px 0}
   #camBar:empty{display:none}
@@ -100,7 +100,7 @@
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v13</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v14</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -141,7 +141,7 @@
     </div>
     <div class="card">
       <div class="stat">
-        <div><b id="sIso">—</b><small>ISO</small></div>
+        <div><b id="sIso">—</b><small id="sIsoLbl">ISO</small></div>
         <div><b id="sShut">—</b><small>Obturador</small></div>
         <div><b id="sWb">—</b><small>WB</small></div>
         <div><b id="sIris">—</b><small>Íris</small></div>
@@ -191,7 +191,13 @@
 
   <!-- EXPOSIÇÃO -->
   <section id="t-exp">
-    <div class="card"><h2>ISO</h2><div class="grid" id="isoGrid"></div></div>
+    <div class="card">
+      <h2 id="isoTitle">ISO</h2>
+      <div class="fstop"><button id="isoMinus" title="Diminuir">−</button><div id="isoRead" class="bigval">—</div><button id="isoPlus" title="Aumentar">+</button></div>
+      <div class="row"><label id="isoLbl">ISO</label><input type="range" id="isoSlider" min="0" max="21" step="1" value="9"></div>
+      <div class="grid" id="isoGrid"></div>
+      <div class="row"><span class="hint">Mostrar como:</span><button id="modeIso" class="sel">ISO</button><button id="modeGain">Ganho (dB)</button><span class="hint" id="isoAuto"></span></div>
+    </div>
     <div class="card">
       <h2>Obturador</h2>
       <div class="row"><button id="modeAng" class="sel">Ângulo</button><button id="modeSpd">Velocidade</button></div>
@@ -347,9 +353,9 @@
   </section>
 </main>
 
-<script src="protocol.js?v=13"></script>
-<script src="outputs.js?v=13"></script>
-<script src="transports.js?v=13"></script>
-<script src="app.js?v=13"></script>
+<script src="protocol.js?v=14"></script>
+<script src="outputs.js?v=14"></script>
+<script src="transports.js?v=14"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

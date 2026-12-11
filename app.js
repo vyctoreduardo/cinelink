@@ -106,7 +106,7 @@
         if (e.target.classList.contains('x')) { if (confirm('Desconectar ' + c.name + '?')) { forget(c); c.close(); } } else selectCam(c);
       }, c);
     });
-    drawTallyBanner(); drawAtemMap(); drawMonitor();
+    drawTallyBanner(); drawAtemMap(); drawMonitor(); autoExpoMode();
     const anyRec = state.cams.some((c) => c.state?.recording);
     setRec(state.target === 'all' ? anyRec : !!viewCam()?.state?.recording);
   }
@@ -125,7 +125,8 @@
       case 'wb': $('wbK').value = v; $('vWbK').textContent = v + 'K'; $('sWb').textContent = v + 'K'; break;
       case 'tint': $('wbT').value = v; $('vWbT').textContent = v; break;
       case 'shutter': $('sShut').textContent = v; break;
-      case 'iso': $('sIso').textContent = v; markSel('isoGrid', String(v)); break;
+      case 'iso': expo.iso = v; if (expo.mode === 'iso') showExpo(v); break;
+      case 'gainDb': expo.gain = v; if (expo.mode === 'gain') showExpo(v); break;
       case 'recording': drawCams(); break;
       case 'timecode': $('tc').textContent = v; break;
       case 'lift': case 'gamma': case 'gain': case 'offset': state.cc[k] = v; refreshCC(k); break;
@@ -199,11 +200,46 @@
 
   // ---------- Exposição ----------
   const ISOS = [100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 12800, 25600];
-  ISOS.forEach((iso) => {
-    const b = document.createElement('button'); b.textContent = iso; b.dataset.v = String(iso);
-    b.onclick = () => { act('iso', iso); $('sIso').textContent = iso; markSel('isoGrid', String(iso)); };
-    $('isoGrid').appendChild(b);
-  });
+  // ISO (câmeras de cinema) ou Ganho em dB (Studio Camera, URSA Broadcast, Micro Studio)
+  const GAINS = [-12, -10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36];
+  const expo = { mode: 'iso', manual: false, iso: null, gain: null };
+  const isGainCam = (c) => /studio camera|ursa broadcast|micro studio/i.test(`${c?.model || ''} ${c?.name || ''}`);
+  const gTxt = (g) => (g > 0 ? '+' : '') + g + ' dB';
+  function expoList() { return expo.mode === 'gain' ? GAINS : ISOS; }
+  function expoTxt(v) { return expo.mode === 'gain' ? gTxt(v) : String(v); }
+  function drawExpo() {
+    const list = expoList(), gain = expo.mode === 'gain';
+    $('isoTitle').textContent = $('isoLbl').textContent = $('sIsoLbl').textContent = gain ? 'Ganho' : 'ISO';
+    $('modeIso').classList.toggle('sel', !gain); $('modeGain').classList.toggle('sel', gain);
+    $('isoSlider').max = list.length - 1;
+    const quick = gain ? [-12, -6, 0, 6, 12, 18, 24, 30, 36] : [200, 400, 800, 1250, 1600, 3200, 6400, 12800];
+    $('isoGrid').innerHTML = '';
+    quick.forEach((v) => { const b = document.createElement('button'); b.textContent = expoTxt(v); b.dataset.v = String(v); b.onclick = () => setExpo(list.indexOf(v)); $('isoGrid').appendChild(b); });
+    showExpo(gain ? expo.gain : expo.iso);
+  }
+  function showExpo(v) {
+    const list = expoList();
+    $('isoRead').textContent = v == null ? '—' : expoTxt(v); $('sIso').textContent = v == null ? '—' : expoTxt(v);
+    if (v != null) $('isoSlider').value = list.reduce((b, x, i) => (Math.abs(x - v) < Math.abs(list[b] - v) ? i : b), 0);
+    markSel('isoGrid', String(v));
+  }
+  function setExpo(i) {
+    const list = expoList(); i = Math.max(0, Math.min(list.length - 1, i)); const v = list[i];
+    if (expo.mode === 'gain') { expo.gain = v; actThrottled('gain', 'gainDb', () => [v]); } else { expo.iso = v; actThrottled('iso', 'iso', () => [v]); }
+    showExpo(v);
+  }
+  $('isoSlider').oninput = (e) => setExpo(+e.target.value);
+  $('isoMinus').onclick = () => setExpo(+$('isoSlider').value - 1);
+  $('isoPlus').onclick = () => setExpo(+$('isoSlider').value + 1);
+  $('modeIso').onclick = () => { expo.mode = 'iso'; expo.manual = true; drawExpo(); };
+  $('modeGain').onclick = () => { expo.mode = 'gain'; expo.manual = true; drawExpo(); };
+  function autoExpoMode() {
+    const c = viewCam(); if (!c || expo.manual) return;
+    const m = isGainCam(c) ? 'gain' : 'iso';
+    $('isoAuto').textContent = c.model ? `(automático pelo modelo)` : '';
+    if (m !== expo.mode) { expo.mode = m; drawExpo(); }
+  }
+  drawExpo();
   const ANGLES = [11.2, 15, 22.5, 45, 72, 90, 120, 144, 172.8, 180, 270, 360];
   const SPEEDS = [24, 25, 30, 48, 50, 60, 100, 120, 125, 250, 500, 1000, 2000];
   function drawShutter() {

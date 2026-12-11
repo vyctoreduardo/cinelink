@@ -17,6 +17,7 @@
       '1.2': () => [['wb', v[0]], ['tint', v[1]]],
       '1.11': () => [['shutter', v[0] / 100 + '°']],
       '1.12': () => [['shutter', '1/' + v[0]]],
+      '1.13': () => [['gainDb', v[0]]],
       '1.14': () => [['iso', v[0]]],
       '10.1': () => [['recording', v[0] === 2]],
       '12.0': () => [['slate', { reel: v[0] }]],
@@ -92,7 +93,7 @@
       const map = {
         focus: () => P.cmd.focus(a[0]), autoFocus: () => P.cmd.autoFocus(), iris: () => P.cmd.irisNorm(a[0]), fstop: () => P.cmd.fstop(a[0]),
         autoIris: () => P.cmd.autoIris(), zoom: () => P.cmd.zoomNorm(a[0]), ois: () => P.cmd.ois(a[0]),
-        iso: () => P.cmd.iso(a[0]), shutterAngle: () => P.cmd.shutterAngle(a[0]), shutterSpeed: () => P.cmd.shutterSpeed(a[0]),
+        iso: () => P.cmd.iso(a[0]), gainDb: () => P.cmd.gainDb(a[0]), shutterAngle: () => P.cmd.shutterAngle(a[0]), shutterSpeed: () => P.cmd.shutterSpeed(a[0]),
         wb: () => P.cmd.whiteBalance(a[0], a[1]), autoWB: () => P.cmd.autoWB(), record: () => P.cmd.record(a[0]),
         lift: () => P.cmd.lift(...a), gamma: () => P.cmd.gamma(...a), gain: () => P.cmd.gain(...a), offset: () => P.cmd.offset(...a),
         contrast: () => P.cmd.contrast(a[0], a[1]), hueSat: () => P.cmd.hueSat(a[0], a[1]), lumaMix: () => P.cmd.lumaMix(a[0]),
@@ -175,7 +176,7 @@
       // Valores atuais
       const pull = async (path, fn) => { try { fn(await this.req('GET', path)); } catch {} };
       await Promise.all([
-        pull('/video/iso', (d) => this.handle('/video/iso', d)), pull('/video/whiteBalance', (d) => this.handle('/video/whiteBalance', d)),
+        pull('/video/iso', (d) => this.handle('/video/iso', d)), pull('/video/gain', (d) => this.handle('/video/gain', d)), pull('/video/whiteBalance', (d) => this.handle('/video/whiteBalance', d)),
         pull('/video/whiteBalanceTint', (d) => this.handle('/video/whiteBalanceTint', d)), pull('/video/shutter', (d) => this.handle('/video/shutter', d)),
         pull('/lens/iris', (d) => this.handle('/lens/iris', d)), pull('/lens/focus', (d) => this.handle('/lens/focus', d)),
         pull('/lens/zoom', (d) => this.handle('/lens/zoom', d)), pull('/transports/0/record', (d) => this.handle('/transports/0/record', d)),
@@ -187,7 +188,7 @@
         const ws = new WebSocket('ws://' + this.host + '/control/api/v1/event/websocket');
         this.ws = ws;
         ws.onopen = () => ws.send(JSON.stringify({ type: 'request', data: { action: 'subscribe', properties: [
-          '/transports/0/record', '/transports/0/timecode', '/slates/nextClip', '/lens/focus', '/lens/iris', '/lens/zoom', '/video/iso', '/video/whiteBalance',
+          '/transports/0/record', '/transports/0/timecode', '/slates/nextClip', '/lens/focus', '/lens/iris', '/lens/zoom', '/video/iso', '/video/gain', '/video/whiteBalance',
           '/video/whiteBalanceTint', '/video/shutter', '/colorCorrection/lift', '/colorCorrection/gamma', '/colorCorrection/gain', '/colorCorrection/offset'] } }));
         ws.onmessage = (ev) => {
           try {
@@ -210,6 +211,7 @@
         case '/lens/iris': u('iris', d.normalised); if (d.apertureNumber) u('fstop', d.apertureNumber / 100); else if (d.apertureStop != null) u('fstop', Math.sqrt(2 ** d.apertureStop)); break;
         case '/lens/zoom': u('zoom', d.normalised); break;
         case '/video/iso': u('iso', d.iso); break;
+        case '/video/gain': u('gainDb', d.gain); break;
         case '/video/whiteBalance': u('wb', d.whiteBalance); break;
         case '/video/whiteBalanceTint': u('tint', d.whiteBalanceTint); break;
         case '/video/shutter': u('shutter', d.shutterAngle ? d.shutterAngle + '°' : d.shutterSpeed ? '1/' + d.shutterSpeed : '—'); break;
@@ -231,6 +233,7 @@
         autoIris: ['PUT', '/video/autoExposure', { mode: 'OneShot', type: 'Iris' }],
         zoom: ['PUT', '/lens/zoom', { normalised: a[0] }],
         iso: ['PUT', '/video/iso', { iso: a[0] }],
+        gainDb: ['PUT', '/video/gain', { gain: a[0] }],
         shutterAngle: ['PUT', '/video/shutter', { shutterAngle: a[0] }],
         shutterSpeed: ['PUT', '/video/shutter', { shutterSpeed: a[0] }],
         autoWB: ['PUT', '/video/whiteBalance/doAuto'],
@@ -311,7 +314,7 @@
       ({
         record: () => { this.rec = a[0]; u('recording', a[0]); },
         monitor: () => u('mon', { out: a[0], key: a[1], on: a[2] }), focus: () => u('focus', a[0]), iris: () => u('iris', a[0]), fstop: () => u('fstop', a[0]),
-        iso: () => u('iso', a[0]), wb: () => { u('wb', a[0]); u('tint', a[1]); },
+        iso: () => u('iso', a[0]), gainDb: () => u('gainDb', a[0]), wb: () => { u('wb', a[0]); u('tint', a[1]); },
         shutterAngle: () => u('shutter', a[0] + '°'), shutterSpeed: () => u('shutter', '1/' + a[0]),
       }[action] || (() => {}))();
     }

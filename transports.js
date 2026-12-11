@@ -79,7 +79,7 @@
         await inc.startNotifications();
         inc.addEventListener('characteristicvaluechanged', (ev) => {
           const u8 = new Uint8Array(ev.target.value.buffer); this.log('←', this.name + ' ' + P.hex(u8));
-          for (const c of P.parse(u8)) for (const [key, val] of bleToUpdates(c)) { if (key === 'fmt') { this.fmt = val; continue; } this.onUpdate(key, val); }
+          for (const c of P.parse(u8)) for (const [key, val] of bleToUpdates(c)) { if (key === 'fmt') { this.fmt = val; this.inFmt = val; continue; } if (key === 'codec') this.inCodec = val; this.onUpdate(key, val); }
         });
       } catch (e) { this.log('!', 'notificações: ' + e.message); }
       try {
@@ -145,7 +145,21 @@
         if (!this.fmt) this.fmt = [base, 0, a[0], a[1], f % 1 ? 1 : 0];
         this.fmt = [this.fmt[0], this.fmt[1], a[0], a[1], this.fmt[4]];
         const fm = this.fmt.slice(); map.resolution = () => P.cmd.recordingFormat(...fm);
-        this.onUpdate('res', [a[0], a[1]]);
+        // Confere se a câmera aceitou; se não, tenta de novo trocando o modo "janelado" (recorte do sensor, ex.: 2.8K e 3.7K)
+        const before = this.inFmt, retry = a[3];
+        setTimeout(() => {
+          const f = this.inFmt;
+          if (f && f[2] === a[0] && f[3] === a[1]) { this.log('✓', `${this.name}: resolução ${a[0]}×${a[1]} aceita`); return; }
+          if (!retry) { this.log('·', `${this.name}: tentando ${a[0]}×${a[1]} com o modo janelado ${fm[4] & 16 ? 'desligado' : 'ligado'}`); this.fmt = [fm[0], fm[1], a[0], a[1], fm[4] ^ 16]; this.do('resolution', a[0], a[1], a[2], true); return; }
+          this.log('!', `${this.name}: a câmera não aceitou a resolução ${a[0]}×${a[1]}` + (f ? ` (continua em ${f[2]}×${f[3]})` : f === before ? ' (ela não respondeu o formato)' : ''));
+        }, 1200);
+      }
+      if (action === 'codec') {
+        setTimeout(() => {
+          const k = this.inCodec;
+          if (k && k[0] === a[0] && k[1] === a[1]) this.log('✓', `${this.name}: codec aceito`);
+          else this.log('!', `${this.name}: a câmera não confirmou o codec ${a[0] === 2 ? 'ProRes' : 'Blackmagic RAW'}` + (k ? ` (continua em ${k[0] === 2 ? 'ProRes' : k[0] === 3 ? 'BRAW' : k[0]} ${k[1]})` : ''));
+        }, 1200);
       }
       if (action === 'focusAssistMode') map.focusAssistMode = () => P.packet(4, 5, P.T.int8, [a[0], a[1]]);
       if (action === 'frameGuideRatio') map.frameGuideRatio = () => P.cmd.frameGuideStyle(a[0]);

@@ -16,6 +16,12 @@
   function log(dir, txt) {
     const el = $('log');
     el.textContent = `${new Date().toLocaleTimeString()} ${dir} ${txt}\n` + el.textContent.slice(0, 8000);
+    if (dir === '!' || (dir === '✓' && /aceit/.test(txt))) toast(txt, dir === '!');
+  }
+
+  function toast(txt, bad) {
+    let t = document.getElementById('toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+    t.textContent = txt; t.className = bad ? 'bad show' : 'show'; clearTimeout(toast.h); toast.h = setTimeout(() => t.className = bad ? 'bad' : '', 3500);
   }
 
   // ---------- Envio para a(s) câmera(s) selecionada(s) ----------
@@ -587,9 +593,10 @@
     if (!needSeq) { act('codec', c, v); return; }
     // Troca de família: passa por 4K DCI (vale nos dois), troca o codec e vai para a resolução padrão da família
     const tgt = c === 2 ? (list.find(([n]) => n === 'Ultra HD') || list[0]) : (lastBrawRes ? ['', ...lastBrawRes] : list.find(([n]) => n === '4K DCI') || list[0]);
+    toast(`Trocando para ${c === 2 ? 'ProRes' : 'Blackmagic RAW'}: 4K DCI → codec → ${tgt[0] || 'resolução anterior'}`);
     act('resolution', 4096, 2160, fpsUi.fps);
-    setTimeout(() => act('codec', c, v), 350);
-    setTimeout(() => act('resolution', tgt[1], tgt[2], fpsUi.fps), 800);
+    setTimeout(() => act('codec', c, v), 2800);
+    setTimeout(() => act('resolution', tgt[1], tgt[2], fpsUi.fps), 4400);
   }
   document.querySelectorAll('[data-codec]').forEach((b) => b.onclick = () => { const [c, v] = b.dataset.codec.split(',').map(Number); sendCodec(c, v); });
   const sendAudio = () => { $('vAL').textContent = Math.round($('aL').value * 100) + '%'; $('vAR').textContent = Math.round($('aR').value * 100) + '%'; actThrottled('aud', 'audio', () => [+$('aL').value, +$('aR').value]); };
@@ -924,6 +931,8 @@
     s.className = 'ripple'; s.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
     b.appendChild(s); setTimeout(() => s.remove(), 520);
   }, { passive: true });
+
+  $('logCopy').onclick = async () => { const t = $('log').textContent; try { await navigator.clipboard.writeText(t); toast('Log copiado'); } catch { const r = document.createRange(); r.selectNodeContents($('log')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Selecionei o log, copie com Ctrl+C'); } };
 
   // ---------- Início ----------
   let demoN = 0;

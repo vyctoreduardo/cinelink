@@ -237,6 +237,7 @@
   nav{scroll-padding:0 24px}
   nav button{white-space:nowrap}
   #hud b{text-overflow:clip}
+  #toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,40px);opacity:0;z-index:40;background:#123a3a;border:1px solid var(--acc);color:#fff;padding:10px 14px;border-radius:10px;max-width:92vw;font-size:14px;transition:all .25s var(--ease);pointer-events:none}#toast.bad{background:#3a1520;border-color:var(--rec)}#toast.show{opacity:1;transform:translate(-50%,0)}
   #resGrid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}#resGrid button{display:flex;flex-direction:column;align-items:center;gap:2px}#resGrid small{font-size:10px;font-weight:500;opacity:.75}
   #codecFam{grid-template-columns:repeat(2,minmax(0,1fr))}#codecGrid{grid-template-columns:repeat(4,minmax(0,1fr))}#aType{grid-template-columns:repeat(2,minmax(0,1fr))}
 </style>
@@ -244,7 +245,7 @@
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v27</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v28</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -571,15 +572,15 @@
       <h2>Entrada da ATEM de cada câmera</h2>
       <div id="atemMap"><p class="hint">Conecte uma câmera para escolher a entrada dela.</p></div>
     </div>
-      <div class="card"><h2>Log de comunicação</h2><div id="log"></div></div>
+      <div class="card"><h2>Log de comunicação</h2><div class="row"><button id="logCopy">Copiar log</button><span class="hint">Cole o log aqui no chat quando algo não funcionar.</span></div><div id="log"></div></div>
   </section>
 
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=27"></script>
-<script src="outputs.js?v=27"></script>
-<script src="transports.js?v=27"></script>
-<script src="app.js?v=27"></script>
+<script src="protocol.js?v=28"></script>
+<script src="outputs.js?v=28"></script>
+<script src="transports.js?v=28"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>

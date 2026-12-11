@@ -953,7 +953,11 @@
     catch (e) { const r = document.createRange(); r.selectNodeContents($('gsCode')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Código selecionado: copie com Ctrl+C / Copiar.'); }
   };
   $('sheetTest').onclick = () => {
-    const u = $('sheetUrl').value.trim();
+    let u = $('sheetUrl').value.trim();
+    const m0 = u.match(/https:\/\/script\.google(?:usercontent)?\.com\/\S+/); if (m0) u = m0[0];
+    u = u.replace(/\/macros\/u\/\d+\/s\//, '/macros/s/').replace(/\/a\/macros\/[^/]+\/s\//, '/macros/s/').replace(/[?#].*$/, '');
+    $('sheetUrl').value = u;
+    if (/googleusercontent/.test(u)) { $('liveStatus').textContent = 'Esse é o endereço da página de resposta, não o do script. Copie o "URL do app da Web" no Apps Script (Implantar → Gerenciar implantações), que começa com https://script.google.com/macros/s/'; $('gsGuide').open = true; return; }
     localStorage.setItem('sheetUrl', u);
     if (!u) { $('liveStatus').textContent = 'Cole primeiro o URL do app da Web (passo 7).'; $('gsGuide').open = true; return; }
     if (!/^https:\/\/script\.google\.com\/macros\/s\//.test(u)) { $('liveStatus').textContent = 'Esse não é o URL do app da Web. Ele começa com https://script.google.com/macros/s/ (passo 7). Não use o link da planilha.'; $('gsGuide').open = true; return; }

@@ -189,12 +189,102 @@
       const r = document.createElement('input'); r.type = 'range'; r.min = min; r.max = max; r.step = 0.01; r.value = state.cc[name][i];
       r.style.accentColor = { R: '#ff6b6b', G: '#5fd38d', B: '#6ba6ff', Y: '#ddd' }[ch];
       const val = document.createElement('span'); val.className = 'val'; val.textContent = fmt(+r.value);
-      r.oninput = () => { state.cc[name][i] = +r.value; val.textContent = fmt(+r.value); actThrottled(name, name, () => state.cc[name]); };
+      r.oninput = () => { state.cc[name][i] = +r.value; val.textContent = fmt(+r.value); wheels[name]?.sync(); actThrottled(name, name, () => state.cc[name]); };
       r.ondblclick = () => { r.value = box.dataset.def; r.oninput(); };
       box.append(lab, r, val);
     });
   });
-  function refreshCC(name) {
+  // ---------- Rodas de cor (lift / gamma / gain / offset) ----------
+  // Cada roda converte a posição do ponto (ângulo + distância) em deslocamentos R, G, B
+  // somando zero (não muda o brilho). O brilho fica no controle "Y" abaixo da roda.
+  const AX = { r: 103 * Math.PI / 180, g: 223 * Math.PI / 180, b: 343 * Math.PI / 180 }; // eixos como num vetorscópio
+  const WHEEL = {
+    lift: { def: 0, reach: 0.5, ymin: -1, ymax: 1 },
+    gamma: { def: 0, reach: 1, ymin: -2, ymax: 2 },
+    gain: { def: 1, reach: 1, ymin: 0, ymax: 4 },
+    offset: { def: 0, reach: 1, ymin: -2, ymax: 2 },
+  };
+  const wheels = {};
+  function rgbFromPos(x, y, reach) {
+    const th = Math.atan2(y, x), m = Math.hypot(x, y) * reach;
+    return [AX.r, AX.g, AX.b].map((a) => m * Math.cos(th - a));
+  }
+  function posFromRgb(d, reach) {
+    const mean = (d[0] + d[1] + d[2]) / 3, c = d.map((v) => v - mean);
+    let x = 0, y = 0; [AX.r, AX.g, AX.b].forEach((a, i) => { x += c[i] * Math.cos(a); y += c[i] * Math.sin(a); });
+    return [x / 1.5 / reach, y / 1.5 / reach];
+  }
+  function paintWheelBg(cv) {
+    const n = cv.width, ctx = cv.getContext('2d'), img = ctx.createImageData(n, n), R = n / 2;
+    for (let py = 0; py < n; py++) for (let px = 0; px < n; px++) {
+      const x = (px - R) / R, y = -(py - R) / R, r = Math.hypot(x, y), o = (py * n + px) * 4;
+      if (r > 1) { img.data[o + 3] = 0; continue; }
+      const th = Math.atan2(y, x), s = Math.min(1, r) * 0.55;
+      img.data[o] = 255 * (0.42 + s * Math.cos(th - AX.r));
+      img.data[o + 1] = 255 * (0.42 + s * Math.cos(th - AX.g));
+      img.data[o + 2] = 255 * (0.42 + s * Math.cos(th - AX.b));
+      img.data[o + 3] = r > 0.985 ? 255 * (1 - r) / 0.015 : 255;
+    }
+    return img;
+  }
+  let wheelBg = null;
+  document.querySelectorAll('[data-wheel]').forEach((card) => {
+    const name = card.dataset.wheel, W = WHEEL[name];
+    const cv = document.createElement('canvas'); cv.width = cv.height = 240;
+    const rgbv = document.createElement('div'); rgbv.className = 'rgbv';
+    const lum = document.createElement('div'); lum.className = 'lum';
+    lum.innerHTML = `<span>Y</span><input type="range" min="${W.ymin}" max="${W.ymax}" step="0.01" value="${W.def}"><span class="val" style="min-width:36px">${fmt(W.def)}</span>`;
+    const rst = document.createElement('button'); rst.textContent = 'Zerar';
+    card.append(cv, rgbv, lum, rst);
+    const ySl = lum.querySelector('input'), yVal = lum.querySelector('.val');
+    const w = { pos: [0, 0] };
+    const draw = () => {
+      const ctx = cv.getContext('2d'); wheelBg = wheelBg || paintWheelBg(cv);
+      ctx.putImageData(wheelBg, 0, 0);
+      const R = cv.width / 2;
+      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(R, 8); ctx.lineTo(R, cv.width - 8); ctx.moveTo(8, R); ctx.lineTo(cv.width - 8, R); ctx.stroke();
+      ctx.beginPath(); ctx.arc(R, R, R * 0.5, 0, Math.PI * 2); ctx.stroke();
+      const [x, y] = w.pos, px = R + x * (R - 10), py = R - y * (R - 10);
+      ctx.beginPath(); ctx.moveTo(R, R); ctx.lineTo(px, py); ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = '#111'; ctx.stroke();
+      const v = state.cc[name]; rgbv.textContent = `R ${fmt(v[0])} G ${fmt(v[1])} B ${fmt(v[2])}`;
+    };
+    const commit = () => {
+      const d = rgbFromPos(w.pos[0], w.pos[1], W.reach);
+      state.cc[name] = [W.def + d[0], W.def + d[1], W.def + d[2], +ySl.value];
+      refreshCC(name, true); draw();
+      actThrottled(name, name, () => state.cc[name]);
+    };
+    let drag = null, lastTap = 0;
+    cv.onpointerdown = (e) => {
+      const now = Date.now();
+      if (now - lastTap < 300) { w.pos = [0, 0]; commit(); lastTap = 0; return; }
+      lastTap = now; cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY };
+    };
+    cv.onpointermove = (e) => {
+      if (!drag) return;
+      const size = cv.getBoundingClientRect().width / 2, k = e.shiftKey ? 0.15 : 0.5;
+      let x = w.pos[0] + (e.clientX - drag.x) / size * k, y = w.pos[1] - (e.clientY - drag.y) / size * k;
+      const r = Math.hypot(x, y); if (r > 1) { x /= r; y /= r; }
+      w.pos = [x, y]; drag = { x: e.clientX, y: e.clientY }; commit();
+    };
+    cv.onpointerup = cv.onpointercancel = () => { drag = null; };
+    ySl.oninput = () => { yVal.textContent = fmt(+ySl.value); commit(); };
+    ySl.ondblclick = () => { ySl.value = W.def; ySl.oninput(); };
+    rst.onclick = () => { w.pos = [0, 0]; ySl.value = W.def; yVal.textContent = fmt(W.def); commit(); };
+    w.sync = () => {
+      const v = state.cc[name];
+      const p = posFromRgb([v[0] - W.def, v[1] - W.def, v[2] - W.def], W.reach);
+      const r = Math.hypot(...p); w.pos = r > 1 ? [p[0] / r, p[1] / r] : p;
+      ySl.value = v[3]; yVal.textContent = fmt(v[3]); draw();
+    };
+    wheels[name] = w; draw();
+  });
+
+  function refreshCC(name, fromWheel) {
+    if (!fromWheel) wheels[name]?.sync();
     const inputs = document.querySelectorAll(`[data-cc="${name}"] input`);
     const vals = document.querySelectorAll(`[data-cc="${name}"] .val`);
     state.cc[name].forEach((v, i) => { if (inputs[i]) { inputs[i].value = v; vals[i].textContent = fmt(v); } });

@@ -57,6 +57,16 @@
   .r{color:#ff6b6b}.g{color:#5fd38d}.b{color:#6ba6ff}.y{color:#ddd}
   .toggle{display:flex;align-items:center;gap:8px}
   .toggle input{width:20px;height:20px;accent-color:var(--acc)}
+  .wheels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+  .wheels .card{margin:0;padding:10px;text-align:center}
+  .wheels h2{text-align:left}
+  .wheels h2 small{text-transform:none;letter-spacing:0;opacity:.7;margin-left:4px}
+  .wheel canvas{width:100%;max-width:220px;aspect-ratio:1;touch-action:none;cursor:grab;display:block;margin:0 auto}
+  .wheel .rgbv{font:11px ui-monospace,Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mut);margin:6px 0 2px}
+  .wheel .lum{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut)}
+  .wheel .lum input{flex:1;min-width:0;accent-color:#ddd}
+  .wheel button{padding:4px 10px;font-size:12px;margin-top:6px}
+  @media (min-width:700px){.wheels{grid-template-columns:repeat(4,minmax(0,1fr))}}
   #camBar{display:flex;gap:6px;overflow-x:auto;padding:8px 14px 0}
   #camBar:empty{display:none}
   .chip{flex:none;border-radius:20px;padding:6px 12px;font-size:13px;display:flex;gap:6px;align-items:center}
@@ -174,10 +184,20 @@
 
   <!-- COR -->
   <section id="t-color">
-    <div class="card"><h2>Lift</h2><div class="rgb" data-cc="lift" data-def="0" data-min="-2" data-max="2"></div></div>
-    <div class="card"><h2>Gamma</h2><div class="rgb" data-cc="gamma" data-def="0" data-min="-4" data-max="4"></div></div>
-    <div class="card"><h2>Gain</h2><div class="rgb" data-cc="gain" data-def="1" data-min="0" data-max="4"></div></div>
-    <div class="card"><h2>Offset</h2><div class="rgb" data-cc="offset" data-def="0" data-min="-8" data-max="8"></div></div>
+    <div class="wheels">
+      <div class="card wheel" data-wheel="lift"><h2>Lift <small>sombras</small></h2></div>
+      <div class="card wheel" data-wheel="gamma"><h2>Gamma <small>meios-tons</small></h2></div>
+      <div class="card wheel" data-wheel="gain"><h2>Gain <small>altas luzes</small></h2></div>
+      <div class="card wheel" data-wheel="offset"><h2>Offset <small>geral</small></h2></div>
+    </div>
+    <p class="hint" style="margin:-4px 2px 12px">Arraste o ponto da roda para puxar a cor (o movimento é relativo, para ajuste fino). Toque duas vezes na roda para zerar.</p>
+    <details class="card">
+      <summary style="cursor:pointer;color:var(--mut)">Ajuste fino por canal (R, G, B, Y)</summary>
+      <h2 style="margin-top:12px">Lift</h2><div class="rgb" data-cc="lift" data-def="0" data-min="-2" data-max="2"></div>
+      <h2 style="margin-top:12px">Gamma</h2><div class="rgb" data-cc="gamma" data-def="0" data-min="-4" data-max="4"></div>
+      <h2 style="margin-top:12px">Gain</h2><div class="rgb" data-cc="gain" data-def="1" data-min="0" data-max="4"></div>
+      <h2 style="margin-top:12px">Offset</h2><div class="rgb" data-cc="offset" data-def="0" data-min="-8" data-max="8"></div>
+    </details>
     <div class="card">
       <h2>Ajustes</h2>
       <div class="row"><label>Contraste</label><input type="range" id="ctr" min="0" max="2" step="0.01" value="1"><span class="val" id="vCtr">1,00</span></div>

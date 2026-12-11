@@ -409,6 +409,62 @@ function eject(p) {
 }
 if (process.platform === 'darwin') { try { spawn('caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore', detached: true }).unref(); } catch {} }
 
+// ---------- Pré-visualização ----------
+// Só arquivos dentro dos discos montados (ou de uma pasta escolhida como cartão).
+const crypto = require('crypto');
+const THUMBS = path.join(DATA, 'miniaturas');
+fs.mkdirSync(THUMBS, { recursive: true });
+function allowed(p) {
+  const r = path.resolve(String(p || ''));
+  return [...volumeRoots(), ...(config.extraRoots || [])].some((root) => r.startsWith(path.resolve(root) + path.sep));
+}
+async function listClips(card) {
+  if (!allowed(card) && !allowed(path.join(card, 'x'))) throw new Error('pasta não permitida');
+  const files = await listFiles(card);
+  return files.filter((f) => VIDEO_EXT.has(path.extname(f.rel).toLowerCase())).map((f) => {
+    const full = path.join(card, f.rel), m = probe(full) || null;
+    return { path: full, rel: f.rel, name: path.basename(f.rel), size: f.size, mtime: f.mtime, ext: path.extname(f.rel).slice(1).toLowerCase(),
+      tcIn: m?.tcIn || '', tcOut: m?.tcOut || '', duration: fmtDur(m?.durationSec), fps: m?.fps || '', codec: m?.codec || '', res: m?.width ? `${m.width}x${m.height}` : '',
+      fourcc: m?.fourcc || '', damaged: !m ? 'sem cabeçalho de vídeo' : !(m.durationSec > 0) ? 'duração zero' : '' };
+  });
+}
+// Miniatura: Quick Look do Mac (ProRes/H.264 sempre; BRAW quando o Blackmagic RAW está instalado). Fora do Mac, ffmpeg.
+let thumbRunning = 0; const thumbWait = [];
+async function thumb(file) {
+  const st = fs.statSync(file);
+  const id = crypto.createHash('sha1').update(file + st.size + st.mtimeMs).digest('hex').slice(0, 20);
+  const out = path.join(THUMBS, id + '.png');
+  if (fs.existsSync(out)) return out;
+  if (fs.existsSync(out + '.falhou')) return null;
+  if (thumbRunning >= 2) await new Promise((r) => thumbWait.push(r));
+  thumbRunning++;
+  try {
+    const dir = path.join(THUMBS, id + '.tmp'); fs.mkdirSync(dir, { recursive: true });
+    const run = (cmd, args) => new Promise((resolve) => execFile(cmd, args, { timeout: 20000 }, (err) => resolve(!err)));
+    if (process.platform === 'darwin') {
+      await run('qlmanage', ['-t', '-s', '640', '-o', dir, file]);
+      const png = fs.readdirSync(dir).find((x) => x.endsWith('.png'));
+      if (png) fs.renameSync(path.join(dir, png), out);
+    }
+    if (!fs.existsSync(out) && !/\.braw$/i.test(file)) await run('ffmpeg', ['-loglevel', 'error', '-y', '-ss', '1', '-i', file, '-frames:v', '1', '-vf', 'scale=640:-2', out]);
+    fs.rmSync(dir, { recursive: true, force: true });
+    if (!fs.existsSync(out)) { fs.writeFileSync(out + '.falhou', ''); return null; }
+    return out;
+  } finally { thumbRunning--; thumbWait.shift()?.(); }
+}
+function streamFile(req, res, file, type) {
+  const size = fs.statSync(file).size;
+  const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+  if (m) {
+    const start = m[1] ? +m[1] : size - +m[2], end = m[1] && m[2] ? Math.min(+m[2], size - 1) : size - 1;
+    res.writeHead(206, { 'Content-Type': type, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1 });
+    fs.createReadStream(file, { start, end }).pipe(res);
+  } else {
+    res.writeHead(200, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size });
+    fs.createReadStream(file).pipe(res);
+  }
+}
+
 // ---------- HTTP ----------
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.pdf': 'application/pdf', '.csv': 'text/csv; charset=utf-8' };
 const send = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
@@ -419,6 +475,15 @@ const routes = {
   'GET /api/volumes': async () => ({ volumes: await listVolumes() }),
   'POST /api/config': async (b) => { config = { ...config, ...b }; jwrite('config.json', config); return { config }; },
   'POST /api/escolher-pasta': async () => ({ path: await chooseFolder() }),
+  'POST /api/clips': async (b) => ({ clips: await listClips(b.card) }),
+  // Abre o clip no Mac: Quick Look (barra de espaço do Finder) ou o app padrão (QuickTime / Blackmagic RAW Player).
+  'POST /api/abrir': async (b) => {
+    if (!allowed(b.path)) throw new Error('arquivo não permitido');
+    if (process.platform !== 'darwin') throw new Error('Abrir no player só no Mac');
+    if (b.como === 'quicklook') spawn('qlmanage', ['-p', b.path], { stdio: 'ignore', detached: true }).unref();
+    else await new Promise((resolve, reject) => execFile('open', [b.path], (err, o, e) => err ? reject(new Error(/no application/i.test(e) ? 'nenhum app abre este arquivo (instale o Blackmagic RAW Player para .braw)' : e || err.message)) : resolve()));
+    return {};
+  },
   'POST /api/ejetar': async (b) => ({ out: await eject(b.path) }),
   'POST /api/descarregar': async (b) => {
     if (!b.cards?.length) throw new Error('Escolha pelo menos um cartão.');
@@ -506,6 +571,15 @@ http.createServer(async (req, res) => {
     try { const b = req.method === 'POST' ? JSON.parse((await body(req)) || '{}') : {}; send(res, 200, await routes[key](b)); }
     catch (e) { send(res, 400, { error: e.message }); }
     return;
+  }
+  if (req.method === 'GET' && (url.pathname === '/api/miniatura' || url.pathname === '/api/video')) {
+    const f = url.searchParams.get('f');
+    if (!allowed(f) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    if (url.pathname === '/api/video') return streamFile(req, res, f, /\.mp4$/i.test(f) ? 'video/mp4' : 'video/quicktime');
+    const t = await thumb(f).catch(() => null);
+    if (!t) { res.writeHead(204); return res.end(); }
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' });
+    return fs.createReadStream(t).pipe(res);
   }
   let p = decodeURIComponent(url.pathname), dir = PUB;
   if (p.startsWith('/relatorios/')) { dir = REPORTS; p = p.slice('/relatorios'.length); }

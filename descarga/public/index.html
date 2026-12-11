@@ -63,6 +63,19 @@
   .path{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--acc);word-break:break-all}
   .pill{display:inline-block;border-radius:20px;padding:1px 9px;font-size:11.5px;font-weight:600;background:#203a66}
   .pill.ok{background:rgba(47,191,113,.18);color:var(--ok)}.pill.bad{background:rgba(255,77,90,.18);color:#ff8a92}
+  .vol .see{position:absolute;right:10px;bottom:9px;font-size:12px;padding:4px 9px}
+  .modal{position:fixed;inset:0;background:rgba(3,8,20,.82);z-index:30;display:none;overflow:auto;padding:24px}
+  .modal.on{display:block}
+  .modal .box{max-width:1300px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+  .clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:10px}
+  .clip{background:var(--tile);border-radius:12px;overflow:hidden;cursor:pointer;border:1px solid var(--line)}
+  .clip:hover{box-shadow:0 0 0 2px var(--acc)}
+  .clip .th{aspect-ratio:16/9;background:#050b18 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:12px;position:relative}
+  .clip .th .dur{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.7);border-radius:5px;padding:1px 6px;font-size:11px;color:#fff}
+  .clip .inf{padding:7px 9px;font-size:12px}
+  .clip .inf b{display:block;font-size:12.5px;word-break:break-all}
+  .clip .inf span{color:var(--mut)}
+  #player video{width:100%;max-height:70vh;background:#000;border-radius:10px}
   #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#0b1a33;border:1px solid var(--acc);border-radius:12px;padding:10px 16px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:20}
   #toast.on{opacity:1}
   .steps{display:grid;grid-template-columns:1fr 1fr;gap:14px}
@@ -162,6 +175,12 @@
     </div>
   </section>
 </main>
+<div class="modal" id="clipsModal"><div class="box">
+  <div class="row" style="justify-content:space-between"><b id="clipsTitle" style="font-size:16px"></b><button id="clipsClose">Fechar ✕</button></div>
+  <p class="hint" id="clipsHint"></p>
+  <div id="player" style="display:none"></div>
+  <div class="clips" id="clipsGrid"></div>
+</div></div>
 <div id="toast"></div>
 <script src="app.js"></script>
 </body>

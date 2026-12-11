@@ -22,6 +22,18 @@ Cada pasta de cartão ganha `ascmhl/` (ASC MHL v2 com `ascmhl_chain.xml`), que a
 ### Só 1 HD por vez (MacBook Air)
 Descarregue para o HD que couber. Depois, em **Histórico e backup**, marque as descargas, ligue o outro HD e toque em **Fazer backup**. A cópia sai do primeiro HD e é conferida com o **hash original do cartão**.
 
+### Ver os clips antes de passar
+Em cada cartão há o botão **▶ Ver clips**: mostra miniatura, duração, TC, codec e resolução de cada clip, e marca em vermelho os clips danificados (sem cabeçalho, de gravação interrompida). Toque no clip para assistir:
+- **ProRes / H.264**: toca dentro do app no **Safari** (o Chrome não toca ProRes). Abra http://localhost:9922 no Safari.
+- **BRAW**: nenhum navegador toca. O botão **Abrir no Mac** abre no **Blackmagic RAW Player** (vem com o DaVinci Resolve ou o Blackmagic Camera Setup). A miniatura de BRAW aparece quando esse pacote está instalado.
+- **Quick Look** abre a pré-visualização do Mac (a mesma da barra de espaço no Finder).
+
+### Duplicados, arquivos corrompidos e HD desplugado
+- **Duplicados** em todos os cartões do projeto, comparados pelo xxHash64: o mesmo conteúdo em dois lugares (mesmo com outro nome) e arquivos com o mesmo nome mas outros bits. Antes de copiar, o app avisa os nomes repetidos. Se dois cartões diferentes têm o mesmo nome (ex.: duas câmeras com ID A), o segundo vai para `A001_2`, nunca por cima.
+- **Cópia corrompida**: se o xxHash do destino não bate, o app apaga a cópia e refaz sozinho (até 3 vezes).
+- **HD ou cartão desplugado no meio**: o que já foi conferido fica salvo. O app avisa o que não passou e o botão **Refazer o que falta** copia só esses arquivos quando você reconectar.
+- **Clip danificado no cartão** (gravação interrompida): aparece no logger e no relatório.
+
 ## Logger do dia
 A aba **Logger do dia** lista todos os clips descarregados no dia, com TC de entrada e saída, duração, FPS, codec e resolução (lidos do próprio arquivo BRAW/MOV), tamanho, xxHash e número de cópias conferidas. Cada clip é ligado ao REC do CineLink:
 

@@ -56,6 +56,7 @@ function volTile(v, sel, num, kind) {
     <div class="nm">${esc(v.name)} ${v.isCard ? '<span class="badge">CARTÃO</span>' : kind === 'dest' ? '<span class="badge hd">HD</span>' : ''}</div>
     <div class="meta">${v.isCard ? `${v.clips} clip(s) · ${gb(v.mediaBytes)}${v.reel ? ' · ' + esc(v.reel) : ''}` : v.total ? `${gb(v.free)} livres de ${gb(v.total)}` : esc(v.path)}</div>
     ${v.total ? `<div class="bar ${used > .9 ? 'full' : ''}"><i style="width:${(used * 100).toFixed(0)}%"></i></div>` : ''}
+    ${kind === 'card' ? `<button class="see" data-see="${esc(v.path)}" data-nm="${esc(v.name)}">▶ Ver clips</button>` : ''}
     ${kind === 'card' && sel ? `<div class="row" style="margin-top:8px"><label>Câmera</label><input class="txt small" maxlength="2" data-cam="${esc(v.path)}" value="${esc(selCards.get(v.path).camLetter)}"></div>` : ''}
   </div>`;
 }
@@ -65,8 +66,9 @@ function drawVols() {
   const dests = [...volumes.filter((v) => !v.isCard), ...extraDests.filter((p) => !volumes.some((v) => v.path === p)).map((p) => ({ path: p, name: p.split('/').pop() || p, total: 0 }))];
   $('dests').innerHTML = dests.length ? dests.map((v) => volTile(v, selDests.includes(v.path), selDests.indexOf(v.path) + 1, 'dest')).join('') : '<p class="hint">Nenhum HD encontrado. Conecte o HD ou use Escolher pasta.</p>';
   $('bDests').innerHTML = dests.map((v) => volTile(v, bDests.includes(v.path), bDests.indexOf(v.path) + 1, 'bdest')).join('');
+  document.querySelectorAll('[data-see]').forEach((b) => b.onclick = (ev) => { ev.stopPropagation(); showClips(b.dataset.see, b.dataset.nm); });
   document.querySelectorAll('.vol').forEach((el) => el.onclick = (ev) => {
-    if (ev.target.tagName === 'INPUT') return;
+    if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'BUTTON') return;
     const p = el.dataset.p, k = el.dataset.k;
     if (k === 'card') {
       if (selCards.has(p)) selCards.delete(p);
@@ -91,7 +93,49 @@ function drawPreview() {
 async function pickFolder() { try { return (await api('escolher-pasta', {})).path; } catch (e) { const p = prompt('Caminho da pasta:'); return p && p.trim(); } }
 $('addDest').onclick = async () => { const p = await pickFolder(); if (!p) return; if (!extraDests.includes(p)) extraDests.push(p); localStorage.setItem('extraDests', JSON.stringify(extraDests)); selDests = [...selDests.filter((x) => x !== p), p]; localStorage.setItem('selDests', JSON.stringify(selDests)); drawVols(); };
 $('bAddDest').onclick = async () => { const p = await pickFolder(); if (!p) return; if (!extraDests.includes(p)) extraDests.push(p); localStorage.setItem('extraDests', JSON.stringify(extraDests)); bDests = [...bDests.filter((x) => x !== p), p]; $('bGo').disabled = false; drawVols(); };
-$('addCard').onclick = async () => { const p = await pickFolder(); if (!p) return; const name = p.split('/').pop(); extraCards.push({ path: p, name, isCard: true, clips: '?', mediaBytes: 0 }); selCards.set(p, { path: p, camLetter: '', card: name }); drawVols(); };
+$('addCard').onclick = async () => { const p = await pickFolder(); if (!p) return; await api('config', { extraRoots: [...new Set([...(info.config.extraRoots || []), p.replace(/\/[^/]*$/, '') || p])] }).then((r) => info.config = r.config).catch(() => {}); const name = p.split('/').pop(); extraCards.push({ path: p, name, isCard: true, clips: '?', mediaBytes: 0 }); selCards.set(p, { path: p, camLetter: '', card: name }); drawVols(); };
+
+// ---------- Ver clips (antes de descarregar) ----------
+const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
+async function showClips(card, name) {
+  $('clipsModal').classList.add('on'); $('player').style.display = 'none'; $('player').innerHTML = '';
+  $('clipsTitle').textContent = name; $('clipsGrid').innerHTML = '<p class="hint">Lendo os clips…</p>';
+  $('clipsHint').innerHTML = 'Toque num clip para assistir. ProRes toca aqui no <b>Safari</b>; BRAW abre no <b>Blackmagic RAW Player</b> do Mac (vem com o DaVinci Resolve / Blackmagic Camera Setup). Nada é alterado no cartão.';
+  let clips;
+  try { clips = (await api('clips', { card })).clips; } catch (e) { $('clipsGrid').innerHTML = `<p class="r">${esc(e.message)}</p>`; return; }
+  if (!clips.length) { $('clipsGrid').innerHTML = '<p class="hint">Nenhum clip neste cartão.</p>'; return; }
+  const total = clips.reduce((s, c) => s + c.size, 0);
+  $('clipsTitle').textContent = `${name} · ${clips.length} clip(s) · ${gb(total)}`;
+  $('clipsGrid').innerHTML = clips.map((c, i) => `<div class="clip" data-i="${i}">
+    <div class="th" id="th${i}">${c.ext === 'braw' ? 'BRAW' : '…'}<span class="dur">${esc(c.duration)}</span></div>
+    <div class="inf"><b>${c.damaged ? '⚠ ' : ''}${esc(c.name)}</b><span>${[c.codec, c.res, c.fps && c.fps + ' fps', gb(c.size)].filter(Boolean).map(esc).join(' · ')}</span>${c.tcIn ? `<br><span>TC ${esc(c.tcIn)} → ${esc(c.tcOut)}</span>` : ''}${c.damaged ? `<div class="r">${esc(c.damaged)}</div>` : ''}</div></div>`).join('');
+  // miniaturas uma a uma (o Mac gera pelo Quick Look)
+  for (const [i, c] of clips.entries()) {
+    const img = new Image();
+    img.onload = () => { const el = $('th' + i); if (el) { el.style.backgroundImage = `url("${img.src}")`; el.firstChild.textContent = ''; } };
+    img.onerror = () => { const el = $('th' + i); if (el && el.firstChild) el.firstChild.textContent = c.ext === 'braw' ? 'BRAW (sem miniatura)' : 'sem miniatura'; };
+    img.src = '/api/miniatura?f=' + encodeURIComponent(c.path);
+    await new Promise((r) => { img.addEventListener('load', r); img.addEventListener('error', r); setTimeout(r, 4000); });
+  }
+  document.querySelectorAll('.clip').forEach((el) => el.onclick = () => play(clips[+el.dataset.i]));
+}
+function play(c) {
+  const pl = $('player'); pl.style.display = '';
+  const open = `<button data-open="padrao">Abrir no Mac${c.ext === 'braw' ? ' (Blackmagic RAW Player)' : ' (QuickTime)'}</button><button data-open="quicklook">Quick Look</button>`;
+  const head = `<div class="row" style="justify-content:space-between"><b>${esc(c.name)}</b><span class="hint">${esc(c.codec)} · ${esc(c.res)} · TC ${esc(c.tcIn)}</span></div>`;
+  if (c.ext === 'braw') pl.innerHTML = head + `<p class="hint">BRAW não toca em navegador nenhum. Abra no player do Mac:</p><div class="row">${open}</div>`;
+  else {
+    pl.innerHTML = head + `<video controls autoplay playsinline src="/api/video?f=${encodeURIComponent(c.path)}"></video><div class="row">${open}<span class="hint" id="vMsg"></span></div>`;
+    const v = pl.querySelector('video');
+    const fail = () => { $('vMsg').innerHTML = isSafari ? 'O Safari não conseguiu tocar este arquivo. Use Abrir no Mac.' : 'Este navegador não toca ProRes. Abra o app no <b>Safari</b> (localhost:9922) ou use Abrir no Mac.'; };
+    v.onerror = fail; v.onloadedmetadata = () => { if (!v.videoWidth) fail(); };
+  }
+  pl.querySelectorAll('[data-open]').forEach((b) => b.onclick = async () => { try { await api('abrir', { path: c.path, como: b.dataset.open }); toast('Abrindo no Mac…'); } catch (e) { toast(e.message); } });
+  pl.scrollIntoView({ behavior: 'smooth' });
+}
+$('clipsClose').onclick = () => { $('clipsModal').classList.remove('on'); $('player').innerHTML = ''; };
+$('clipsModal').onclick = (e) => { if (e.target === $('clipsModal')) $('clipsClose').onclick(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('clipsClose').onclick(); });
 
 // ---------- Descarregar ----------
 $('go').onclick = async () => {

@@ -102,6 +102,7 @@
         resetColor: () => P.cmd.resetColor(), tools: () => P.cmd.displayTools(a[0]), zebraLevel: () => P.cmd.zebraLevel(a[0]),
         peakingLevel: () => P.cmd.peakingLevel(a[0]), colorBars: () => P.cmd.colorBars(a[0]), codec: () => P.cmd.codec(a[0], a[1]),
         dynamicRange: () => P.cmd.dynamicRange(a[0]), audio: () => P.cmd.inputLevels(a[0], a[1]),
+        headphones: () => P.cmd.headphones(a[0]), speaker: () => P.cmd.speaker(a[0]), audioInput: () => P.cmd.audioInput(a[0]), phantom: () => P.cmd.phantom(a[0]),
       };
       if (action === 'monitor') {
         const [out, key, on] = a, f = O.FEATURES.find((x) => x.key === key), o = O.OUTPUTS[out];

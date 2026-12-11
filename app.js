@@ -146,6 +146,7 @@
     const t = e.target.dataset.t; if (!t) return;
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('sel', b.dataset.t === t));
     document.querySelectorAll('main section').forEach((s) => s.classList.toggle('act', s.id === 't-' + t));
+    e.target.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   });
   function markSel(gridId, val) { document.querySelectorAll('#' + gridId + ' button').forEach((b) => b.classList.toggle('sel', b.dataset.v === val)); }
 
@@ -503,26 +504,26 @@
     for (const c of targets()) if ((c.outputs || []).includes(out)) c.do('monitor', out, key, on);
   }
   function drawMonitor() {
-    const cam = viewCam(), box = $('monMatrix');
-    if (!cam) { box.innerHTML = ''; $('monModel').textContent = 'Conecte uma câmera para ver as saídas dela.'; return; }
+    const cam = viewCam(), box = $('monMatrix'), ob = $('monOuts');
+    if (!cam) { box.innerHTML = ''; ob.innerHTML = ''; $('monModel').textContent = 'Conecte uma câmera para ver as saídas dela.'; return; }
     const outs = cam.outputs || Object.keys(OUT.OUTPUTS);
-    $('monModel').textContent = `${cam.name}${cam.model ? ' · ' + cam.model : ''} · saídas: ${outs.map((o) => OUT.OUTPUTS[o].label).join(', ')}` + (state.target === 'all' && state.cams.length > 1 ? ' (aplicando em todas as câmeras)' : '');
-    box.className = 'mtx'; box.style.gridTemplateColumns = `minmax(84px,1.3fr) repeat(${outs.length}, minmax(0,1fr))`;
+    if (state.monOut !== 'all' && !outs.includes(state.monOut)) state.monOut = outs[0];
+    $('monModel').textContent = `${cam.name}${cam.model ? ' · ' + cam.model : ''}` + (state.target === 'all' && state.cams.length > 1 ? ' (aplicando em todas as câmeras)' : '');
+    ob.innerHTML = '';
+    [...outs, 'all'].forEach((o) => {
+      const b = document.createElement('button'); b.textContent = o === 'all' ? 'Todas' : OUT.OUTPUTS[o].label;
+      b.classList.toggle('sel', state.monOut === o); b.onclick = () => { state.monOut = o; drawMonitor(); }; ob.appendChild(b);
+    });
+    const sel = state.monOut === 'all' ? outs : [state.monOut];
     box.innerHTML = '';
-    box.appendChild(document.createElement('span'));
-    outs.forEach((o) => { const h = document.createElement('span'); h.className = 'hd'; h.textContent = OUT.OUTPUTS[o].label; box.appendChild(h); });
     OUT.FEATURES.forEach((f) => {
-      const ok = featureOk(cam, f);
-      const fn = document.createElement('button'); fn.className = 'fn'; fn.textContent = f.label + (!f.ble ? ' ⓡ' : ''); fn.disabled = !ok;
-      fn.onclick = () => { const allOn = outs.every((o) => monOn(cam, o, f.key)); outs.forEach((o) => setMon(o, f.key, !allOn)); };
-      box.appendChild(fn);
-      outs.forEach((o) => {
-        const c = document.createElement('button'); const on = monOn(cam, o, f.key);
-        c.className = 'cell' + (on ? ' on' : ''); c.textContent = on ? 'ON' : ''; c.disabled = !ok;
-        c.title = `${f.label} · ${OUT.OUTPUTS[o].label}`;
-        c.onclick = () => setMon(o, f.key, !on);
-        box.appendChild(c);
-      });
+      const ok = featureOk(cam, f), on = sel.every((o) => monOn(cam, o, f.key));
+      const l = document.createElement('label'); l.className = 'sw' + (ok ? '' : ' off');
+      l.innerHTML = `<small></small><input type="checkbox"><i></i>`;
+      l.querySelector('small').textContent = f.label + (!f.ble ? ' ⓡ' : '');
+      const inp = l.querySelector('input'); inp.checked = on; inp.disabled = !ok;
+      inp.onchange = () => sel.forEach((o) => setMon(o, f.key, inp.checked));
+      box.appendChild(l);
     });
     const peakAll = outs.length && outs.every((o) => monOn(cam, o, 'focusAssist'));
     $('peakBtn').classList.toggle('sel', !!peakAll);
@@ -547,6 +548,12 @@
   });
   const sendAudio = () => { $('vAL').textContent = Math.round($('aL').value * 100) + '%'; $('vAR').textContent = Math.round($('aR').value * 100) + '%'; actThrottled('aud', 'audio', () => [+$('aL').value, +$('aR').value]); };
   $('aL').oninput = $('aR').oninput = sendAudio;
+  wireStep($('aLm'), $('aL'), -1); wireStep($('aLp'), $('aL'), 1); wireStep($('aRm'), $('aR'), -1); wireStep($('aRp'), $('aR'), 1);
+  const lvl = (id, vid, action) => { $(id).oninput = (e) => { $(vid).textContent = Math.round(e.target.value * 100) + '%'; actThrottled(action, action, () => [+e.target.value]); }; };
+  lvl('aHp', 'vHp', 'headphones'); lvl('aSp', 'vSp', 'speaker');
+  wireStep($('hpM'), $('aHp'), -1); wireStep($('hpP'), $('aHp'), 1); wireStep($('spM'), $('aSp'), -1); wireStep($('spP'), $('aSp'), 1);
+  $('aType').onclick = (e) => { const v = e.target.dataset.v; if (v == null) return; act('audioInput', +v); markSel('aType', v); };
+  $('aPh').onchange = (e) => act('phantom', e.target.checked);
 
   // ---------- Taxa de quadros ----------
   const FPSL = ['23.98', '24', '25', '29.97', '30', '47.95', '48', '50', '59.94', '60'];

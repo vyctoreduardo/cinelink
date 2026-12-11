@@ -97,6 +97,8 @@
     dynamicRange: (v) => packet(1, 7, T.int8, v),         // 0 film, 1 video, 2 extended video
     micLevel: (v) => packet(2, 0, T.fixed16, v),
     inputLevels: (l, r) => packet(2, 5, T.fixed16, [l, r]),
+    headphones: (v) => packet(2, 1, T.fixed16, v), speaker: (v) => packet(2, 3, T.fixed16, v),
+    audioInput: (t) => packet(2, 4, T.int8, [t]), phantom: (on) => packet(2, 6, T.void, [on ? 1 : 0]),
     // Ferramentas de exposição/foco no monitor: bit 0x1 zebra, 0x2 foco (peaking), 0x4 false color
     // [1] = telas de destino: 0x1 LCD, 0x2 HDMI, 0x4 EVF, 0x8 SDI principal, 0x10 SDI frontal
     displayTools: (flags, displays = 0x1f) => packet(4, 1, T.int16, [flags, displays]),

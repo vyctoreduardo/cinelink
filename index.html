@@ -262,12 +262,14 @@
   .srcGrid{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:6px}
   .srcGrid button{min-height:38px;font-size:13px;padding:6px}
   .sw.dis{opacity:.35;pointer-events:none}
+  .ach.bt .srcstep,.ach.bt .srcGrid{opacity:.35;pointer-events:none}
+  .ach.bt .lbl:first-of-type::after{content:' — escolha no menu da câmera (Bluetooth)';font-weight:600;letter-spacing:0;text-transform:none;color:#e9b949}
 </style>
 </head>
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v36</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v37</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -549,7 +551,7 @@
         <div class="swgrid"><label class="sw phSw"><small>Phantom 48V</small><input type="checkbox" class="ph"><i></i></label></div>
       </div>
     </div>
-    <p class="hint">A fonte por canal e o phantom por canal funcionam pela conexão de rede. Pelo Bluetooth a câmera só aceita o tipo de entrada geral (mic interno, linha, mic) e um phantom para as duas XLR: o app converte a escolha do Canal 1 para isso. O phantom só liga quando a fonte é XLR mic.</p>
+    <p class="hint">A fonte de cada canal só muda pela conexão de rede. Pelo Bluetooth a câmera não tem esse comando: ela só aceita um tipo de entrada geral, que embaralha as fontes, então por Bluetooth a fonte fica só para leitura e deve ser escolhida no menu da câmera. Nível e phantom funcionam nos dois.</p>
     <div class="card">
       <h2>Saídas de áudio</h2>
       <div class="knob"><div class="kh"><span>Fone</span><b id="vHp">50%</b></div><div class="kr"><button class="stp" id="hpM">−</button><input type="range" id="aHp" min="0" max="1" step="0.01" value="0.5"><button class="stp" id="hpP">+</button></div></div>
@@ -633,9 +635,9 @@
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=36"></script>
-<script src="outputs.js?v=36"></script>
-<script src="transports.js?v=36"></script>
-<script src="app.js?v=36"></script>
+<script src="protocol.js?v=37"></script>
+<script src="outputs.js?v=37"></script>
+<script src="transports.js?v=37"></script>
+<script src="app.js?v=37"></script>
 </body>
 </html>

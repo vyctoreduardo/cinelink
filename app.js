@@ -112,7 +112,7 @@
         if (e.target.classList.contains('x')) { if (confirm('Desconectar ' + c.name + '?')) { forget(c); c.close(); } } else selectCam(c);
       }, c);
     });
-    drawTallyBanner(); drawAtemMap(); drawMonitor(); autoExpoMode();
+    drawTallyBanner(); drawAtemMap(); drawMonitor(); autoExpoMode(); if (typeof drawAud === 'function') drawAud();
     const anyRec = state.cams.some((c) => c.state?.recording);
     setRec(state.target === 'all' ? anyRec : !!viewCam()?.state?.recording);
   }
@@ -641,6 +641,8 @@
   const srcList = () => (Array.isArray(viewCam()?.state?.audInputs) && viewCam().state.audInputs.length ? viewCam().state.audInputs : SRC);
   const xlrMic = (x) => /^XLR\d\s*-\s*Mic/i.test(x);
   function drawAud() {
+    const bt = viewCam()?.kind === 'Bluetooth';
+    document.querySelectorAll('.ach').forEach((c) => c.classList.toggle('bt', bt));
     document.querySelectorAll('.ach').forEach((card) => {
       const i = +card.dataset.ch, cur = aud.src[i], list = srcList();
       card.querySelector('.srcName').textContent = SRC_PT(cur);
@@ -654,8 +656,6 @@
     aud.src[i] = x; localStorage.setItem('audSrc', JSON.stringify(aud.src));
     if (!xlrMic(x)) aud.ph[i] = false;
     act('audioSource', i, x);
-    // Bluetooth: tipo de entrada geral a partir do Canal 1 (0 interno, 1 linha, 2 mic baixo/3 mic alto)
-    if (i === 0) act('audioInput', /^Camera/.test(x) ? 0 : /Line/.test(x) ? 1 : /Mic/.test(x) ? 3 : 0);
     drawAud();
   }
   document.querySelectorAll('.ach').forEach((card) => {

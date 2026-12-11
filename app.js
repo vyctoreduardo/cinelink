@@ -941,7 +941,7 @@
   function sendLive(e) {
     sendLiveAll();
     const url = $('sheetUrl').value.trim();
-    if (url) fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ columns: COLS, row: e }) })
+    if (url) fetch(url, { method: 'POST', mode: 'no-cors', credentials: 'omit', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ columns: COLS, row: e }) })
       .then(() => { $('liveStatus').textContent = `Enviado ao Google Planilhas às ${hhmmss(new Date())}. Confira a aba REC da planilha; se não aparecer, revise o passo 5 (Qualquer pessoa).`; })
       .catch((err) => { $('liveStatus').textContent = 'Falha ao enviar ao Google Planilhas: ' + err.message; });
   }
@@ -963,8 +963,8 @@
     if (!/^https:\/\/script\.google\.com\/macros\/s\//.test(u)) { $('liveStatus').textContent = 'Esse não é o URL do app da Web. Ele começa com https://script.google.com/macros/s/ (passo 7). Não use o link da planilha.'; $('gsGuide').open = true; return; }
     if (/\/dev\/?$/.test(u) || !/\/exec\/?$/.test(u)) { $('liveStatus').textContent = 'O URL precisa terminar em /exec (não /dev). Copie o "URL do app da Web" da implantação.'; return; }
     const e = { id: 'teste-' + Date.now(), date: new Date().toLocaleDateString('pt-BR'), start: hhmmss(new Date()), camName: 'TESTE CineLink', note: 'linha de teste, pode apagar' };
-    window.open(u + '?d=' + encodeURIComponent(JSON.stringify({ columns: COLS, row: e })), '_blank');
-    $('liveStatus').textContent = 'Abri uma aba do Google. Se ela disser "CineLink OK", a linha foi gravada. Se pedir login ou der erro, revise o passo 5 (Qualquer pessoa) e faça uma nova implantação.';
+    sendLive(e);
+    $('liveStatus').textContent = 'Linha de teste enviada (sem usar a sua conta Google). Abra a planilha e veja a aba REC: deve ter a linha "TESTE CineLink".';
   };
   fillSlate(); drawLog();
 

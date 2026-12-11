@@ -31,7 +31,10 @@
 
   // ---------- Câmeras ----------
   async function addCam(cam) {
-    cam.onUpdate = (k, v) => { cam.state = cam.state || {}; cam.state[k] = v; if (cam === viewCam()) applyUpdate(k, v); drawCams(); };
+    cam.onUpdate = (k, v) => {
+      if (k === 'mon') { cam.mon = cam.mon || {}; (cam.mon[v.out] = cam.mon[v.out] || {})[v.key] = v.on; if (cam === viewCam()) drawMonitor(); return; }
+      cam.state = cam.state || {}; cam.state[k] = v; if (cam === viewCam()) applyUpdate(k, v); drawCams();
+    };
     cam.onClose = () => { state.cams = state.cams.filter((c) => c !== cam); if (state.target === cam) state.target = 'all'; drawCams(); log('!', cam.name + ' desconectada'); };
     try {
       $('camName').textContent = 'conectando…';
@@ -61,12 +64,12 @@
         if (e.target.classList.contains('x')) { if (confirm('Desconectar ' + c.name + '?')) c.close(); } else selectCam(c);
       }, c);
     });
-    drawTallyBanner(); drawAtemMap();
+    drawTallyBanner(); drawAtemMap(); drawMonitor();
     const anyRec = state.cams.some((c) => c.state?.recording);
     setRec(state.target === 'all' ? anyRec : !!viewCam()?.state?.recording);
   }
   function selectCam(t) {
-    state.target = t; drawCams();
+    state.target = t; drawCams(); drawMonitor();
     const c = viewCam(); if (c?.state) for (const [k, v] of Object.entries(c.state)) applyUpdate(k, v);
   }
 
@@ -303,13 +306,43 @@
   };
 
   // ---------- Monitor ----------
-  function sendTools() {
-    state.tools = ($('tZebra').checked ? 1 : 0) | ($('tPeak').checked ? 2 : 0) | ($('tFalse').checked ? 4 : 0);
-    $('peakBtn').classList.toggle('sel', $('tPeak').checked);
-    act('tools', state.tools);
+  // Matriz de atalhos: funções × saídas da câmera
+  const OUT = window.CamOutputs;
+  function monOn(cam, out, key) { return !!cam?.mon?.[out]?.[key]; }
+  function featureOk(cam, f) { return cam?.kind === 'Bluetooth' ? !!f.ble : cam?.kind === 'Rede' ? !!f.rest : true; }
+  function setMon(out, key, on) {
+    for (const c of targets()) if ((c.outputs || []).includes(out)) c.do('monitor', out, key, on);
   }
-  $('tZebra').onchange = $('tPeak').onchange = $('tFalse').onchange = sendTools;
-  $('peakBtn').onclick = () => { $('tPeak').checked = !$('tPeak').checked; sendTools(); };
+  function drawMonitor() {
+    const cam = viewCam(), box = $('monMatrix');
+    if (!cam) { box.innerHTML = ''; $('monModel').textContent = 'Conecte uma câmera para ver as saídas dela.'; return; }
+    const outs = cam.outputs || Object.keys(OUT.OUTPUTS);
+    $('monModel').textContent = `${cam.name}${cam.model ? ' · ' + cam.model : ''} · saídas: ${outs.map((o) => OUT.OUTPUTS[o].label).join(', ')}` + (state.target === 'all' && state.cams.length > 1 ? ' (aplicando em todas as câmeras)' : '');
+    box.className = 'mtx'; box.style.gridTemplateColumns = `minmax(84px,1.3fr) repeat(${outs.length}, minmax(0,1fr))`;
+    box.innerHTML = '';
+    box.appendChild(document.createElement('span'));
+    outs.forEach((o) => { const h = document.createElement('span'); h.className = 'hd'; h.textContent = OUT.OUTPUTS[o].label; box.appendChild(h); });
+    OUT.FEATURES.forEach((f) => {
+      const ok = featureOk(cam, f);
+      const fn = document.createElement('button'); fn.className = 'fn'; fn.textContent = f.label + (!f.ble ? ' ⓡ' : ''); fn.disabled = !ok;
+      fn.onclick = () => { const allOn = outs.every((o) => monOn(cam, o, f.key)); outs.forEach((o) => setMon(o, f.key, !allOn)); };
+      box.appendChild(fn);
+      outs.forEach((o) => {
+        const c = document.createElement('button'); const on = monOn(cam, o, f.key);
+        c.className = 'cell' + (on ? ' on' : ''); c.textContent = on ? 'ON' : ''; c.disabled = !ok;
+        c.title = `${f.label} · ${OUT.OUTPUTS[o].label}`;
+        c.onclick = () => setMon(o, f.key, !on);
+        box.appendChild(c);
+      });
+    });
+    const peakAll = outs.length && outs.every((o) => monOn(cam, o, 'focusAssist'));
+    $('peakBtn').classList.toggle('sel', !!peakAll);
+  }
+  $('peakBtn').onclick = () => { const cam = viewCam(); if (!cam) return; const outs = cam.outputs || []; const allOn = outs.every((o) => monOn(cam, o, 'focusAssist')); outs.forEach((o) => setMon(o, 'focusAssist', !allOn)); };
+  $('faMode').onchange = $('faColor').onchange = () => act('focusAssistMode', +$('faMode').value, +$('faColor').value);
+  $('fgRatio').onchange = () => { const [n, r] = $('fgRatio').value.split('|'); act('frameGuideRatio', +n, r); };
+  document.querySelectorAll('.grid-opt').forEach((c) => c.onchange = () => act('frameGrids', [...document.querySelectorAll('.grid-opt:checked')].map((x) => x.value)));
+  $('safePct').oninput = (e) => { $('vSafe').textContent = e.target.value + '%'; actThrottled('safe', 'safeArea', () => [+e.target.value]); };
   $('zebraLvl').oninput = (e) => { $('vZebra').textContent = Math.round(e.target.value * 100) + '%'; actThrottled('zebra', 'zebraLevel', () => [+e.target.value]); };
   $('peakLvl').oninput = (e) => { $('vPeak').textContent = Math.round(e.target.value * 100) + '%'; actThrottled('peak', 'peakingLevel', () => [+e.target.value]); };
   $('barsBtn').onclick = $('qBars').onclick = () => act('colorBars', 5);

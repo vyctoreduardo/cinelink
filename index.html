@@ -67,6 +67,12 @@
   .wheel .lum input{flex:1;min-width:0;accent-color:#ddd}
   .wheel button{padding:4px 10px;font-size:12px;margin-top:6px}
   @media (min-width:700px){.wheels{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  .mtx{display:grid;gap:4px;align-items:center;margin:8px 0;overflow-x:auto}
+  .mtx .hd{font-size:10px;color:var(--mut);text-align:center;text-transform:uppercase;letter-spacing:.5px}
+  .mtx .fn{text-align:left;padding:6px 2px;font-size:12px;background:none;border-color:transparent}
+  .mtx .cell{height:36px;padding:0;border-radius:8px;font-size:11px;min-width:0}
+  .mtx .cell.on{background:var(--acc);border-color:var(--acc);color:#111;font-weight:700}
+  .mtx .cell:disabled{opacity:.25}
   #camBar{display:flex;gap:6px;overflow-x:auto;padding:8px 14px 0}
   #camBar:empty{display:none}
   .chip{flex:none;border-radius:20px;padding:6px 12px;font-size:13px;display:flex;gap:6px;align-items:center}
@@ -212,12 +218,28 @@
   <!-- MONITOR -->
   <section id="t-mon">
     <div class="card">
-      <h2>Ferramentas na tela da câmera</h2>
-      <div class="row toggle"><input type="checkbox" id="tZebra"><label for="tZebra">Zebra</label></div>
+      <h2>Atalhos por saída</h2>
+      <p class="hint" id="monModel" style="margin-top:0">Conecte uma câmera para ver as saídas dela.</p>
+      <div id="monMatrix"></div>
+      <p class="hint">Toque num quadrado para ligar ou desligar naquela saída. Toque no nome da função para ligar ou desligar em todas as saídas. ⓡ = só pela conexão de rede.</p>
+    </div>
+    <div class="card">
+      <h2>Ajustes gerais</h2>
       <div class="row"><label>Nível zebra</label><input type="range" id="zebraLvl" min="0.5" max="1" step="0.05" value="0.95"><span class="val" id="vZebra">95%</span></div>
-      <div class="row toggle"><input type="checkbox" id="tPeak"><label for="tPeak">Peaking (assistente de foco)</label></div>
-      <div class="row"><label>Nível peaking</label><input type="range" id="peakLvl" min="0" max="1" step="0.05" value="0.5"><span class="val" id="vPeak">50%</span></div>
-      <div class="row toggle"><input type="checkbox" id="tFalse"><label for="tFalse">False color</label></div>
+      <div class="row"><label>Peaking</label><input type="range" id="peakLvl" min="0" max="1" step="0.05" value="0.5"><span class="val" id="vPeak">50%</span></div>
+      <div class="row"><label>Modo do foco</label>
+        <select id="faMode" class="sel"><option value="0">Peaking</option><option value="1">Linhas coloridas</option></select>
+        <select id="faColor" class="sel"><option value="0">Vermelho</option><option value="1">Verde</option><option value="2">Azul</option><option value="3">Branco</option><option value="4">Preto</option></select></div>
+      <div class="row"><label>Guia de quadro</label>
+        <select id="fgRatio" class="sel" style="flex:1">
+          <option value="0|1.78:1">HDTV 16:9</option><option value="1|4:3">4:3</option><option value="2|2.40:1">2.40:1</option>
+          <option value="3|2.39:1">2.39:1</option><option value="4|2.35:1">2.35:1</option><option value="5|1.85:1">1.85:1</option></select></div>
+      <div class="row"><label>Grades ⓡ</label>
+        <span class="toggle"><input type="checkbox" class="grid-opt" value="Thirds" id="gT"><label for="gT">Terços</label></span>
+        <span class="toggle"><input type="checkbox" class="grid-opt" value="Crosshair" id="gC"><label for="gC">Cruz</label></span>
+        <span class="toggle"><input type="checkbox" class="grid-opt" value="Dot" id="gD"><label for="gD">Ponto</label></span>
+        <span class="toggle"><input type="checkbox" class="grid-opt" value="Horizon" id="gH"><label for="gH">Horizonte</label></span></div>
+      <div class="row"><label>Área segura ⓡ</label><input type="range" id="safePct" min="50" max="100" step="1" value="90"><span class="val" id="vSafe">90%</span></div>
       <div class="row"><button id="barsBtn">Barras de cor (5s)</button></div>
     </div>
   </section>
@@ -266,6 +288,7 @@
 </main>
 
 <script src="protocol.js"></script>
+<script src="outputs.js"></script>
 <script src="transports.js"></script>
 <script src="app.js"></script>
 </body>

@@ -4,6 +4,8 @@
 // lumaMix, resetColor, tools(flags), zebraLevel, peakingLevel, colorBars, codec(c,v), dynamicRange, audio(l,r)
 (function (root) {
   const P = root.BMProto;
+  const O = root.CamOutputs;
+  const outKeyByBit = (bits) => Object.entries(O.OUTPUTS).filter(([, o]) => bits & o.bit).map(([k]) => k);
 
   // Converte o que a câmera manda para chaves comuns da interface
   function bleToUpdates({ category: k, param: p, values: v }) {
@@ -17,6 +19,8 @@
       '1.12': () => [['shutter', '1/' + v[0]]],
       '1.14': () => [['iso', v[0]]],
       '10.1': () => [['recording', v[0] === 2]],
+      '4.1': () => outKeyByBit(v[1] ?? 0x1f).flatMap((out) => [['mon', { out, key: 'zebra', on: !!(v[0] & 1) }], ['mon', { out, key: 'focusAssist', on: !!(v[0] & 2) }], ['mon', { out, key: 'falseColor', on: !!(v[0] & 4) }]]),
+      '3.0': () => outKeyByBit(v[1] ?? 0x1f).flatMap((out) => [['mon', { out, key: 'status', on: !!(v[0] & 1) }], ['mon', { out, key: 'frameGuide', on: !!(v[0] & 2) }], ['mon', { out, key: 'cleanFeed', on: !!(v[0] & 4) }]]),
       '8.0': () => [['lift', v.slice(0, 4)]], '8.1': () => [['gamma', v.slice(0, 4)]],
       '8.2': () => [['gain', v.slice(0, 4)]], '8.3': () => [['offset', v.slice(0, 4)]],
     }[k + '.' + p];
@@ -27,14 +31,23 @@
   class BleCam {
     constructor(log) { this.kind = 'Bluetooth'; this.log = log; this.queue = []; this.busy = false; this.onUpdate = () => {}; this.onClose = () => {}; }
     async open() {
-      const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [P.UUID.service] }] });
+      const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [P.UUID.service] }], optionalServices: [0x180a] });
       this.dev = dev; this.name = dev.name || 'Câmera BT';
       dev.addEventListener('gattserverdisconnected', () => { this.out = null; this.onClose(); });
       const svc = await (await dev.gatt.connect()).getPrimaryService(P.UUID.service);
       this.out = await svc.getCharacteristic(P.UUID.outgoing);
+      this.mon = {};
+      this.outputs = O.outputsForModel('');
       // Escrever 0x01 no status liga a câmera e dispara o pareamento (PIN de 6 dígitos na tela dela)
       try { await (await svc.getCharacteristic(P.UUID.status)).writeValue(new Uint8Array([1])); } catch (e) { this.log('!', 'status: ' + e.message); }
       try { await (await svc.getCharacteristic(P.UUID.deviceName)).writeValue(new TextEncoder().encode('CineLink')); } catch {}
+      // Modelo da câmera (Device Information 0x180A / 0x2A24) define quais saídas existem
+      try {
+        const di = await dev.gatt.getPrimaryService(0x180a);
+        this.model = new TextDecoder().decode(await (await di.getCharacteristic(0x2a24)).readValue());
+        this.outputs = O.outputsForModel(this.model);
+        this.log('✓', `${this.name}: modelo ${this.model}`);
+      } catch (e) { this.log('!', 'modelo: ' + e.message); }
       try {
         const inc = await svc.getCharacteristic(P.UUID.incoming);
         await inc.startNotifications();
@@ -66,7 +79,18 @@
         peakingLevel: () => P.cmd.peakingLevel(a[0]), colorBars: () => P.cmd.colorBars(a[0]), codec: () => P.cmd.codec(a[0], a[1]),
         dynamicRange: () => P.cmd.dynamicRange(a[0]), audio: () => P.cmd.inputLevels(a[0], a[1]),
       };
-      if (!map[action]) return;
+      if (action === 'monitor') {
+        const [out, key, on] = a, f = O.FEATURES.find((x) => x.key === key), o = O.OUTPUTS[out];
+        if (!f?.ble || !o) { if (f) this.log('·', `${this.name}: "${f.label}" só existe pela conexão de rede`); return; }
+        const m = this.mon[out] || (this.mon[out] = { tools: 0, overlay: 0 });
+        const [grp, bit] = f.ble;
+        m[grp] = on ? m[grp] | bit : m[grp] & ~bit;
+        map.monitor = () => (grp === 'tools' ? P.cmd.displayTools(m.tools, o.bit) : P.cmd.overlays(m.overlay, o.bit));
+        this.onUpdate('mon', { out, key, on });
+      }
+      if (action === 'focusAssistMode') map.focusAssistMode = () => P.packet(4, 5, P.T.int8, [a[0], a[1]]);
+      if (action === 'frameGuideRatio') map.frameGuideRatio = () => P.cmd.frameGuideStyle(a[0]);
+      if (!map[action]) { if (['frameGrids', 'safeArea'].includes(action)) this.log('·', `${this.name}: "${action}" só existe pela conexão de rede`); return; }
       const pkt = map[action]();
       this.log('→', this.name + ' ' + P.hex(pkt));
       if (!this.out) return;
@@ -106,6 +130,12 @@
       const disp = await this.req('GET', '/monitoring/display').catch(() => null);
       const list = disp?.displays || disp?.display || [];
       if (Array.isArray(list) && list.length) this.display = list[0];
+      // Saídas reais da câmera, como ela mesma informa
+      this.restName = {};
+      for (const n of Array.isArray(list) ? list : []) { const k = O.canonFromRest(n); if (k && !this.restName[k]) this.restName[k] = n; }
+      this.outputs = Object.keys(this.restName).length ? Object.keys(O.OUTPUTS).filter((k) => this.restName[k]) : O.outputsForModel(this.name);
+      for (const out of this.outputs) for (const f of O.FEATURES) if (f.rest && this.restName[out])
+        this.req('GET', `/monitoring/${encodeURIComponent(this.restName[out])}/${f.rest}`).then((d) => d && this.onUpdate('mon', { out, key: f.key, on: !!d.enabled })).catch(() => {});
       // Valores atuais
       const pull = async (path, fn) => { try { fn(await this.req('GET', path)); } catch {} };
       await Promise.all([
@@ -179,11 +209,20 @@
         if (action === 'wb') {
           await this.req('PUT', '/video/whiteBalance', { whiteBalance: a[0] });
           await this.req('PUT', '/video/whiteBalanceTint', { whiteBalanceTint: a[1] });
-        } else if (action === 'tools') {
-          const f = a[0];
-          await this.req('PUT', `/monitoring/${d}/zebra`, { enabled: !!(f & 1) });
-          await this.req('PUT', `/monitoring/${d}/focusAssist`, { enabled: !!(f & 2) });
-          await this.req('PUT', `/monitoring/${d}/falseColor`, { enabled: !!(f & 4) });
+        } else if (action === 'monitor') {
+          const [out, key, on] = a, f = O.FEATURES.find((x) => x.key === key), name = this.restName?.[out];
+          if (!f?.rest) { this.log('·', `${this.name}: "${f?.label}" não existe na API de rede`); return; }
+          if (!name) return;
+          await this.req('PUT', `/monitoring/${encodeURIComponent(name)}/${f.rest}`, { enabled: !!on });
+          this.onUpdate('mon', { out, key, on });
+        } else if (action === 'focusAssistMode') {
+          await this.req('PUT', '/monitoring/focusAssist', { mode: a[0] ? 'ColoredLines' : 'Peak', color: ['Red', 'Green', 'Blue', 'White', 'Black'][a[1]] });
+        } else if (action === 'frameGuideRatio') {
+          await this.req('PUT', '/monitoring/frameGuideRatio', { ratio: a[1] });
+        } else if (action === 'frameGrids') {
+          await this.req('PUT', '/monitoring/frameGrids', { frameGrids: a[0] });
+        } else if (action === 'safeArea') {
+          await this.req('PUT', '/monitoring/safeAreaPercent', { percent: a[0] });
         } else if (action === 'codec') {
           const [c, v] = a; const s = c === 3 ? BRAW_REST[v] : PRORES_REST[v];
           if (s) await this.req('PUT', '/system/codecFormat', { codec: s });
@@ -210,6 +249,7 @@
   class DemoCam {
     constructor(log, n) { this.kind = 'Demo'; this.name = 'Demo ' + n; this.log = log; this.onUpdate = () => {}; this.onClose = () => {}; this.frames = 0; }
     async open() {
+      this.outputs = Object.keys(O.OUTPUTS);
       this.timer = setInterval(() => {
         if (this.rec) this.frames++;
         const f = this.frames, s = Math.floor(f / 24);
@@ -221,7 +261,8 @@
       this.log('→', `${this.name} ${action}(${a.map((x) => (typeof x === 'number' ? +x.toFixed(3) : x)).join(', ')})`);
       const u = this.onUpdate;
       ({
-        record: () => { this.rec = a[0]; u('recording', a[0]); }, focus: () => u('focus', a[0]), iris: () => u('iris', a[0]),
+        record: () => { this.rec = a[0]; u('recording', a[0]); },
+        monitor: () => u('mon', { out: a[0], key: a[1], on: a[2] }), focus: () => u('focus', a[0]), iris: () => u('iris', a[0]),
         iso: () => u('iso', a[0]), wb: () => { u('wb', a[0]); u('tint', a[1]); },
         shutterAngle: () => u('shutter', a[0] + '°'), shutterSpeed: () => u('shutter', '1/' + a[0]),
       }[action] || (() => {}))();

@@ -23,10 +23,26 @@ const SHEET_COLS = [
   ['id', 'ID'], ['dateIso', 'Data ISO'], ['startIso', 'Início ISO'], ['project', 'Projeto'], ['camera', 'Câmera ID'], ['camName', 'Câmera (Bluetooth)'], ['model', 'Modelo'], ['conn', 'Conexão'],
 ];
 // Grava uma linha pelo doPost do script do CineLink (o mesmo caminho dos RECs; atualiza se o ID já existe).
-async function sendRow(url, sheet, row) {
-  const r = await fetch(String(url).trim(), { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ sheet, columns: SHEET_COLS, row }) });
+async function post(url, body) {
+  const r = await fetch(String(url).trim(), { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) });
   const t = (await r.text()).trim();
-  if (!r.ok || (t !== 'ok' && !/^ok/i.test(t))) throw new Error(`a planilha respondeu: ${t.slice(0, 120) || r.status}`);
+  if (!r.ok || !/^ok/i.test(t)) throw new Error(`a planilha respondeu: ${t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 120) || r.status}`);
+}
+const sendRow = (url, sheet, row) => post(url, { sheet, columns: SHEET_COLS, row });
+// Script v45+: várias linhas numa chamada ("rows"). No v44 o script falha sem gravar nada,
+// então cai para uma linha por chamada.
+async function sendRows(url, sheet, rows, onProgress) {
+  try {
+    for (let i = 0; i < rows.length; i += 200) { await post(url, { sheet, columns: SHEET_COLS, rows: rows.slice(i, i + 200) }); onProgress?.(Math.min(rows.length, i + 200), rows.length); }
+    return { sent: rows.length, errors: [], batch: true };
+  } catch (e) {
+    let sent = 0; const errors = [];
+    for (const r of rows) {
+      try { await sendRow(url, sheet, r); sent++; onProgress?.(sent, rows.length); }
+      catch (err) { errors.push(`${r.clip || r.id}: ${err.message}`); if (errors.length >= 3 && !sent) break; }
+    }
+    return { sent, errors, batch: false };
+  }
 }
 
 function parseCsv(text) {
@@ -145,4 +161,4 @@ function match(clips, recs) {
   return { byClip: result, orphanRecs: recs.filter((x) => !used.has(x.id)) };
 }
 
-module.exports = { SHEET_COLS, sendRow, parseCsv, fromCsv, fromSheet, listSheets, fromPonteDir, match, tcToSec, HEAD };
+module.exports = { SHEET_COLS, sendRow, sendRows, parseCsv, fromCsv, fromSheet, listSheets, fromPonteDir, match, tcToSec, HEAD };

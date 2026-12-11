@@ -27,13 +27,16 @@ const linhas = [head,
   ['r4', '2026-12-11', '16:00:00', 'Teste', 'A', 'A001', '2', '1', '11:00:00:00', '', ''],
 ];
 const posted = [];
+let sheetV45 = false;
 const sheet = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   if (req.method === 'POST' && u.pathname === '/exec') {
     let b = ''; for await (const c of req) b += c;
-    const d = JSON.parse(b); posted.push(d);
+    const d = JSON.parse(b);
+    if (!d.row && !(sheetV45 && d.rows)) { res.writeHead(200); return res.end('<html>TypeError: Cannot read properties of undefined</html>'); }
+    for (const row of d.rows || [d.row]) posted.push({ ...d, row });
     const hdr = d.columns.map((c) => c[1]); if (linhas[0].length < hdr.length || !linhas[0].includes('Conexão')) linhas[0] = [...new Set([...linhas[0], ...hdr])];
-    linhas.push(linhas[0].map((h) => { const c = d.columns.find((x) => x[1] === h); return c ? String(d.row[c[0]] ?? '') : ''; }));
+    for (const row of d.rows || [d.row]) linhas.push(linhas[0].map((h) => { const c = d.columns.find((x) => x[1] === h); return c ? String(row[c[0]] ?? '') : ''; }));
     res.writeHead(302, { Location: '/echo?gravado=1' }); return res.end();
   }
   if (u.searchParams.get('gravado')) return res.end('ok');
@@ -129,6 +132,13 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     assert.strictEqual(d2.totals.matched, 4);
     assert.strictEqual((await api('gerar-registro', { date: '2026-12-11', project: 'Teste' })).created, 0);
     console.log('✓ registro gerado dos arquivos e gravado na planilha:', row.clip, row.start, '→', row.end);
+
+    // Script v45: envio em lote numa chamada só
+    sheetV45 = true; const n0 = posted.length;
+    const reg = require('../lib/registro');
+    const rb = await reg.sendRows('http://localhost:9933/exec', 'Teste', [{ id: 'x1', clip: 'X1' }, { id: 'x2', clip: 'X2' }]);
+    assert.ok(rb.batch && rb.sent === 2 && posted.length === n0 + 2);
+    console.log('✓ envio em lote (script v45) e reserva linha a linha (v44)');
 
     const r = await api('relatorio', { date: '2026-12-11', project: 'Teste' });
     assert.strictEqual(r.copiedTo.length, 3);

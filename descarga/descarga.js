@@ -323,12 +323,12 @@ const routes = {
     });
     const m = new Map(imported.map((e) => [e.id, e])); recs.forEach((e) => m.set(e.id, e));
     imported = [...m.values()]; jwrite('registro-importado.json', imported);
-    let sent = 0; const errors = [];
+    let sent = 0, errors = [];
     if (config.sheetUrl && b.enviar !== false) {
-      for (const e of recs) {
-        genProgress = { done: sent, total: recs.length };
-        try { await reg.sendRow(config.sheetUrl, e.project || 'REC', e); sent++; }
-        catch (err) { errors.push(`${e.clip}: ${err.message}`); if (errors.length >= 3 && !sent) break; }
+      const bySheet = new Map(); recs.forEach((e) => { const k = e.project || 'REC'; bySheet.set(k, [...(bySheet.get(k) || []), e]); });
+      for (const [sh, rows] of bySheet) {
+        const r = await reg.sendRows(config.sheetUrl, sh, rows, (d, t) => { genProgress = { done: sent + d, total: recs.length }; });
+        sent += r.sent; errors = errors.concat(r.errors);
       }
       genProgress = null;
     }

@@ -751,6 +751,16 @@
     $('hTcLbl').textContent = rec ? '● GRAVANDO' : 'TIMECODE';
   }
   setInterval(syncHud, 150);
+  // Destaque rápido quando um valor da barra muda
+  const hudLast = {};
+  setInterval(() => { document.querySelectorAll('#hud b').forEach((b) => { const v = b.textContent; if (hudLast[b.id] !== undefined && hudLast[b.id] !== v) { b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); } hudLast[b.id] = v; }); }, 160);
+  // Efeito de toque nos botões
+  document.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('button'); if (!b || b.disabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const r = b.getBoundingClientRect(), d = Math.max(r.width, r.height), s = document.createElement('span');
+    s.className = 'ripple'; s.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+    b.appendChild(s); setTimeout(() => s.remove(), 520);
+  }, { passive: true });
 
   // ---------- Início ----------
   let demoN = 0;

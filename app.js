@@ -51,7 +51,8 @@
     $('camName').textContent = state.cams.length ? (state.target === 'all' ? `${state.cams.length} câmera(s)` : state.target.name) : 'nenhuma câmera';
     if (!state.cams.length) return;
     const mk = (label, sel, onclick, cam) => {
-      const b = document.createElement('button'); b.className = 'chip' + (sel ? ' sel' : '') + (cam?.state?.recording ? ' rec' : '');
+      const t = cam ? tallyOf(cam) : '';
+      const b = document.createElement('button'); b.className = 'chip' + (sel ? ' sel' : '') + (cam?.state?.recording ? ' rec' : '') + (t ? ' t-' + t : '');
       b.innerHTML = label; b.onclick = onclick; bar.appendChild(b); return b;
     };
     if (state.cams.length > 1) mk('Todas', state.target === 'all', () => selectCam('all'));
@@ -60,6 +61,7 @@
         if (e.target.classList.contains('x')) { if (confirm('Desconectar ' + c.name + '?')) c.close(); } else selectCam(c);
       }, c);
     });
+    drawTallyBanner(); drawAtemMap();
     const anyRec = state.cams.some((c) => c.state?.recording);
     setRec(state.target === 'all' ? anyRec : !!viewCam()?.state?.recording);
   }
@@ -233,6 +235,61 @@
   });
   const sendAudio = () => { $('vAL').textContent = Math.round($('aL').value * 100) + '%'; $('vAR').textContent = Math.round($('aR').value * 100) + '%'; actThrottled('aud', 'audio', () => [+$('aL').value, +$('aR').value]); };
   $('aL').oninput = $('aR').oninput = sendAudio;
+
+  // ---------- ATEM (tally via CineLink Ponte) ----------
+  const atem = { ws: null, data: null, map: JSON.parse(localStorage.getItem('atemMap') || '{}') };
+  function tallyOf(cam) {
+    const inp = +atem.map[cam.name]; if (!inp || !atem.data?.connected) return '';
+    if (atem.data.program.includes(inp)) return 'pgm';
+    if (atem.data.preview.includes(inp)) return 'pvw';
+    return '';
+  }
+  function drawTallyBanner() {
+    const c = state.target === 'all' ? null : viewCam() || (state.cams.length === 1 ? state.cams[0] : null);
+    const t = c ? tallyOf(c) : '';
+    $('tally').className = t; $('tally').textContent = t === 'pgm' ? 'NO AR' : t === 'pvw' ? 'PREVIEW' : '';
+  }
+  function drawAtemMap() {
+    const box = $('atemMap'); if (!state.cams.length) return;
+    box.innerHTML = '';
+    const inputs = atem.data?.inputs || {};
+    const ids = Object.keys(inputs).length ? Object.keys(inputs) : ['1', '2', '3', '4', '5', '6', '7', '8'];
+    state.cams.forEach((c) => {
+      const row = document.createElement('div'); row.className = 'row';
+      const lab = document.createElement('label'); lab.textContent = c.name; lab.style.flex = '1';
+      const sel = document.createElement('select'); sel.className = 'sel';
+      sel.innerHTML = '<option value="">— nenhuma —</option>' + ids.map((id) => `<option value="${id}">${id}${inputs[id] ? ' · ' + inputs[id] : ''}</option>`).join('');
+      sel.value = atem.map[c.name] || '';
+      sel.onchange = () => { atem.map[c.name] = sel.value; localStorage.setItem('atemMap', JSON.stringify(atem.map)); drawCams(); };
+      row.append(lab, sel); box.appendChild(row);
+    });
+  }
+  let lastTally = {};
+  function onAtem(d) {
+    atem.data = d;
+    $('atemDot').classList.toggle('on', !!d.connected);
+    $('atemStatus').textContent = d.connected ? `${d.model || 'ATEM'} conectada (${d.atemIp}) · PGM ${d.program.join(', ') || '—'} · PVW ${d.preview.join(', ') || '—'}`
+      : d.atemIp ? `ponte ok, procurando ATEM em ${d.atemIp}…` : 'ponte ok, informe o IP da ATEM';
+    if (d.atemIp && !$('atemIp').value) $('atemIp').value = d.atemIp;
+    // avisa quando uma câmera entra no ar
+    for (const c of state.cams) { const t = tallyOf(c); if (t === 'pgm' && lastTally[c.name] !== 'pgm') { log('●', c.name + ' no ar'); navigator.vibrate?.(80); } lastTally[c.name] = t; }
+    drawCams();
+  }
+  function connectBridge() {
+    let host = $('bridgeIn').value.trim() || 'localhost:9911';
+    host = host.replace(/^\w+:\/\//, '').replace(/\/.*$/, '');
+    localStorage.setItem('bridge', host);
+    atem.ws?.close();
+    const proto = location.protocol === 'https:' && !/^(localhost|127\.)/.test(host) ? 'wss' : 'ws';
+    const ws = new WebSocket(`${proto}://${host}/atem`); atem.ws = ws;
+    $('atemStatus').textContent = 'conectando à ponte…';
+    ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.type === 'tally') onAtem(d); } catch {} };
+    ws.onclose = () => { if (atem.ws !== ws) return; atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
+  }
+  $('bridgeBtn').onclick = connectBridge;
+  $('atemBtn').onclick = () => { if (atem.ws?.readyState === 1) atem.ws.send(JSON.stringify({ type: 'connect', ip: $('atemIp').value.trim() })); else alert('Conecte primeiro à ponte.'); };
+  $('bridgeIn').value = localStorage.getItem('bridge') || (location.port === '9911' ? location.host : '');
+  if (location.port === '9911' || localStorage.getItem('bridge')) connectBridge();
 
   // ---------- Início ----------
   let demoN = 0;

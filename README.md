@@ -81,9 +81,11 @@ function gravar(d) {
     const head = d.columns.map((c) => c[1]);
     oldHead.forEach((h) => { if (h && head.indexOf(h) < 0) head.push(h); });
     const rows = old.slice(1).map((r) => { const o = {}; oldHead.forEach((h, i) => { o[h] = r[i]; }); return o; });
-    const novo = {}; d.columns.forEach((c) => { novo[c[1]] = d.row[c[0]] == null ? '' : String(d.row[c[0]]); });
-    const i = rows.findIndex((r) => String(r['ID']) === String(novo['ID']));
-    if (i >= 0) rows[i] = Object.assign(rows[i], novo); else rows.push(novo);
+    (d.rows || [d.row]).forEach((x) => {
+      const novo = {}; d.columns.forEach((c) => { novo[c[1]] = x[c[0]] == null ? '' : String(x[c[0]]); });
+      const i = rows.findIndex((r) => String(r['ID']) === String(novo['ID']));
+      if (i >= 0) rows[i] = Object.assign(rows[i], novo); else rows.push(novo);
+    });
     // agrupa por câmera, depois pela hora de início
     rows.sort((a, b) => String(a['Câmera']).localeCompare(String(b['Câmera']), 'pt', { numeric: true }) || String(a['Início ISO']).localeCompare(String(b['Início ISO'])));
     const vals = [head].concat(rows.map((r) => head.map((h) => (r[h] == null ? '' : r[h]))));

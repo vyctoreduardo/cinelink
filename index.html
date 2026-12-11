@@ -274,7 +274,7 @@
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v44</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v45</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -671,9 +671,11 @@ function gravar(d) {
     const head = d.columns.map((c) =&gt; c[1]);
     oldHead.forEach((h) =&gt; { if (h &amp;&amp; head.indexOf(h) &lt; 0) head.push(h); });
     const rows = old.slice(1).map((r) =&gt; { const o = {}; oldHead.forEach((h, i) =&gt; { o[h] = r[i]; }); return o; });
-    const novo = {}; d.columns.forEach((c) =&gt; { novo[c[1]] = d.row[c[0]] == null ? '' : String(d.row[c[0]]); });
-    const i = rows.findIndex((r) =&gt; String(r['ID']) === String(novo['ID']));
-    if (i &gt;= 0) rows[i] = Object.assign(rows[i], novo); else rows.push(novo);
+    (d.rows || [d.row]).forEach((x) =&gt; {
+      const novo = {}; d.columns.forEach((c) =&gt; { novo[c[1]] = x[c[0]] == null ? '' : String(x[c[0]]); });
+      const i = rows.findIndex((r) =&gt; String(r['ID']) === String(novo['ID']));
+      if (i &gt;= 0) rows[i] = Object.assign(rows[i], novo); else rows.push(novo);
+    });
     // agrupa por câmera, depois pela hora de início
     rows.sort((a, b) =&gt; String(a['Câmera']).localeCompare(String(b['Câmera']), 'pt', { numeric: true }) || String(a['Início ISO']).localeCompare(String(b['Início ISO'])));
     const vals = [head].concat(rows.map((r) =&gt; head.map((h) =&gt; (r[h] == null ? '' : r[h]))));
@@ -739,9 +741,9 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=44"></script>
-<script src="outputs.js?v=44"></script>
-<script src="transports.js?v=44"></script>
-<script src="app.js?v=44"></script>
+<script src="protocol.js?v=45"></script>
+<script src="outputs.js?v=45"></script>
+<script src="transports.js?v=45"></script>
+<script src="app.js?v=45"></script>
 </body>
 </html>

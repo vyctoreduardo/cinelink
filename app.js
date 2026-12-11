@@ -45,14 +45,14 @@
     const canAuto = !!navigator.bluetooth?.getDevices;
     try { if (canAuto) btDevs = await navigator.bluetooth.getDevices(); } catch (e) { log('!', 'getDevices: ' + e.message); }
     log('·', `reconexão automática Bluetooth: ${canAuto ? 'disponível (' + btDevs.length + ' aparelho(s) autorizados)' : 'o navegador não permite'}`);
-    if (!canAuto && saved.some((e) => e.kind === 'Bluetooth')) $('btAuto').hidden = false;
+
     for (const e of saved.slice()) {
       if (e.kind === 'Rede') addCam(new T.RestCam(e.host, log), { silent: true, entry: e });
       else if (e.kind === 'Demo') addCam(new T.DemoCam(log, ++demoN), { silent: true });
       else if (e.kind === 'Bluetooth') {
         const dev = btDevs.find((d) => d.id === e.id);
         if (dev) addCam(new T.BleCam(log, dev), { silent: true, entry: e });
-        else { state.pending.push(e); drawCams(); }
+        else { state.pending.push(e); drawCams(); if (!canAuto) $('btAuto').hidden = false; }
       }
     }
   }
@@ -83,6 +83,7 @@
   function viewCam() { return state.target === 'all' ? state.cams[0] : state.target; }
   function drawCams() {
     const bar = $('camBar'); bar.innerHTML = '';
+    if (!state.pending.some((p) => p.kind === 'Bluetooth')) $('btAuto').hidden = true; // some o aviso quando não há câmera BT esperando
     for (const p of state.pending) {
       const b = document.createElement('button'); b.className = 'chip'; b.innerHTML = `↻ ${p.name || p.host} <small style="opacity:.6">toque para reconectar</small><span class="x">✕</span>`;
       b.onclick = (ev) => {

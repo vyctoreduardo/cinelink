@@ -21,6 +21,8 @@
       '1.14': () => [['iso', v[0]]],
       '10.1': () => [['recording', v[0] === 2]],
       '1.9': () => { const M = { 24: '23.98', 30: '29.97', 48: '47.95', 60: '59.94' }; return [['fmt', v.slice()], ['fps', v[4] & 1 && M[v[0]] ? M[v[0]] : String(v[0])], ['offSpeed', v[4] & 4 ? v[1] : 0]]; },
+      '10.0': () => [['codec', [v[0], v[1]]]],
+      '1.7': () => [['dr', v[0]]],
       '1.0': () => [['fps', v[1] ? (v[0] === 24 ? '23.98' : v[0] === 30 ? '29.97' : v[0] === 60 ? '59.94' : v[0]) : String(v[0])]],
       '12.0': () => [['slate', { reel: v[0] }]],
       '12.2': () => [['slate', { scene: v }]],
@@ -289,7 +291,7 @@
           this.onUpdate('fps', String(a[0])); this.onUpdate('offSpeed', off);
         } else if (action === 'codec') {
           const [c, v] = a; const s = c === 3 ? BRAW_REST[v] : PRORES_REST[v];
-          if (s) await this.req('PUT', '/system/codecFormat', { codec: s });
+          if (s) { await this.req('PUT', '/system/codecFormat', { codec: s }); this.onUpdate('codec', [c, v]); }
         } else if (action === 'resetColor') {
           await Promise.all([
             this.req('PUT', '/colorCorrection/lift', rgb([0, 0, 0, 0])), this.req('PUT', '/colorCorrection/gamma', rgb([0, 0, 0, 0])),

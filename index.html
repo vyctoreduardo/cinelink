@@ -225,12 +225,25 @@
   .toggle input:checked{background:#1c6f8c;border-color:var(--acc)}.toggle input:checked::before{transform:translateX(22px);background:var(--acc)}
   @media (hover:hover){button.sel:not(:disabled):hover{background:var(--tileHi)}nav button.sel:not(:disabled):hover,button.pri:not(:disabled):hover{background:var(--acc)}}
   #monOuts{grid-template-columns:repeat(auto-fit,minmax(70px,1fr));margin-bottom:10px}
+  /* ---- v26: selecionado aceso, resto apagado; texto com espaço ---- */
+  .grid:has(.sel) button:not(.sel){opacity:.5}
+  #tabs button:not(.sel){opacity:.72}
+  .grid:has(.sel) button:not(.sel):hover{opacity:.8}
+  .grid button.sel,.tiles button.sel{background:linear-gradient(180deg,#4f8fc4,#3a74a8);color:#fff;box-shadow:inset 0 -3px 0 var(--acc),0 0 14px rgba(62,224,207,.18);opacity:1}
+  .grid button{white-space:normal;line-height:1.2;padding:10px 8px;font-size:14px;overflow-wrap:normal;word-break:normal;hyphens:manual;text-wrap:balance}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
+  .grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .sw small{line-height:1.25}
+  nav{scroll-padding:0 24px}
+  nav button{white-space:nowrap}
+  #hud b{text-overflow:clip}
+  #codecFam{grid-template-columns:repeat(2,minmax(0,1fr))}#codecGrid{grid-template-columns:repeat(4,minmax(0,1fr))}#aType{grid-template-columns:repeat(2,minmax(0,1fr))}
 </style>
 </head>
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v25</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v26</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -561,9 +574,9 @@
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=25"></script>
-<script src="outputs.js?v=25"></script>
-<script src="transports.js?v=25"></script>
-<script src="app.js?v=25"></script>
+<script src="protocol.js?v=26"></script>
+<script src="outputs.js?v=26"></script>
+<script src="transports.js?v=26"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>

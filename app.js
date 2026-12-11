@@ -135,6 +135,8 @@
       case 'gainDb': expo.gain = v; if (expo.mode === 'gain') showExpo(v); break;
       case 'recording': drawCams(); break;
       case 'fps': showFps(String(v)); break;
+      case 'codec': if (Array.isArray(v)) markCodec(v[0], v[1]); break;
+      case 'dr': document.querySelectorAll('[data-dr]').forEach((x) => x.classList.toggle('sel', +x.dataset.dr === +v)); break;
       case 'offSpeed': showOff(+v || 0); break;
       case 'timecode': $('tc').textContent = v; break;
       case 'lift': case 'gamma': case 'gain': case 'offset': state.cc[k] = v; refreshCC(k); break;
@@ -542,10 +544,13 @@
     act('dynamicRange', +b.dataset.dr); state.lastDr = +b.dataset.dr;
     document.querySelectorAll('[data-dr]').forEach((x) => x.classList.toggle('sel', x === b));
   });
-  document.querySelectorAll('[data-codec]').forEach((b) => b.onclick = () => {
-    const [c, v] = b.dataset.codec.split(',').map(Number); act('codec', c, v); state.lastCodec = [c, v];
-    document.querySelectorAll('[data-codec]').forEach((x) => x.classList.toggle('sel', x === b));
-  });
+  const famVar = { 3: 2, 2: 0 }; // última qualidade usada em cada família (BRAW 3:1, ProRes HQ)
+  function markCodec(c, v) {
+    famVar[c] = v; state.lastCodec = [c, v]; showFam(c);
+    document.querySelectorAll('[data-codec]').forEach((x) => x.classList.toggle('sel', x.dataset.codec === c + ',' + v));
+  }
+  function sendCodec(c, v) { act('codec', c, v); markCodec(c, v); }
+  document.querySelectorAll('[data-codec]').forEach((b) => b.onclick = () => { const [c, v] = b.dataset.codec.split(',').map(Number); sendCodec(c, v); });
   const sendAudio = () => { $('vAL').textContent = Math.round($('aL').value * 100) + '%'; $('vAR').textContent = Math.round($('aR').value * 100) + '%'; actThrottled('aud', 'audio', () => [+$('aL').value, +$('aR').value]); };
   $('aL').oninput = $('aR').oninput = sendAudio;
   wireStep($('aLm'), $('aL'), -1); wireStep($('aLp'), $('aL'), 1); wireStep($('aRm'), $('aR'), -1); wireStep($('aRp'), $('aR'), 1);
@@ -586,7 +591,7 @@
       b.textContent = b.textContent.replace(/^(BRAW|ProRes) /, '');
     });
   }
-  $('codecFam').onclick = (e) => { const f = e.target.dataset.fam; if (f) showFam(f); };
+  $('codecFam').onclick = (e) => { const f = e.target.dataset.fam; if (f) sendCodec(+f, famVar[f]); };
   showFam(3);
 
   // ---------- Gaveta (toque na barra de status) ----------

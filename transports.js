@@ -72,7 +72,7 @@
     close() { this.dev?.gatt?.disconnect(); }
     async do(action, ...a) {
       const map = {
-        focus: () => P.cmd.focus(a[0]), autoFocus: () => P.cmd.autoFocus(), iris: () => P.cmd.irisNorm(a[0]),
+        focus: () => P.cmd.focus(a[0]), autoFocus: () => P.cmd.autoFocus(), iris: () => P.cmd.irisNorm(a[0]), fstop: () => P.cmd.fstop(a[0]),
         autoIris: () => P.cmd.autoIris(), zoom: () => P.cmd.zoomNorm(a[0]), ois: () => P.cmd.ois(a[0]),
         iso: () => P.cmd.iso(a[0]), shutterAngle: () => P.cmd.shutterAngle(a[0]), shutterSpeed: () => P.cmd.shutterSpeed(a[0]),
         wb: () => P.cmd.whiteBalance(a[0], a[1]), autoWB: () => P.cmd.autoWB(), record: () => P.cmd.record(a[0]),
@@ -189,7 +189,7 @@
         case '/slates/nextClip': if (d.clip) u('slate', { reel: d.clip.reel, scene: d.clip.scene, take: d.clip.take }); break;
         case '/transports/0/timecode': if (d.display || d.timeline) u('timecode', d.display || d.timeline); break;
         case '/lens/focus': u('focus', d.normalised); break;
-        case '/lens/iris': u('iris', d.normalised); if (d.apertureNumber) u('fstop', d.apertureNumber / 100); break;
+        case '/lens/iris': u('iris', d.normalised); if (d.apertureNumber) u('fstop', d.apertureNumber / 100); else if (d.apertureStop != null) u('fstop', Math.sqrt(2 ** d.apertureStop)); break;
         case '/lens/zoom': u('zoom', d.normalised); break;
         case '/video/iso': u('iso', d.iso); break;
         case '/video/whiteBalance': u('wb', d.whiteBalance); break;
@@ -209,6 +209,7 @@
         focus: ['PUT', '/lens/focus', { normalised: a[0] }],
         autoFocus: ['PUT', '/lens/focus/doAutoFocus', { position: { x: 0.5, y: 0.5 } }],
         iris: ['PUT', '/lens/iris', { normalised: a[0] }],
+        fstop: ['PUT', '/lens/iris', { apertureNumber: Math.round(a[0] * 100) }],
         autoIris: ['PUT', '/video/autoExposure', { mode: 'OneShot', type: 'Iris' }],
         zoom: ['PUT', '/lens/zoom', { normalised: a[0] }],
         iso: ['PUT', '/video/iso', { iso: a[0] }],
@@ -291,7 +292,7 @@
       const u = this.onUpdate;
       ({
         record: () => { this.rec = a[0]; u('recording', a[0]); },
-        monitor: () => u('mon', { out: a[0], key: a[1], on: a[2] }), focus: () => u('focus', a[0]), iris: () => u('iris', a[0]),
+        monitor: () => u('mon', { out: a[0], key: a[1], on: a[2] }), focus: () => u('focus', a[0]), iris: () => u('iris', a[0]), fstop: () => u('fstop', a[0]),
         iso: () => u('iso', a[0]), wb: () => { u('wb', a[0]); u('tint', a[1]); },
         shutterAngle: () => u('shutter', a[0] + '°'), shutterSpeed: () => u('shutter', '1/' + a[0]),
       }[action] || (() => {}))();

@@ -82,6 +82,7 @@
     focus: (v) => packet(0, 0, T.fixed16, v),             // 0..1
     autoFocus: () => packet(0, 1, T.void),
     irisNorm: (v) => packet(0, 3, T.fixed16, v),          // 0..1
+    fstop: (f) => packet(0, 2, T.fixed16, 2 * Math.log2(f)), // 0.2: valor de abertura AV, f = sqrt(2^AV)
     autoIris: () => packet(0, 5, T.void),
     ois: (on) => packet(0, 6, T.void, [on]),
     zoomNorm: (v) => packet(0, 8, T.fixed16, v),          // 0..1

@@ -80,8 +80,8 @@
   function applyUpdate(k, v) {
     switch (k) {
       case 'focus': if (v != null) setFocus(v, false); break;
-      case 'iris': if (v != null) { $('iris').value = v; $('vIris').textContent = Math.round(v * 100) + '%'; } break;
-      case 'fstop': $('sIris').textContent = 'f/' + fmt(v, 1); break;
+      case 'iris': break;
+      case 'fstop': if (v) showF(v); break;
       case 'zoom': if (v != null) { $('zoom').value = v; $('vZoom').textContent = Math.round(v * 100) + '%'; } break;
       case 'wb': $('wbK').value = v; $('vWbK').textContent = v + 'K'; $('sWb').textContent = v + 'K'; break;
       case 'tint': $('wbT').value = v; $('vWbT').textContent = v; break;
@@ -112,7 +112,16 @@
   }
   $('focus').oninput = (e) => setFocus(+e.target.value);
   $('afBtn').onclick = $('qAF').onclick = () => act('autoFocus');
-  $('iris').oninput = (e) => { const v = +e.target.value; $('vIris').textContent = Math.round(v * 100) + '%'; actThrottled('iris', 'iris', () => [v]); };
+  // Íris em f-stop (passos de 1/3)
+  const STOPS = [1.0, 1.1, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.5, 2.8, 3.2, 3.5, 4.0, 4.5, 5.0, 5.6, 6.3, 7.1, 8.0, 9.0, 10, 11, 13, 14, 16, 18, 20, 22];
+  const fTxt = (f) => 'f/' + (f >= 10 ? Math.round(f) : f.toFixed(1));
+  const nearestStop = (f) => STOPS.reduce((b, s, i) => (Math.abs(Math.log2(s / f)) < Math.abs(Math.log2(STOPS[b] / f)) ? i : b), 0);
+  function showF(f) { $('fRead').textContent = fTxt(f); $('sIris').textContent = fTxt(f); $('fSlider').value = nearestStop(f); document.querySelectorAll('#fQuick button').forEach((b) => b.classList.toggle('sel', Math.abs(+b.dataset.f - f) < 0.05)); }
+  function setF(i) { i = Math.max(0, Math.min(STOPS.length - 1, i)); const f = STOPS[i]; showF(f); actThrottled('fstop', 'fstop', () => [f]); }
+  $('fSlider').oninput = (e) => setF(+e.target.value);
+  $('fMinus').onclick = () => setF(+$('fSlider').value + 1);
+  $('fPlus').onclick = () => setF(+$('fSlider').value - 1);
+  [1.4, 2.0, 2.8, 4.0, 5.6, 8.0, 11, 16, 22].forEach((f) => { const b = document.createElement('button'); b.textContent = fTxt(f); b.dataset.f = f; b.onclick = () => setF(STOPS.indexOf(f)); $('fQuick').appendChild(b); });
   $('zoom').oninput = (e) => { const v = +e.target.value; $('vZoom').textContent = Math.round(v * 100) + '%'; actThrottled('zoom', 'zoom', () => [v]); };
   $('aiBtn').onclick = $('qAI').onclick = () => act('autoIris');
   $('ois').onchange = (e) => act('ois', e.target.checked);

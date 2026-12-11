@@ -28,6 +28,7 @@ let config = { project: '', sheetUrl: '', sheetKey: '', dests: [], ...jread('con
 let offloads = jread('descargas.json', []);
 let imported = jread('registro-importado.json', []);
 const sheetCache = jread('registro-planilha.json', {});
+let genProgress = null;
 const saveOffloads = () => jwrite('descargas.json', offloads);
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -222,7 +223,7 @@ async function buildDay(date, project) {
       const ext = path.extname(f.rel).slice(1).toUpperCase(), name = path.basename(f.rel), isClip = VIDEO_EXT.has('.' + ext.toLowerCase());
       const bmd = parseBmdName(name), m = f.media || {};
       const copies = o.dests.filter((d) => f.copies?.[d.folder] === 'ok').length;
-      rows.push({ id: `${o.id}:${f.rel}`, card: o.card, reel: bmd.reel || '', camLetter: bmd.camLetter || o.camLetter, name: name.replace(/\.[^.]+$/, ''), ext, rel: f.rel, isClip,
+      rows.push({ id: `${o.id}:${f.rel}`, card: o.card, project: o.project, mtime: f.mtime, reel: bmd.reel || '', camLetter: bmd.camLetter || o.camLetter, name: name.replace(/\.[^.]+$/, ''), ext, rel: f.rel, isClip,
         size: f.size, sizeTxt: report.gb(f.size), xxh64: f.xxh64 || '', copies, verified: copies === o.dests.length && copies > 0 ? 'Sim' : 'Não',
         tcIn: m.tcIn || '', tcOut: m.tcOut || '', duration: fmtDur(m.durationSec), durationSec: m.durationSec || 0, fps: m.fps || '', codec: m.codec || '',
         res: m.width ? `${m.width}x${m.height}` : '', nameTime: bmd.hour != null ? { hour: bmd.hour, minute: bmd.minute } : null, startGuess: bmd.hour != null ? new Date(+o.date.slice(0, 4), bmd.month - 1, bmd.day, bmd.hour, bmd.minute).getTime() : null, date: o.date });
@@ -234,10 +235,10 @@ async function buildDay(date, project) {
   for (const r of clips) {
     const m = byClip.get(r.id); if (!m) continue;
     const x = m.rec;
-    Object.assign(r, { matchHow: m.how, scene: x.scene, take: x.take, shot: x.shot, good: x.goodTake, recStart: x.start, iso: x.iso, shutter: x.shutter, wb: x.wb, iris: x.iris, onAir: x.onAir, operator: x.operator, note: x.note, recCodec: x.codec });
+    Object.assign(r, { matchHow: x.conn === 'Arquivo' ? 'gerado do arquivo' : m.how, scene: x.scene, take: x.take, shot: x.shot, good: x.goodTake, recStart: x.start, iso: x.iso, shutter: x.shutter, wb: x.wb, iris: x.iris, onAir: x.onAir, operator: x.operator, note: x.note, recCodec: x.codec });
   }
   const dur = clips.reduce((s, r) => s + r.durationSec, 0);
-  const totals = { clips: clips.length, files: rows.length, bytes: rows.reduce((s, r) => s + r.size, 0), duration: dur, durationTxt: fmtDur(dur), verified: rows.filter((r) => r.verified === 'Sim').length, matched: clips.filter((r) => r.matchHow).length, recs: recs.length };
+  const totals = { clips: clips.length, files: rows.length, bytes: rows.reduce((s, r) => s + r.size, 0), duration: dur, durationTxt: fmtDur(dur), verified: rows.filter((r) => r.verified === 'Sim').length, matched: clips.filter((r) => r.matchHow).length, generated: clips.filter((r) => r.matchHow === 'gerado do arquivo').length, recs: recs.length };
   const cardsOut = cards.map((o) => ({ id: o.id, card: o.card, camLetter: o.camLetter, files: o.files.length, bytes: o.files.reduce((s, f) => s + f.size, 0), status: o.status, dests: o.dests.map((d) => ({ folder: d.folder, ok: d.ok, root: d.root })) }));
   const [y, mo, d] = date.split('-');
   return { project, date, dateBr: `${d}/${mo}/${y}`, host: os.hostname(), cards: cardsOut, rows, orphanRecs, totals, warnings };
@@ -304,6 +305,36 @@ const routes = {
   'GET /api/estado': async () => ({ progress, current: current && { card: current.card || path.basename(current.source || '') }, queue: queue.map((j) => j.card || path.basename(j.source || '')) }),
   'GET /api/descargas': async () => ({ offloads: offloads.slice().reverse().map((o) => ({ id: o.id, project: o.project, date: o.date, card: o.card, camLetter: o.camLetter, volume: o.volume, status: o.status, started: o.started, finished: o.finished, files: o.files.length, bytes: o.files.reduce((s, f) => s + f.size, 0), dests: o.dests })) }),
   'POST /api/abas': async () => ({ abas: config.sheetUrl ? await reg.listSheets(config.sheetUrl, config.sheetKey) : [] }),
+  // Dia gravado sem o CineLink: cria o registro a partir dos próprios arquivos (do primeiro ao último REC)
+  // e grava na aba do projeto, para bater depois com o que foi descarregado.
+  'POST /api/gerar-registro': async (b) => {
+    const date = b.date || today(), project = b.project || '';
+    const day = await buildDay(date, project);
+    const missing = day.rows.filter((r) => r.isClip && !r.matchHow);
+    if (!missing.length) return { created: 0, sent: 0, errors: [] };
+    const p2 = (n) => String(n).padStart(2, '0'), hms = (d) => `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+    const recs = missing.sort((a, b) => a.name.localeCompare(b.name)).map((r) => {
+      // O Mac guarda a hora em que a câmera fechou o arquivo (fim do REC); início = fim − duração.
+      const end = new Date(r.mtime), start = new Date(end.getTime() - Math.round(r.durationSec || 0) * 1000);
+      return { id: `arq-${r.name}`, camLabel: r.camLetter, camera: r.camLetter, clip: r.name, prefix: r.reel, tcIn: r.tcIn, tcOut: r.tcOut, duration: r.duration,
+        date: `${p2(start.getDate())}/${p2(start.getMonth() + 1)}/${start.getFullYear()}`, start: hms(start), end: hms(end), reel: r.reel,
+        fps: r.fps, codec: r.codec, res: r.res, note: 'Gerado dos arquivos do cartão (gravado sem o CineLink)', dateIso: date, startIso: start.toISOString(),
+        project: r.project || project, conn: 'Arquivo' };
+    });
+    const m = new Map(imported.map((e) => [e.id, e])); recs.forEach((e) => m.set(e.id, e));
+    imported = [...m.values()]; jwrite('registro-importado.json', imported);
+    let sent = 0; const errors = [];
+    if (config.sheetUrl && b.enviar !== false) {
+      for (const e of recs) {
+        genProgress = { done: sent, total: recs.length };
+        try { await reg.sendRow(config.sheetUrl, e.project || 'REC', e); sent++; }
+        catch (err) { errors.push(`${e.clip}: ${err.message}`); if (errors.length >= 3 && !sent) break; }
+      }
+      genProgress = null;
+    }
+    return { created: recs.length, sent, errors, sheet: !!config.sheetUrl };
+  },
+  'GET /api/gerar-progresso': async () => ({ progress: genProgress }),
   'POST /api/dia': async (b) => buildDay(b.date || today(), b.project || ''),
   'POST /api/relatorio': async (b) => makeReport(b.date || today(), b.project || ''),
   'POST /api/registro/importar': async (b) => {

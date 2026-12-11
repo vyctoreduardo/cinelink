@@ -6,12 +6,28 @@ const path = require('path');
 // Cabeçalhos do CineLink → chaves internas (mesma lista COLS do app.js).
 const HEAD = {
   id: 'id', ID: 'id', 'Prefixo do arquivo': 'prefix', 'Prefixo': 'prefix', 'Data': 'date', 'Início': 'start', 'Fim': 'end', 'Duração': 'duration', 'TC entrada': 'tcIn', 'TC saída': 'tcOut',
-  'Câmera': 'camName', 'Modelo': 'model', 'Conexão': 'conn', 'Projeto': 'project', 'Câmera ID': 'camera', 'Operador': 'operator',
+  'Câmera': 'camLabel', 'Câmera (Bluetooth)': 'camName', 'Modelo': 'model', 'Conexão': 'conn', 'Projeto': 'project', 'Câmera ID': 'camera', 'Operador': 'operator',
   'Diretor': 'director', 'Rolo': 'reel', 'Cena': 'scene', 'Take': 'take', 'Plano': 'shot', 'Int/Ext': 'location', 'Dia/Noite': 'time',
   'Tipo de take': 'takeType', 'Bom take': 'goodTake', 'Clip': 'clip', 'ISO': 'iso', 'Obturador': 'shutter', 'WB': 'wb', 'Íris': 'iris',
   'No ar (ATEM)': 'onAir', 'Lente': 'lens', 'Filtro': 'filter', 'Observação': 'note',
   'Data ISO': 'dateIso', 'FPS': 'fps', 'Codec': 'codec', 'Resolução': 'res', 'Início ISO': 'startIso',
 };
+
+// Colunas na ordem do CineLink v43+ (para gravar linhas novas na mesma aba).
+const SHEET_COLS = [
+  ['camLabel', 'Câmera'], ['clip', 'Clip'], ['prefix', 'Prefixo do arquivo'], ['scene', 'Cena'], ['take', 'Take'], ['goodTake', 'Bom take'],
+  ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['date', 'Data'], ['start', 'Início'], ['end', 'Fim'],
+  ['reel', 'Rolo'], ['shot', 'Plano'], ['location', 'Int/Ext'], ['time', 'Dia/Noite'], ['takeType', 'Tipo de take'], ['lens', 'Lente'], ['filter', 'Filtro'],
+  ['iso', 'ISO'], ['shutter', 'Obturador'], ['wb', 'WB'], ['iris', 'Íris'], ['fps', 'FPS'], ['codec', 'Codec'], ['res', 'Resolução'],
+  ['onAir', 'No ar (ATEM)'], ['operator', 'Operador'], ['director', 'Diretor'], ['note', 'Observação'],
+  ['id', 'ID'], ['dateIso', 'Data ISO'], ['startIso', 'Início ISO'], ['project', 'Projeto'], ['camera', 'Câmera ID'], ['camName', 'Câmera (Bluetooth)'], ['model', 'Modelo'], ['conn', 'Conexão'],
+];
+// Grava uma linha pelo doPost do script do CineLink (o mesmo caminho dos RECs; atualiza se o ID já existe).
+async function sendRow(url, sheet, row) {
+  const r = await fetch(String(url).trim(), { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ sheet, columns: SHEET_COLS, row }) });
+  const t = (await r.text()).trim();
+  if (!r.ok || (t !== 'ok' && !/^ok/i.test(t))) throw new Error(`a planilha respondeu: ${t.slice(0, 120) || r.status}`);
+}
 
 function parseCsv(text) {
   text = text.replace(/^﻿/, '');
@@ -84,8 +100,9 @@ function tcToSec(tc, fps = 25) {
 // Mesmo cartão/câmera: usa o prefixo do arquivo (A001) quando o registro tem; senão a letra da câmera.
 function sameCam(c, x) {
   if (x.prefix && c.reel) return x.prefix.toUpperCase() === c.reel;
-  if (c.camLetter && x.camera) return x.camera.trim().toUpperCase() === c.camLetter;
-  return !x.camera;
+  const cam = (x.camera || x.camLabel || '').trim().toUpperCase();
+  if (c.camLetter && cam) return cam === c.camLetter;
+  return !cam;
 }
 const startMs = (x) => { const t = Date.parse(x.startIso || ''); return isNaN(t) ? null : t; };
 const hmToMin = (s) => { const m = /(\d{1,2}):(\d{2})/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
@@ -119,7 +136,7 @@ function match(clips, recs) {
     let best = null, bd = 1.01;
     for (const x of recs) {
       if (used.has(x.id) || (c.date && x.dateIso && x.dateIso !== c.date)) continue;
-      if (!(x.prefix || x.camera) || !sameCam(c, x)) continue;
+      if (!(x.prefix || x.camera || x.camLabel) || !sameCam(c, x)) continue;
       const b = hmToMin(x.start); if (b == null) continue;
       const d = Math.abs(a - b); if (d < bd) { bd = d; best = x; }
     }
@@ -128,4 +145,4 @@ function match(clips, recs) {
   return { byClip: result, orphanRecs: recs.filter((x) => !used.has(x.id)) };
 }
 
-module.exports = { parseCsv, fromCsv, fromSheet, listSheets, fromPonteDir, match, tcToSec, HEAD };
+module.exports = { SHEET_COLS, sendRow, parseCsv, fromCsv, fromSheet, listSheets, fromPonteDir, match, tcToSec, HEAD };

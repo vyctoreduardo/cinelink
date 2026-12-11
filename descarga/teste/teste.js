@@ -26,8 +26,17 @@ const linhas = [head,
   ['r3', '2026-12-11', '15:30:00', 'Teste', 'B', 'B001', '1', '1', '', 'B001_12111530_C001', ''],
   ['r4', '2026-12-11', '16:00:00', 'Teste', 'A', 'A001', '2', '1', '11:00:00:00', '', ''],
 ];
-const sheet = http.createServer((req, res) => {
+const posted = [];
+const sheet = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
+  if (req.method === 'POST' && u.pathname === '/exec') {
+    let b = ''; for await (const c of req) b += c;
+    const d = JSON.parse(b); posted.push(d);
+    const hdr = d.columns.map((c) => c[1]); if (linhas[0].length < hdr.length || !linhas[0].includes('Conexão')) linhas[0] = [...new Set([...linhas[0], ...hdr])];
+    linhas.push(linhas[0].map((h) => { const c = d.columns.find((x) => x[1] === h); return c ? String(d.row[c[0]] ?? '') : ''; }));
+    res.writeHead(302, { Location: '/echo?gravado=1' }); return res.end();
+  }
+  if (u.searchParams.get('gravado')) return res.end('ok');
   if (u.pathname === '/exec') { res.writeHead(302, { Location: '/echo' + u.search }); return res.end(); }
   res.setHeader('Content-Type', 'application/json');
   if (u.searchParams.get('chave') !== 'abc123') return res.end('{"erro":"chave inválida"}');
@@ -106,6 +115,20 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     assert.deepStrictEqual(d.orphanRecs.map((x) => x.id), ['r4']);
     assert.strictEqual(d.totals.verified, d.totals.files);
     console.log('✓ logger cruzou', d.totals, d.warnings);
+
+    // Gravou sem o CineLink: cria o registro a partir do arquivo e grava na planilha
+    const g = await api('gerar-registro', { date: '2026-12-11', project: 'Teste' });
+    assert.strictEqual(g.created, 1); assert.strictEqual(g.sent, 1, g.errors.join());
+    const row = posted[0].row;
+    assert.strictEqual(posted[0].sheet, 'Teste'); assert.strictEqual(row.clip, 'A001_12111540_C003'); assert.strictEqual(row.prefix, 'A001'); assert.strictEqual(row.tcIn, '10:10:00:00'); assert.strictEqual(row.conn, 'Arquivo');
+    assert.ok(posted[0].columns.some((c) => c[1] === 'Prefixo do arquivo'));
+    const mt = fs.statSync(path.join(VOL, 'CARTAO_A', 'A001_12111540_C003.mov')).mtime;
+    assert.strictEqual(Date.parse(row.startIso), Math.floor(mt.getTime() / 1000) * 1000 - 1000 + (mt.getTime() % 1000));
+    const d2 = await api('dia', { date: '2026-12-11', project: 'Teste' });
+    assert.strictEqual(d2.rows.find((r) => r.name === 'A001_12111540_C003').matchHow, 'gerado do arquivo');
+    assert.strictEqual(d2.totals.matched, 4);
+    assert.strictEqual((await api('gerar-registro', { date: '2026-12-11', project: 'Teste' })).created, 0);
+    console.log('✓ registro gerado dos arquivos e gravado na planilha:', row.clip, row.start, '→', row.end);
 
     const r = await api('relatorio', { date: '2026-12-11', project: 'Teste' });
     assert.strictEqual(r.copiedTo.length, 3);

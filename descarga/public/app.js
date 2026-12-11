@@ -156,16 +156,30 @@ async function loadDay() {
   const clips = d.rows.filter((r) => r.isClip);
   $('dTable').innerHTML = `<tr>${cols.map(([, h]) => `<th>${h}</th>`).join('')}</tr>` + (clips.length ? clips.map((r) => `<tr>${cols.map(([k]) => {
     if (k === 'verified') return `<td class="${r.verified === 'Sim' ? 'g' : 'r'}">${r.verified === 'Sim' ? '✓' : '✗'} ${r.copies}</td>`;
-    if (k === 'matchHow') return `<td class="${r.matchHow ? (r.matchHow === 'hora de início' ? 'y' : 'g') : 'r'}">${esc(r.matchHow || 'sem registro')}</td>`;
+    if (k === 'matchHow') return `<td class="${r.matchHow ? (r.matchHow === 'hora de início' || r.matchHow === 'gerado do arquivo' ? 'y' : 'g') : 'r'}">${esc(r.matchHow || 'sem registro')}</td>`;
     if (k === 'good') return `<td>${r.good ? '★' : ''}</td>`;
     return `<td class="${k === 'xxh64' ? 'mono' : ''}">${esc(r[k])}</td>`;
   }).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}" class="hint">Nenhum clip descarregado neste dia${$('dProj').value ? ' para este projeto' : ''}.</td></tr>`);
   const noRec = clips.filter((r) => !r.matchHow);
+  $('dGenRow').style.display = noRec.length ? '' : 'none';
+  $('dGen').textContent = `Criar registro dos ${noRec.length} clip(s) sem REC` + (info.config.sheetUrl ? ' e enviar à planilha' : '');
   $('dOrph').innerHTML = `<h2>Conferência com o CineLink</h2>` +
     (d.orphanRecs.length ? `<p class="r"><b>${d.orphanRecs.length} REC(s) registrados sem arquivo nos cartões descarregados:</b></p><table><tr><th>Câmera</th><th>Prefixo</th><th>Cena</th><th>Take</th><th>Início</th><th>TC entrada</th><th>Duração</th><th>Clip</th></tr>${d.orphanRecs.map((x) => `<tr><td>${esc(x.camera || x.camName)}</td><td>${esc(x.prefix)}</td><td>${esc(x.scene)}</td><td>${esc(x.take)}</td><td>${esc(x.start)}</td><td>${esc(x.tcIn)}</td><td>${esc(x.duration)}</td><td>${esc(x.clip)}</td></tr>`).join('')}</table>` : '<p class="g">✓ Todo REC do registro tem arquivo.</p>') +
     (noRec.length ? `<p class="y"><b>${noRec.length} arquivo(s) sem REC no registro:</b> ${noRec.map((r) => esc(r.name)).join(', ')}</p>` : clips.length ? '<p class="g">✓ Todo arquivo tem REC no registro.</p>' : '');
 }
 $('dLoad').onclick = loadDay;
+$('dGen').onclick = async () => {
+  if (!confirm('Criar uma linha de registro para cada clip sem REC' + (info.config.sheetUrl ? ' e gravar na planilha do projeto?' : '?'))) return;
+  $('dGen').disabled = true;
+  const t = setInterval(async () => { try { const g = (await api('gerar-progresso')).progress; if (g) $('dGenSt').textContent = `Enviando à planilha… ${g.done}/${g.total}`; } catch {} }, 1000);
+  try {
+    const r = await api('gerar-registro', { date: $('dDate').value, project: $('dProj').value.trim() });
+    $('dGenSt').innerHTML = `<span class="g">✓ ${r.created} linha(s) criadas${r.sheet ? `, ${r.sent} gravadas na planilha` : ' (só neste Mac: configure a planilha na aba Registro)'}.</span>` + r.errors.map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join('');
+    toast(`${r.created} registro(s) criados` + (r.sheet ? `, ${r.sent} na planilha` : ''));
+    await loadDay();
+  } catch (e) { $('dGenSt').innerHTML = `<span class="r">${esc(e.message)}</span>`; }
+  clearInterval(t); $('dGen').disabled = false;
+};
 $('dReport').onclick = async () => {
   $('dReport').disabled = true; $('dLinks').innerHTML = '<span class="hint">Gerando…</span>';
   try {

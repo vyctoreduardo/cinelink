@@ -20,6 +20,7 @@
       '1.13': () => [['gainDb', v[0]]],
       '1.14': () => [['iso', v[0]]],
       '10.1': () => [['recording', v[0] === 2]],
+      '1.9': () => { const M = { 24: '23.98', 30: '29.97', 48: '47.95', 60: '59.94' }; return [['fmt', v.slice()], ['fps', v[4] & 1 && M[v[0]] ? M[v[0]] : String(v[0])], ['offSpeed', v[4] & 4 ? v[1] : 0]]; },
       '1.0': () => [['fps', v[1] ? (v[0] === 24 ? '23.98' : v[0] === 30 ? '29.97' : v[0] === 60 ? '59.94' : v[0]) : String(v[0])]],
       '12.0': () => [['slate', { reel: v[0] }]],
       '12.2': () => [['slate', { scene: v }]],
@@ -76,7 +77,7 @@
         await inc.startNotifications();
         inc.addEventListener('characteristicvaluechanged', (ev) => {
           const u8 = new Uint8Array(ev.target.value.buffer); this.log('←', this.name + ' ' + P.hex(u8));
-          for (const c of P.parse(u8)) for (const [key, val] of bleToUpdates(c)) this.onUpdate(key, val);
+          for (const c of P.parse(u8)) for (const [key, val] of bleToUpdates(c)) { if (key === 'fmt') { this.fmt = val; continue; } this.onUpdate(key, val); }
         });
       } catch (e) { this.log('!', 'notificações: ' + e.message); }
       try {
@@ -126,6 +127,13 @@
         return;
       }
       if (action === 'record') this.onUpdate('recording', !!a[0]);
+      if (action === 'fps') {
+        // a = [fpsTexto, sensorFps (0 = off-speed desligado)]. Precisa do formato atual (largura/altura) que a câmera informa no 1.9.
+        if (!this.fmt) { this.log('·', `${this.name}: a câmera ainda não informou o formato, tente de novo em instantes`); return; }
+        const f = parseFloat(a[0]), base = Math.round(f), m = f % 1 ? 1 : 0, off = +a[1] || 0;
+        let flags = (this.fmt[4] || 0) & ~0b111; flags |= m; if (off) flags |= 4;
+        map.fps = () => P.cmd.recordingFormat(base, off || 0, this.fmt[2], this.fmt[3], flags);
+      }
       if (action === 'focusAssistMode') map.focusAssistMode = () => P.packet(4, 5, P.T.int8, [a[0], a[1]]);
       if (action === 'frameGuideRatio') map.frameGuideRatio = () => P.cmd.frameGuideStyle(a[0]);
       if (!map[action]) { if (['frameGrids', 'safeArea'].includes(action)) this.log('·', `${this.name}: "${action}" só existe pela conexão de rede`); return; }
@@ -212,7 +220,7 @@
         case '/lens/iris': u('iris', d.normalised); if (d.apertureNumber) u('fstop', d.apertureNumber / 100); else if (d.apertureStop != null) u('fstop', Math.sqrt(2 ** d.apertureStop)); break;
         case '/lens/zoom': u('zoom', d.normalised); break;
         case '/video/iso': u('iso', d.iso); break;
-        case '/system/format': if (d.frameRate) u('fps', String(d.frameRate).replace(/\.00$/, '')); break;
+        case '/system/format': if (d.frameRate) u('fps', String(d.frameRate).replace(/\.00$/, '')); u('offSpeed', d.offSpeedEnabled ? +d.offSpeedFrameRate || 0 : 0); break;
         case '/video/gain': u('gainDb', d.gain); break;
         case '/video/whiteBalance': u('wb', d.whiteBalance); break;
         case '/video/whiteBalanceTint': u('tint', d.whiteBalanceTint); break;
@@ -274,6 +282,10 @@
           await this.req('PUT', '/monitoring/frameGrids', { frameGrids: a[0] });
         } else if (action === 'safeArea') {
           await this.req('PUT', '/monitoring/safeAreaPercent', { percent: a[0] });
+        } else if (action === 'fps') {
+          const off = +a[1] || 0;
+          await this.req('PUT', '/system/format', { frameRate: String(a[0]), offSpeedEnabled: !!off, ...(off ? { offSpeedFrameRate: off } : {}) });
+          this.onUpdate('fps', String(a[0])); this.onUpdate('offSpeed', off);
         } else if (action === 'codec') {
           const [c, v] = a; const s = c === 3 ? BRAW_REST[v] : PRORES_REST[v];
           if (s) await this.req('PUT', '/system/codecFormat', { codec: s });
@@ -318,6 +330,7 @@
         record: () => { this.rec = a[0]; u('recording', a[0]); },
         monitor: () => u('mon', { out: a[0], key: a[1], on: a[2] }), focus: () => u('focus', a[0]), iris: () => u('iris', a[0]), fstop: () => u('fstop', a[0]),
         iso: () => u('iso', a[0]), gainDb: () => u('gainDb', a[0]), wb: () => { u('wb', a[0]); u('tint', a[1]); },
+        fps: () => { u('fps', String(a[0])); u('offSpeed', +a[1] || 0); }, codec: () => u('codec', a), dynamicRange: () => u('dr', a[0]),
         shutterAngle: () => u('shutter', a[0] + '°'), shutterSpeed: () => u('shutter', '1/' + a[0]),
       }[action] || (() => {}))();
     }

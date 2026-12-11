@@ -86,6 +86,7 @@
     autoIris: () => packet(0, 5, T.void),
     ois: (on) => packet(0, 6, T.void, [on]),
     zoomNorm: (v) => packet(0, 8, T.fixed16, v),          // 0..1
+    recordingFormat: (fps, sensorFps, w, h, flags) => packet(1, 9, T.int16, [fps, sensorFps, w, h, flags]), // 1.9
     whiteBalance: (k, tint) => packet(1, 2, T.int16, [k, tint]),
     autoWB: () => packet(1, 3, T.void),
     exposureUs: (us) => packet(1, 5, T.int32, us),

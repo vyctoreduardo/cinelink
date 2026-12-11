@@ -134,6 +134,8 @@
       case 'iso': expo.iso = v; if (expo.mode === 'iso') showExpo(v); break;
       case 'gainDb': expo.gain = v; if (expo.mode === 'gain') showExpo(v); break;
       case 'recording': drawCams(); break;
+      case 'fps': showFps(String(v)); break;
+      case 'offSpeed': showOff(+v || 0); break;
       case 'timecode': $('tc').textContent = v; break;
       case 'lift': case 'gamma': case 'gain': case 'offset': state.cc[k] = v; refreshCC(k); break;
     }
@@ -536,15 +538,123 @@
 
   // ---------- Gravação (configurações) ----------
   document.querySelectorAll('[data-dr]').forEach((b) => b.onclick = () => {
-    act('dynamicRange', +b.dataset.dr);
+    act('dynamicRange', +b.dataset.dr); state.lastDr = +b.dataset.dr;
     document.querySelectorAll('[data-dr]').forEach((x) => x.classList.toggle('sel', x === b));
   });
   document.querySelectorAll('[data-codec]').forEach((b) => b.onclick = () => {
-    const [c, v] = b.dataset.codec.split(',').map(Number); act('codec', c, v);
+    const [c, v] = b.dataset.codec.split(',').map(Number); act('codec', c, v); state.lastCodec = [c, v];
     document.querySelectorAll('[data-codec]').forEach((x) => x.classList.toggle('sel', x === b));
   });
   const sendAudio = () => { $('vAL').textContent = Math.round($('aL').value * 100) + '%'; $('vAR').textContent = Math.round($('aR').value * 100) + '%'; actThrottled('aud', 'audio', () => [+$('aL').value, +$('aR').value]); };
   $('aL').oninput = $('aR').oninput = sendAudio;
+
+  // ---------- Taxa de quadros ----------
+  const FPSL = ['23.98', '24', '25', '29.97', '30', '47.95', '48', '50', '59.94', '60'];
+  const SENS = [24, 25, 30, 33, 48, 50, 60, 72, 96, 100, 120];
+  const fpsUi = { fps: '24', off: 0 };
+  $('fpsGrid').innerHTML = FPSL.map((f) => `<button data-v="${f}">${f}</button>`).join('');
+  function showFps(f) {
+    fpsUi.fps = f; $('fpsRead').textContent = f; const i = FPSL.indexOf(f); if (i >= 0) $('fpsSlider').value = i; markSel('fpsGrid', f);
+  }
+  function showOff(o) {
+    fpsUi.off = o; $('offSpd').checked = !!o; $('offBox').hidden = !o;
+    if (o) { $('vOff').textContent = o + ' fps'; const i = SENS.indexOf(o); if (i >= 0) $('offSlider').value = i; }
+  }
+  function sendFps() { actThrottled('fps', 'fps', () => [fpsUi.fps, fpsUi.off], 250); }
+  const setFps = (f) => { showFps(f); sendFps(); };
+  $('fpsGrid').onclick = (e) => { const v = e.target.dataset.v; if (v) setFps(v); };
+  $('fpsSlider').oninput = (e) => setFps(FPSL[+e.target.value]);
+  $('fpsMinus').onclick = () => { const i = FPSL.indexOf(fpsUi.fps); if (i > 0) setFps(FPSL[i - 1]); };
+  $('fpsPlus').onclick = () => { const i = FPSL.indexOf(fpsUi.fps); if (i < FPSL.length - 1) setFps(FPSL[i + 1]); };
+  $('offSpd').onchange = (e) => { showOff(e.target.checked ? SENS[+$('offSlider').value] : 0); sendFps(); };
+  $('offSlider').oninput = (e) => { showOff(SENS[+e.target.value]); sendFps(); };
+  wireStep($('offMinus'), $('offSlider'), -1); wireStep($('offPlus'), $('offSlider'), 1);
+  $('fpsHint').textContent = 'Off-speed grava o sensor numa taxa diferente da do arquivo (ex.: 60 fps no sensor em arquivo 24p = câmera lenta). Por Bluetooth a câmera precisa ter informado o formato atual antes.';
+
+  // ---------- Codec em blocos ----------
+  function showFam(fam) {
+    document.querySelectorAll('#codecFam button').forEach((b) => b.classList.toggle('sel', b.dataset.fam === String(fam)));
+    document.querySelectorAll('#codecGrid [data-codec]').forEach((b) => {
+      b.hidden = !b.dataset.codec.startsWith(fam + ',');
+      b.textContent = b.textContent.replace(/^(BRAW|ProRes) /, '');
+    });
+  }
+  $('codecFam').onclick = (e) => { const f = e.target.dataset.fam; if (f) showFam(f); };
+  showFam(3);
+
+  // ---------- Gaveta (toque na barra de status) ----------
+  const sheet = { card: null, ph: null, btn: null };
+  function openSheet(id, btn) {
+    if (sheet.card) closeSheet(true);
+    const card = $(id); if (!card) return;
+    sheet.ph = document.createComment('sheet'); card.before(sheet.ph);
+    $('sheetBody').appendChild(card); sheet.card = card; sheet.btn = btn; btn.classList.add('open');
+    $('sheetTab').dataset.go = btn.dataset.go;
+    $('sheet').classList.remove('closing'); $('sheet').hidden = false; document.body.classList.add('sheetOpen');
+  }
+  function closeSheet(now) {
+    if (!sheet.card) return;
+    const done = () => { sheet.ph.replaceWith(sheet.card); sheet.card = null; sheet.btn?.classList.remove('open'); if (!now) { $('sheet').hidden = true; document.body.classList.remove('sheetOpen'); } $('sheet').classList.remove('closing'); };
+    if (now) return done();
+    $('sheet').classList.add('closing'); setTimeout(done, 190);
+  }
+  document.querySelectorAll('#hud [data-sheet]').forEach((b) => b.onclick = () => (sheet.btn === b ? closeSheet() : openSheet(b.dataset.sheet, b)));
+  $('sheetOk').onclick = () => closeSheet();
+  document.querySelector('#sheet .sheetBg').onclick = () => closeSheet();
+  $('sheetTab').onclick = () => { const t = $('sheetTab').dataset.go; closeSheet(); goTab(t); };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet.card) closeSheet(); });
+
+  // ---------- Presets ----------
+  let presets = JSON.parse(localStorage.getItem('presets') || '[]');
+  const savePresets = () => localStorage.setItem('presets', JSON.stringify(presets));
+  const DRN = ['Film', 'Video', 'Extended'];
+  function presetDesc(p) {
+    return [p.fps && p.fps + 'p' + (p.off ? ` (sensor ${p.off})` : ''), p.shutter, p.fstop && fTxt(p.fstop), p.iso != null ? 'ISO ' + p.iso : p.gainDb != null ? p.gainDb + ' dB' : '',
+      p.wb && p.wb + 'K' + (p.tint ? ` ${p.tint > 0 ? '+' : ''}${p.tint}` : ''), p.codec && (p.codec[0] === 3 ? 'BRAW' : 'ProRes'), p.dr != null && DRN[p.dr]].filter(Boolean).join(' · ');
+  }
+  function drawPresets() {
+    $('psList').innerHTML = presets.length ? '' : '<p class="hint">Nenhum preset ainda.</p>';
+    presets.forEach((p, i) => {
+      const d = document.createElement('div'); d.className = 'ps';
+      d.innerHTML = `<b></b><button class="pri">Aplicar</button><button title="Apagar">✕</button>`;
+      d.querySelector('b').innerHTML = `${p.name.replace(/</g, '&lt;')}<small>${presetDesc(p)}</small>`;
+      const [ap, del] = d.querySelectorAll('button');
+      ap.onclick = () => applyPreset(p);
+      del.onclick = () => { if (confirm(`Apagar o preset "${p.name}"?`)) { presets.splice(i, 1); savePresets(); drawPresets(); } };
+      $('psList').appendChild(d);
+    });
+  }
+  $('psSave').onclick = () => {
+    const c = viewCam(); if (!c) { alert('Conecte uma câmera primeiro.'); return; }
+    const st = c.state || {}, name = $('psName').value.trim() || `Preset ${presets.length + 1}`;
+    const p = { name, fps: st.fps, off: +st.offSpeed || 0, shutter: st.shutter, fstop: st.fstop, wb: st.wb, tint: st.tint, codec: state.lastCodec, dr: state.lastDr };
+    if (expo.mode === 'gain' && st.gainDb != null) p.gainDb = st.gainDb; else if (st.iso != null) p.iso = st.iso;
+    presets = presets.filter((x) => x.name !== name).concat(p); savePresets(); drawPresets(); $('psName').value = '';
+    log('·', `Preset "${name}" salvo`);
+  };
+  function applyPreset(p) {
+    if (!targets().length) { alert('Conecte uma câmera primeiro.'); return; }
+    if (p.fps) act('fps', p.fps, p.off || 0);
+    const m = String(p.shutter || '').match(/^([\d.]+)°$/), n = String(p.shutter || '').match(/^1\/(\d+)$/);
+    if (m) act('shutterAngle', +m[1]); else if (n) act('shutterSpeed', +n[1]);
+    if (p.fstop) act('fstop', p.fstop);
+    if (p.iso != null) act('iso', p.iso); else if (p.gainDb != null) act('gainDb', p.gainDb);
+    if (p.wb) act('wb', p.wb, p.tint || 0);
+    if (p.codec) act('codec', ...p.codec);
+    if (p.dr != null) act('dynamicRange', p.dr);
+    log('·', `Preset "${p.name}" aplicado em ${state.target === 'all' ? 'todas as câmeras' : viewCam()?.name}`);
+  }
+  $('psExport').onclick = () => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(presets, null, 2)], { type: 'application/json' }));
+    a.download = 'cinelink-presets.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  $('psImport').onchange = async (e) => {
+    try { const arr = JSON.parse(await e.target.files[0].text()); if (!Array.isArray(arr)) throw 0;
+      for (const p of arr) if (p?.name) presets = presets.filter((x) => x.name !== p.name).concat(p);
+      savePresets(); drawPresets(); } catch { alert('Arquivo de presets inválido.'); }
+    e.target.value = '';
+  };
+  drawPresets();
 
   // ---------- ATEM (tally via CineLink Ponte) ----------
   const atem = { ws: null, data: null, map: JSON.parse(localStorage.getItem('atemMap') || '{}') };
@@ -737,7 +847,7 @@
 
   // ---------- Barra de status no estilo da tela da câmera ----------
   function goTab(t) { const b = document.querySelector(`#tabs button[data-t="${t}"]`); if (b) b.click(); }
-  document.querySelectorAll('#hud [data-go]').forEach((b) => b.onclick = () => goTab(b.dataset.go));
+  document.querySelectorAll('#hud [data-go]:not([data-sheet])').forEach((b) => b.onclick = () => goTab(b.dataset.go));
   function syncHud() {
     const c = viewCam(), st = c?.state || {};
     $('hFps').textContent = st.fps || '—';

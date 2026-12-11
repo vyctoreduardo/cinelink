@@ -161,25 +161,49 @@
   input[type=range]:active{filter:drop-shadow(0 0 6px rgba(245,165,36,.5))}
   .chip{transition:background .2s var(--ease),border-color .2s var(--ease)}
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  /* ---- v24: gaveta, blocos e presets ---- */
+  #hud button[data-sheet]::after{content:'';position:absolute;bottom:2px;left:50%;width:14px;height:2px;margin-left:-7px;border-radius:2px;background:var(--line)}
+  #hud button.open{background:var(--acc)}#hud button.open small,#hud button.open b{color:#111}
+  #sheet{position:fixed;inset:0;z-index:30}
+  body.sheetOpen #hud{z-index:31}
+  #sheet .sheetBg{position:absolute;inset:0;background:rgba(0,0,0,.55);animation:fadeIn .2s var(--ease)}
+  #sheet .sheetIn{position:absolute;left:0;right:0;bottom:0;max-height:78vh;overflow:auto;background:var(--bg);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:6px 12px calc(12px + env(safe-area-inset-bottom));animation:sheetUp .26s var(--ease);max-width:720px;margin:0 auto}
+  #sheet.closing .sheetIn{animation:sheetDown .2s var(--ease) forwards}#sheet.closing .sheetBg{animation:fadeOut .2s forwards}
+  #sheet .grab{width:42px;height:5px;border-radius:3px;background:#3a4352;margin:4px auto 10px}
+  #sheet .card{margin-bottom:8px}
+  .sheetFoot{display:flex;gap:8px;justify-content:flex-end}
+  @keyframes sheetUp{from{transform:translateY(100%)}to{transform:none}}
+  @keyframes sheetDown{to{transform:translateY(100%)}}
+  @keyframes fadeIn{from{opacity:0}}@keyframes fadeOut{to{opacity:0}}
+  .tiles button{padding:12px 6px;border-radius:8px;font-weight:600;min-height:46px}
+  .tiles button.sel{background:var(--acc);color:#111;box-shadow:none}
+  .tiles.fam button{font-size:15px}
+  #codecGrid button[hidden]{display:none}
+  .ps{display:flex;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:#1a1f28}
+  .ps b{flex:1}.ps small{display:block;color:var(--mut);font-weight:400;font-size:12px}
+  #psName{background:#0b0d11;border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:10px;font:inherit;min-width:0}
+  .btnlike{font-size:15px!important;display:inline-block;font:inherit;background:#222833;border:1px solid var(--line);border-radius:10px;padding:9px 12px;cursor:pointer}
 </style>
 </head>
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v23</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v24</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
 <div id="camBar"></div>
 <div id="hud">
-  <button data-go="rec"><small>FPS</small><b id="hFps">—</b></button>
-  <button data-go="exp"><small>OBTURADOR</small><b id="hShut">—</b></button>
-  <button data-go="lens"><small>ÍRIS</small><b id="hIris">—</b></button>
+  <button data-go="rec" data-sheet="cFps"><small>FPS</small><b id="hFps">—</b></button>
+  <button data-go="exp" data-sheet="cShut"><small>OBTURADOR</small><b id="hShut">—</b></button>
+  <button data-go="lens" data-sheet="cIris"><small>ÍRIS</small><b id="hIris">—</b></button>
   <button data-go="main" class="tcc"><small id="hTcLbl">TIMECODE</small><b id="hTc">--:--:--:--</b></button>
-  <button data-go="exp"><small id="hIsoLbl">ISO</small><b id="hIso">—</b></button>
-  <button data-go="exp"><small>WB</small><b id="hWb">—</b></button>
-  <button data-go="exp"><small>TINT</small><b id="hTint">—</b></button>
+  <button data-go="exp" data-sheet="cIso"><small id="hIsoLbl">ISO</small><b id="hIso">—</b></button>
+  <button data-go="exp" data-sheet="cWb"><small>WB</small><b id="hWb">—</b></button>
+  <button data-go="exp" data-sheet="cWb"><small>TINT</small><b id="hTint">—</b></button>
 </div>
+<div id="sheet" hidden><div class="sheetBg"></div><div class="sheetIn"><div class="grab"></div><div id="sheetBody"></div>
+  <div class="sheetFoot"><button id="sheetTab">Abrir a aba</button><button class="pri" id="sheetOk">Pronto</button></div></div></div>
 <dialog id="addDlg">
   <h3 style="margin:0 0 10px">Adicionar câmera</h3>
   <button class="pri wide" id="addBt">Bluetooth</button>
@@ -201,6 +225,7 @@
   <button data-t="mon">Monitor</button>
   <button data-t="audio">Áudio</button>
   <button data-t="atem">Setup</button>
+  <button data-t="presets">Presets</button>
   <button data-t="slate">Claquete</button>
   <button data-t="reclog">Registro REC</button>
 </nav>
@@ -237,7 +262,7 @@
 
   <!-- LENTE -->
   <section id="t-lens">
-    <div class="card">
+    <div class="card" id="cIris">
       <h2>Íris</h2>
       <div class="fstop"><button id="fMinus" aria-label="Abrir 1/3" title="Abrir 1/3 (mais luz)">−</button><div id="fRead">f/—</div><button id="fPlus" aria-label="Fechar 1/3" title="Fechar 1/3 (menos luz)">+</button></div>
       <div class="row"><label>Íris</label><input type="range" id="fSlider" min="0" max="27" step="1" value="9"></div>
@@ -291,21 +316,21 @@
 
   <!-- EXPOSIÇÃO -->
   <section id="t-exp">
-    <div class="card">
+    <div class="card" id="cIso">
       <h2 id="isoTitle">ISO</h2>
       <div class="fstop"><button id="isoMinus" title="Diminuir">−</button><div id="isoRead" class="bigval">—</div><button id="isoPlus" title="Aumentar">+</button></div>
       <div class="row"><label id="isoLbl">ISO</label><input type="range" id="isoSlider" min="0" max="21" step="1" value="9"></div>
       <div class="grid" id="isoGrid"></div>
       <div class="row"><span class="hint">Mostrar como:</span><button id="modeIso" class="sel">ISO</button><button id="modeGain">Ganho (dB)</button><span class="hint" id="isoAuto"></span></div>
     </div>
-    <div class="card">
+    <div class="card" id="cShut">
       <h2>Obturador</h2>
       <div class="fstop"><button id="shMinus" title="Diminuir">−</button><div id="shRead" class="bigval">—</div><button id="shPlus" title="Aumentar">+</button></div>
       <div class="row"><label id="shLbl">Ângulo</label><input type="range" id="shSlider" min="0" max="11" step="1" value="9"></div>
       <div class="grid" id="shutGrid"></div>
       <div class="row"><span class="hint">Mostrar como:</span><button id="modeAng" class="sel">Ângulo</button><button id="modeSpd">Velocidade</button></div>
     </div>
-    <div class="card">
+    <div class="card" id="cWb">
       <h2>Balanço de branco</h2>
       <div class="fstop"><button id="wbMinus" title="−50K">−</button><div id="wbRead" class="bigval">5600K</div><button id="wbPlus" title="+50K">+</button></div>
       <div class="row"><label>Temperatura</label><input type="range" id="wbK" min="2500" max="10000" step="50" value="5600"><span class="val" id="vWbK" hidden>5600K</span></div>
@@ -373,13 +398,23 @@
 
   <!-- GRAVAÇÃO -->
   <section id="t-rec">
+    <div class="card" id="cFps">
+      <h2>Taxa de quadros</h2>
+      <div class="fstop"><button id="fpsMinus">−</button><div id="fpsRead" class="bigval">—</div><button id="fpsPlus">+</button></div>
+      <div class="row"><label>FPS</label><input type="range" id="fpsSlider" min="0" max="9" step="1" value="1"></div>
+      <div class="grid tiles" id="fpsGrid"></div>
+      <div class="row"><span class="toggle"><input type="checkbox" id="offSpd"><label for="offSpd">Off-speed (câmera lenta / acelerada)</label></span></div>
+      <div class="knob" id="offBox" hidden><div class="kh"><span>Sensor</span><b id="vOff">60 fps</b></div><div class="kr"><button class="stp" id="offMinus">−</button><input type="range" id="offSlider" min="0" max="10" step="1" value="6"><button class="stp" id="offPlus">+</button></div></div>
+      <p class="hint" id="fpsHint"></p>
+    </div>
     <div class="card">
       <h2>Faixa dinâmica</h2>
       <div class="grid"><button data-dr="0">Film</button><button data-dr="1">Video</button><button data-dr="2">Extended</button></div>
     </div>
     <div class="card">
-      <h2>Codec</h2>
-      <div class="grid">
+      <h2>Codec e qualidade</h2>
+      <div class="grid tiles fam" id="codecFam"><button data-fam="3" class="sel">Blackmagic RAW</button><button data-fam="2">ProRes</button></div>
+      <div class="grid tiles" id="codecGrid">
         <button data-codec="3,0">BRAW Q0</button><button data-codec="3,7">BRAW Q1</button><button data-codec="3,8">BRAW Q3</button><button data-codec="3,1">BRAW Q5</button><button data-codec="3,2">BRAW 3:1</button>
         <button data-codec="3,3">BRAW 5:1</button><button data-codec="3,4">BRAW 8:1</button><button data-codec="3,5">BRAW 12:1</button>
         <button data-codec="2,0">ProRes HQ</button><button data-codec="2,1">ProRes 422</button><button data-codec="2,2">ProRes LT</button><button data-codec="2,3">ProRes Proxy</button>
@@ -394,6 +429,20 @@
       <h2>Áudio</h2>
       <div class="row"><label>Entrada L</label><input type="range" id="aL" min="0" max="1" step="0.01" value="0.5"><span class="val" id="vAL">50%</span></div>
       <div class="row"><label>Entrada R</label><input type="range" id="aR" min="0" max="1" step="0.01" value="0.5"><span class="val" id="vAR">50%</span></div>
+    </div>
+  </section>
+
+  <!-- PRESETS -->
+  <section id="t-presets">
+    <div class="card">
+      <h2>Salvar preset</h2>
+      <p class="hint">Guarda as configurações atuais da câmera escolhida (FPS, obturador, íris, ISO/ganho, WB, tint, codec e faixa dinâmica) para aplicar depois em uma ou em todas as câmeras.</p>
+      <div class="row"><input id="psName" placeholder="Nome (ex.: Entrevista 24p)" style="flex:1"><button class="pri" id="psSave">Salvar</button></div>
+    </div>
+    <div class="card">
+      <h2>Meus presets</h2>
+      <div id="psList"></div>
+      <div class="row"><button id="psExport">Exportar arquivo</button><label class="btnlike" for="psImport">Importar arquivo</label><input type="file" id="psImport" accept=".json,application/json" hidden></div>
     </div>
   </section>
 
@@ -458,9 +507,9 @@
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=23"></script>
-<script src="outputs.js?v=23"></script>
-<script src="transports.js?v=23"></script>
-<script src="app.js?v=23"></script>
+<script src="protocol.js?v=24"></script>
+<script src="outputs.js?v=24"></script>
+<script src="transports.js?v=24"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>

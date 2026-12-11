@@ -1,0 +1,212 @@
+// CineLink Descarga — interface
+const $ = (id) => document.getElementById(id);
+const esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const gb = (n) => n >= 1e12 ? (n / 1e12).toFixed(2) + ' TB' : n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(0) + ' MB' : Math.round((n || 0) / 1e3) + ' KB';
+const hms = (s) => { s = Math.max(0, Math.round(s || 0)); const p = (n) => String(n).padStart(2, '0'); return s >= 3600 ? `${Math.floor(s / 3600)}h${p(Math.floor(s / 60) % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3200); }
+async function api(path, body) {
+  const r = await fetch('/api/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j;
+}
+
+// ---------- Abas ----------
+document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('sel', x === b));
+  document.querySelectorAll('main section').forEach((s) => s.classList.toggle('on', s.id === 't-' + b.dataset.tab));
+  if (b.dataset.tab === 'dia') loadDay();
+  if (b.dataset.tab === 'hist') loadHist();
+});
+
+let info = {}, volumes = [];
+const selCards = new Map();          // path → { path, name, camLetter, card }
+let selDests = [];                   // caminhos, na ordem escolhida
+let bDests = [];
+let extraDests = JSON.parse(localStorage.getItem('extraDests') || '[]');
+let extraCards = [];
+
+async function init() {
+  info = await api('info');
+  $('ver').textContent = 'v' + info.version + (info.platform !== 'darwin' ? ' · modo teste (não é Mac)' : '');
+  $('proj').value = $('dProj').value = localStorage.getItem('proj') || info.config.project || '';
+  $('date').value = $('dDate').value = info.today;
+  $('rSheet').value = info.config.sheetUrl || ''; $('rKey').value = info.config.sheetKey || '';
+  if (info.config.sheetUrl) loadTabs().catch(() => {});
+  $('rPonte').innerHTML = info.ponteReg ? '<span class="g">pasta ponte/registros encontrada, lida automaticamente</span>' : '<span class="hint">a pasta ponte/registros não existe neste Mac (ok se a ponte roda em outro computador)</span>';
+  $('rImp').textContent = info.imported ? `${info.imported} REC(s) importados de CSV` : '';
+  selDests = JSON.parse(localStorage.getItem('selDests') || '[]');
+  await loadVolumes();
+  poll();
+}
+$('proj').oninput = () => { localStorage.setItem('proj', $('proj').value); $('dProj').value = $('proj').value; drawPreview(); };
+$('date').onchange = () => { $('dDate').value = $('date').value; drawPreview(); };
+
+// ---------- Cartões e destinos ----------
+async function loadVolumes() {
+  $('refresh').disabled = true;
+  try { volumes = (await api('volumes')).volumes; } catch (e) { toast(e.message); }
+  $('refresh').disabled = false;
+  for (const p of [...selCards.keys()]) if (!volumes.some((v) => v.path === p) && !extraCards.some((v) => v.path === p)) selCards.delete(p);
+  drawVols();
+}
+$('refresh').onclick = loadVolumes;
+
+function volTile(v, sel, num, kind) {
+  const used = v.total ? 1 - v.free / v.total : 0;
+  return `<div class="vol ${sel ? 'sel' : ''}" data-k="${kind}" data-p="${esc(v.path)}"><span class="num">${num || ''}</span>
+    <div class="nm">${esc(v.name)} ${v.isCard ? '<span class="badge">CARTÃO</span>' : kind === 'dest' ? '<span class="badge hd">HD</span>' : ''}</div>
+    <div class="meta">${v.isCard ? `${v.clips} clip(s) · ${gb(v.mediaBytes)}${v.reel ? ' · ' + esc(v.reel) : ''}` : v.total ? `${gb(v.free)} livres de ${gb(v.total)}` : esc(v.path)}</div>
+    ${v.total ? `<div class="bar ${used > .9 ? 'full' : ''}"><i style="width:${(used * 100).toFixed(0)}%"></i></div>` : ''}
+    ${kind === 'card' && sel ? `<div class="row" style="margin-top:8px"><label>Câmera</label><input class="txt small" maxlength="2" data-cam="${esc(v.path)}" value="${esc(selCards.get(v.path).camLetter)}"></div>` : ''}
+  </div>`;
+}
+function drawVols() {
+  const cards = [...volumes.filter((v) => v.isCard), ...extraCards];
+  $('cards').innerHTML = cards.length ? cards.map((v) => volTile(v, selCards.has(v.path), '✓', 'card')).join('') : '<p class="hint">Nenhum cartão com clips encontrado. Coloque o cartão no leitor e toque em Atualizar.</p>';
+  const dests = [...volumes.filter((v) => !v.isCard), ...extraDests.filter((p) => !volumes.some((v) => v.path === p)).map((p) => ({ path: p, name: p.split('/').pop() || p, total: 0 }))];
+  $('dests').innerHTML = dests.length ? dests.map((v) => volTile(v, selDests.includes(v.path), selDests.indexOf(v.path) + 1, 'dest')).join('') : '<p class="hint">Nenhum HD encontrado. Conecte o HD ou use Escolher pasta.</p>';
+  $('bDests').innerHTML = dests.map((v) => volTile(v, bDests.includes(v.path), bDests.indexOf(v.path) + 1, 'bdest')).join('');
+  document.querySelectorAll('.vol').forEach((el) => el.onclick = (ev) => {
+    if (ev.target.tagName === 'INPUT') return;
+    const p = el.dataset.p, k = el.dataset.k;
+    if (k === 'card') {
+      if (selCards.has(p)) selCards.delete(p);
+      else { const v = cards.find((x) => x.path === p); selCards.set(p, { path: p, camLetter: v.camLetter || '', card: v.reel || v.name }); }
+    } else if (k === 'dest') { selDests = selDests.includes(p) ? selDests.filter((x) => x !== p) : [...selDests, p]; localStorage.setItem('selDests', JSON.stringify(selDests)); }
+    else { bDests = bDests.includes(p) ? bDests.filter((x) => x !== p) : [...bDests, p]; $('bGo').disabled = !bDests.length; }
+    drawVols();
+  });
+  document.querySelectorAll('[data-cam]').forEach((i) => i.oninput = () => { selCards.get(i.dataset.cam).camLetter = i.value.toUpperCase(); drawPreview(); });
+  drawPreview();
+}
+function drawPreview() {
+  const cs = [...selCards.values()], ds = selDests.filter((p) => volumes.some((v) => v.path === p) || extraDests.includes(p));
+  const bytes = cs.reduce((s, c) => s + ((volumes.find((v) => v.path === c.path) || extraCards.find((v) => v.path === c.path))?.mediaBytes || 0), 0);
+  $('go').disabled = !cs.length || !ds.length;
+  $('go').textContent = cs.length && ds.length ? `Descarregar ${cs.length} cartão(ões) para ${ds.length} destino(s)` : 'Descarregar';
+  if (!cs.length || !ds.length) { $('preview').textContent = 'Escolha os cartões e pelo menos um destino.'; return; }
+  const proj = $('proj').value.trim() || 'Sem projeto';
+  $('preview').innerHTML = `Cerca de <b>${gb(bytes)}</b> em vídeo. Os arquivos vão para:<br>` + ds.flatMap((d) => cs.map((c) => `<span class="path">${esc(d)}/${esc(proj)}/${esc($('date').value)}/CAM_${esc(c.camLetter || 'X')}/${esc(c.card)}/</span>`)).join('<br>') +
+    `<br>Cada arquivo é lido uma vez do cartão, gravado em todos os destinos e depois relido em cada destino para conferir o xxHash64.`;
+}
+async function pickFolder() { try { return (await api('escolher-pasta', {})).path; } catch (e) { const p = prompt('Caminho da pasta:'); return p && p.trim(); } }
+$('addDest').onclick = async () => { const p = await pickFolder(); if (!p) return; if (!extraDests.includes(p)) extraDests.push(p); localStorage.setItem('extraDests', JSON.stringify(extraDests)); selDests = [...selDests.filter((x) => x !== p), p]; localStorage.setItem('selDests', JSON.stringify(selDests)); drawVols(); };
+$('bAddDest').onclick = async () => { const p = await pickFolder(); if (!p) return; if (!extraDests.includes(p)) extraDests.push(p); localStorage.setItem('extraDests', JSON.stringify(extraDests)); bDests = [...bDests.filter((x) => x !== p), p]; $('bGo').disabled = false; drawVols(); };
+$('addCard').onclick = async () => { const p = await pickFolder(); if (!p) return; const name = p.split('/').pop(); extraCards.push({ path: p, name, isCard: true, clips: '?', mediaBytes: 0 }); selCards.set(p, { path: p, camLetter: '', card: name }); drawVols(); };
+
+// ---------- Descarregar ----------
+$('go').onclick = async () => {
+  const project = $('proj').value.trim();
+  if (!project && !confirm('Sem nome de projeto. Continuar assim?')) return;
+  try {
+    await api('config', { project });
+    const r = await api('descarregar', { cards: [...selCards.values()], dests: selDests, project, date: $('date').value });
+    toast(`${r.queued} cartão(ões) na fila`); $('done').innerHTML = '';
+    selCards.clear(); drawVols();
+  } catch (e) { toast(e.message); }
+};
+$('cancel').onclick = async () => { if (confirm('Cancelar a descarga em andamento? O arquivo pela metade é apagado do destino.')) await api('cancelar', {}); };
+
+let wasBusy = false, lastMsg = '';
+async function poll() {
+  try {
+    const s = await api('estado'), p = s.progress, busy = p.phase !== 'parado';
+    $('prog').style.display = busy ? '' : 'none';
+    $('cancel').disabled = !busy;
+    if (busy) {
+      const pct = p.total ? (p.done / p.total) * 100 : 0;
+      const ph = { copiando: 'Copiando', conferindo: 'Conferindo xxHash', backup: 'Backup', mhl: 'Gravando MHL' }[p.phase] || p.phase;
+      $('pTitle').textContent = `${ph} · ${p.card}`; $('pPct').textContent = pct.toFixed(1) + '%'; $('pBar').style.width = pct + '%';
+      $('pFile').textContent = p.file || '-'; $('pFiles').textContent = `${p.filesDone}/${p.filesTotal}`;
+      $('pSpeed').textContent = p.speed ? (p.speed / 1e6).toFixed(0) + ' MB/s' : '-'; $('pEta').textContent = p.eta ? hms(p.eta) : '-';
+      $('pQueue').textContent = s.queue.length ? `Na fila: ${s.queue.join(', ')}` : '';
+      document.title = `${pct.toFixed(0)}% · CineLink Descarga`;
+    } else document.title = 'CineLink Descarga';
+    $('pErr').innerHTML = p.errors.slice(-8).map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join('');
+    if (wasBusy && !busy || (p.msg && p.msg !== lastMsg && !busy)) {
+      lastMsg = p.msg;
+      const ok = p.lastStatus === 'ok';
+      $('done').innerHTML = `<span class="${ok ? 'okmsg' : 'r'}">${ok ? '✓' : '⚠'} ${esc(p.msg)}</span>` + (p.errors.length ? p.errors.map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join('') : '') +
+        (ok ? ' <button id="ejectLast">Ejetar cartões descarregados</button>' : '');
+      if ($('ejectLast')) $('ejectLast').onclick = ejectDone;
+      if (wasBusy) { loadVolumes(); try { new Notification('CineLink Descarga', { body: p.msg }); } catch {} }
+    }
+    wasBusy = busy;
+  } catch {}
+  setTimeout(poll, wasBusy ? 700 : 2000);
+}
+async function ejectDone() {
+  const h = await api('descargas');
+  const recent = h.offloads.filter((o) => o.status === 'ok' && o.source !== undefined || o.status === 'ok').slice(0, 6);
+  const paths = [...new Set(volumes.filter((v) => v.isCard && recent.some((o) => o.volume === v.name)).map((v) => v.path))];
+  for (const p of paths) { try { await api('ejetar', { path: p }); toast('Ejetado: ' + p); } catch (e) { toast('Não ejetou ' + p + ': ' + e.message); } }
+  loadVolumes();
+}
+if ('Notification' in window && Notification.permission === 'default') document.addEventListener('click', () => Notification.requestPermission(), { once: true });
+
+// ---------- Logger do dia ----------
+async function loadDay() {
+  $('dTable').innerHTML = '<tr><td class="hint">Carregando…</td></tr>';
+  let d;
+  try { d = await api('dia', { date: $('dDate').value, project: $('dProj').value.trim() }); } catch (e) { $('dTable').innerHTML = `<tr><td class="r">${esc(e.message)}</td></tr>`; return; }
+  const t = d.totals;
+  $('dTiles').innerHTML = [['Clips', t.clips], ['Arquivos', t.files], ['Total', gb(t.bytes)], ['Duração', t.durationTxt || '0'], ['Verificados', `${t.verified}/${t.files}`, t.verified === t.files], ['Cruzados c/ CineLink', `${t.matched}/${t.clips}`, t.matched === t.clips], ['RECs no registro', t.recs]]
+    .map(([k, v, ok]) => `<div class="tile"><small>${k}</small><b class="${ok === true ? 'g' : ok === false ? 'y' : ''}">${esc(v)}</b></div>`).join('');
+  $('dWarn').innerHTML = d.warnings.map((w) => `<div class="err">⚠ ${esc(w)}</div>`).join('');
+  const cols = [['camLetter', 'Cam'], ['name', 'Clip'], ['scene', 'Cena'], ['take', 'Take'], ['good', 'Bom'], ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['fps', 'FPS'], ['codec', 'Codec'], ['res', 'Resolução'], ['sizeTxt', 'Tamanho'], ['xxh64', 'xxHash64'], ['verified', 'Cópias'], ['matchHow', 'Cruzado por'], ['note', 'Obs.']];
+  const clips = d.rows.filter((r) => r.isClip);
+  $('dTable').innerHTML = `<tr>${cols.map(([, h]) => `<th>${h}</th>`).join('')}</tr>` + (clips.length ? clips.map((r) => `<tr>${cols.map(([k]) => {
+    if (k === 'verified') return `<td class="${r.verified === 'Sim' ? 'g' : 'r'}">${r.verified === 'Sim' ? '✓' : '✗'} ${r.copies}</td>`;
+    if (k === 'matchHow') return `<td class="${r.matchHow ? (r.matchHow === 'hora de início' ? 'y' : 'g') : 'r'}">${esc(r.matchHow || 'sem registro')}</td>`;
+    if (k === 'good') return `<td>${r.good ? '★' : ''}</td>`;
+    return `<td class="${k === 'xxh64' ? 'mono' : ''}">${esc(r[k])}</td>`;
+  }).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}" class="hint">Nenhum clip descarregado neste dia${$('dProj').value ? ' para este projeto' : ''}.</td></tr>`);
+  const noRec = clips.filter((r) => !r.matchHow);
+  $('dOrph').innerHTML = `<h2>Conferência com o CineLink</h2>` +
+    (d.orphanRecs.length ? `<p class="r"><b>${d.orphanRecs.length} REC(s) registrados sem arquivo nos cartões descarregados:</b></p><table><tr><th>Câmera</th><th>Prefixo</th><th>Cena</th><th>Take</th><th>Início</th><th>TC entrada</th><th>Duração</th><th>Clip</th></tr>${d.orphanRecs.map((x) => `<tr><td>${esc(x.camera || x.camName)}</td><td>${esc(x.prefix)}</td><td>${esc(x.scene)}</td><td>${esc(x.take)}</td><td>${esc(x.start)}</td><td>${esc(x.tcIn)}</td><td>${esc(x.duration)}</td><td>${esc(x.clip)}</td></tr>`).join('')}</table>` : '<p class="g">✓ Todo REC do registro tem arquivo.</p>') +
+    (noRec.length ? `<p class="y"><b>${noRec.length} arquivo(s) sem REC no registro:</b> ${noRec.map((r) => esc(r.name)).join(', ')}</p>` : clips.length ? '<p class="g">✓ Todo arquivo tem REC no registro.</p>' : '');
+}
+$('dLoad').onclick = loadDay;
+$('dReport').onclick = async () => {
+  $('dReport').disabled = true; $('dLinks').innerHTML = '<span class="hint">Gerando…</span>';
+  try {
+    const r = await api('relatorio', { date: $('dDate').value, project: $('dProj').value.trim() });
+    $('dLinks').innerHTML = `<a href="${r.pdf}"><button>⬇ PDF</button></a><a href="${r.csv}"><button>⬇ CSV</button></a>` +
+      (r.copiedTo.length ? `<span class="hint">Também salvo em: ${r.copiedTo.map((p) => `<span class="path">${esc(p)}</span>`).join(', ')}</span>` : '');
+    $('dWarn').innerHTML = r.warnings.map((w) => `<div class="err">⚠ ${esc(w)}</div>`).join('');
+  } catch (e) { $('dLinks').innerHTML = `<span class="r">${esc(e.message)}</span>`; }
+  $('dReport').disabled = false;
+};
+
+// ---------- Histórico e backup ----------
+const bSel = new Set();
+async function loadHist() {
+  const h = await api('descargas');
+  $('hTable').innerHTML = '<tr><th></th><th>Data</th><th>Projeto</th><th>Cam</th><th>Cartão</th><th>Arquivos</th><th>Tamanho</th><th>Status</th><th>Cópias</th></tr>' + (h.offloads.length ? h.offloads.map((o) => `<tr>
+    <td><input type="checkbox" data-o="${o.id}" ${bSel.has(o.id) ? 'checked' : ''} ${o.dests.some((d) => d.ok) ? '' : 'disabled'}></td>
+    <td>${esc(o.date)}</td><td>${esc(o.project)}</td><td>${esc(o.camLetter)}</td><td>${esc(o.card)}</td><td>${o.files}</td><td>${gb(o.bytes)}</td>
+    <td><span class="pill ${o.status === 'ok' ? 'ok' : 'bad'}">${esc(o.status)}</span></td>
+    <td>${o.dests.map((d) => `<div class="${d.ok ? 'g' : 'r'}">${d.ok ? '✓' : '✗'} <span class="mono">${esc(d.root)}</span></div>`).join('')}</td></tr>`).join('') : '<tr><td colspan="9" class="hint">Nenhuma descarga ainda.</td></tr>');
+  document.querySelectorAll('[data-o]').forEach((c) => c.onchange = () => { c.checked ? bSel.add(c.dataset.o) : bSel.delete(c.dataset.o); });
+  drawVols();
+}
+$('bGo').onclick = async () => {
+  if (!bSel.size) return toast('Marque as descargas na tabela.');
+  try { const r = await api('backup', { ids: [...bSel], dests: bDests }); toast(`${r.queued} backup(s) na fila. Acompanhe na aba Descarregar.`); bSel.clear(); document.querySelector('[data-tab=desc]').click(); } catch (e) { toast(e.message); }
+};
+
+// ---------- Registro ----------
+$('rSheetSave').onclick = async () => {
+  await api('config', { sheetUrl: $('rSheet').value.trim(), sheetKey: $('rKey').value.trim() });
+  $('rSheetSt').textContent = 'Testando…'; $('rSheetSt').className = 'hint';
+  try { const a = await loadTabs(); $('rSheetSt').textContent = `✓ conectado: ${a.length} aba(s) (${a.slice(0, 5).join(', ')})`; $('rSheetSt').className = 'g'; }
+  catch (e) { $('rSheetSt').textContent = '✗ ' + e.message; $('rSheetSt').className = 'r'; }
+};
+async function loadTabs() { const a = (await api('abas', {})).abas; $('projList').innerHTML = a.map((x) => `<option value="${esc(x)}">`).join(''); return a; }
+$('rFile').onchange = async () => {
+  let n = 0;
+  for (const f of $('rFile').files) { try { n += (await api('registro/importar', { csv: await f.text() })).added; } catch (e) { toast(f.name + ': ' + e.message); } }
+  info = await api('info'); $('rImp').textContent = `${info.imported} REC(s) importados de CSV`; if (n) toast(`${n} REC(s) importados`);
+};
+$('rClear').onclick = async () => { await api('registro/limpar', {}); $('rImp').textContent = ''; toast('CSVs esquecidos'); };
+
+init();

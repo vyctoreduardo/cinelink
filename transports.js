@@ -140,13 +140,21 @@
         map.fps = () => P.cmd.recordingFormat(base, off || 0, this.fmt[2], this.fmt[3], flags);
       }
       if (action === 'resolution') {
-        // a = [largura, altura, fpsTexto]
+        // a = [largura, altura, fpsTexto, tentativa2]
+        const retry = a[3];
         const f = parseFloat(a[2] || 24), base = Math.round(f) || 24;
         if (!this.fmt) this.fmt = [base, 0, a[0], a[1], f % 1 ? 1 : 0];
-        this.fmt = [this.fmt[0], this.fmt[1], a[0], a[1], this.fmt[4]];
+        // Modo janelado/escalado (bit 16), como a câmera espera: 6K cheio = desligado; demais resoluções do sensor 6K = ligado;
+        // em ProRes, Ultra HD e HD mantêm o que a câmera já usa. Na segunda tentativa, inverte.
+        let fl = this.fmt[4] & ~2;
+        if (!retry) {
+          const full6k = a[0] === 6144 && a[1] === 3456, prores = this.inCodec?.[0] === 2, keep = prores && (a[0] === 3840 || a[0] === 1920);
+          if (!keep) fl = full6k ? fl & ~16 : (/6k/i.test(this.model || '') ? fl | 16 : fl);
+        }
+        this.fmt = [this.fmt[0], this.fmt[1], a[0], a[1], fl];
         const fm = this.fmt.slice(); map.resolution = () => P.cmd.recordingFormat(...fm);
         // Confere se a câmera aceitou; se não, tenta de novo trocando o modo "janelado" (recorte do sensor, ex.: 2.8K e 3.7K)
-        const before = this.inFmt, retry = a[3];
+        const before = this.inFmt;
         setTimeout(() => {
           const f = this.inFmt;
           if (f && f[2] === a[0] && f[3] === a[1]) { this.log('✓', `${this.name}: resolução ${a[0]}×${a[1]} aceita`); return; }
@@ -158,7 +166,8 @@
         setTimeout(() => {
           const k = this.inCodec;
           if (k && k[0] === a[0] && k[1] === a[1]) this.log('✓', `${this.name}: codec aceito`);
-          else this.log('!', `${this.name}: a câmera não confirmou o codec ${a[0] === 2 ? 'ProRes' : 'Blackmagic RAW'}` + (k ? ` (continua em ${k[0] === 2 ? 'ProRes' : k[0] === 3 ? 'BRAW' : k[0]} ${k[1]})` : ''));
+          else if (k && k[0] !== a[0]) this.log('!', `${this.name}: a câmera não trocou para ${a[0] === 2 ? 'ProRes' : 'Blackmagic RAW'}. Nas Pocket isso é um bug conhecido do firmware pelo Bluetooth: troque a família de codec no menu da câmera; depois as qualidades e resoluções mudam por aqui.`);
+          else this.log('!', `${this.name}: a câmera não confirmou o codec` + (k ? ` (continua em ${k[0] === 2 ? 'ProRes' : 'BRAW'} ${k[1]})` : ''));
         }, 1200);
       }
       if (action === 'focusAssistMode') map.focusAssistMode = () => P.packet(4, 5, P.T.int8, [a[0], a[1]]);

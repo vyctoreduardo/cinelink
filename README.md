@@ -31,3 +31,31 @@ Endereços:
 - `http://IP-DO-COMPUTADOR:9911` em celulares e tablets da mesma rede: rede e ATEM. O Bluetooth não funciona nesse endereço, porque o navegador só libera Bluetooth em HTTPS ou localhost.
 
 Limite: a documentação da Blackmagic não tem comando, nem por Bluetooth nem pela REST API, para acender a luz de tally da câmera. O tally aparece no CineLink. Na câmera, ele só acende pelo cabo SDI/HDMI ligado na ATEM.
+
+## Claquete e registro de gravações
+
+- Aba **Claquete**: cada câmera tem projeto, câmera (ID), operador, diretor, rolo, cena, take, plano, interior/exterior, dia/noite, tipo de take, lente, filtro e observação. Os dados vão para a claquete da própria câmera (Bluetooth: grupo 12 de metadados; rede: `/slates/nextClip`). O take sobe sozinho quando o REC para (dá para desligar).
+- Aba **Registro REC**: cada gravação vira uma linha com data, horário, duração, timecode, dados da claquete, nome do clip (rede), ISO, obturador, WB, íris e se a câmera estava no ar na ATEM. Toque na estrela para marcar bom take.
+
+Exportar:
+- **Baixar planilha (CSV)**: abre no Excel e no Google Planilhas.
+- **Copiar**: copia a tabela para colar direto numa planilha.
+- **Tempo real pela ponte**: com a ponte conectada, o arquivo `ponte/registros/REC-AAAA-MM-DD.csv` é atualizado a cada gravação.
+- **Tempo real no Google Planilhas**: crie uma planilha e abra Extensões → Apps Script. Cole o código abaixo e use Implantar → Nova implantação → App da Web, com acesso para "Qualquer pessoa". Depois cole a URL `/exec` no campo do app e toque em Testar.
+
+```javascript
+function doPost(e) {
+  const d = JSON.parse(e.postData.contents);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName('REC') || ss.insertSheet('REC');
+  const keys = d.columns.map((c) => c[0]);
+  if (sh.getLastRow() === 0) sh.appendRow(['id'].concat(d.columns.map((c) => c[1])));
+  const row = [d.row.id].concat(keys.map((k) => d.row[k] == null ? '' : d.row[k]));
+  const n = sh.getLastRow() - 1;
+  const ids = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map((r) => r[0]) : [];
+  const i = ids.indexOf(d.row.id);
+  if (i >= 0) sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
+  else sh.appendRow(row);
+  return ContentService.createTextOutput('ok');
+}
+```

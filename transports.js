@@ -19,6 +19,9 @@
       '1.12': () => [['shutter', '1/' + v[0]]],
       '1.14': () => [['iso', v[0]]],
       '10.1': () => [['recording', v[0] === 2]],
+      '12.0': () => [['slate', { reel: v[0] }]],
+      '12.2': () => [['slate', { scene: v }]],
+      '12.3': () => [['slate', { take: v[0] }]],
       '4.1': () => outKeyByBit(v[1] ?? 0x1f).flatMap((out) => [['mon', { out, key: 'zebra', on: !!(v[0] & 1) }], ['mon', { out, key: 'focusAssist', on: !!(v[0] & 2) }], ['mon', { out, key: 'falseColor', on: !!(v[0] & 4) }]]),
       '3.0': () => outKeyByBit(v[1] ?? 0x1f).flatMap((out) => [['mon', { out, key: 'status', on: !!(v[0] & 1) }], ['mon', { out, key: 'frameGuide', on: !!(v[0] & 2) }], ['mon', { out, key: 'cleanFeed', on: !!(v[0] & 4) }]]),
       '8.0': () => [['lift', v.slice(0, 4)]], '8.1': () => [['gamma', v.slice(0, 4)]],
@@ -88,6 +91,21 @@
         map.monitor = () => (grp === 'tools' ? P.cmd.displayTools(m.tools, o.bit) : P.cmd.overlays(m.overlay, o.bit));
         this.onUpdate('mon', { out, key, on });
       }
+      if (action === 'slate') {
+        const m = a[0], SHOT = { None: -1, WS: 0, MS: 1, MCU: 2, CU: 3, BCU: 4, ECU: 5 }, TT = { None: -1, PU: 0, VFX: 1, SER: 2 };
+        const pk = [
+          P.cmd.metaProject(m.project || ''), P.cmd.metaCameraId(m.camera || ''), P.cmd.metaOperator(m.operator || ''),
+          P.cmd.metaDirector(m.director || ''), P.cmd.metaReel(+m.reel || 1), P.cmd.metaScene(m.scene || ''),
+          P.cmd.metaTake(+m.take || 1, TT[m.takeType] ?? -1), P.cmd.metaSceneTags(SHOT[m.shot] ?? -1, m.location === 'Interior' ? 1 : 0, m.time === 'Night' ? 0 : 1),
+          P.cmd.metaGoodTake(!!m.goodTake),
+        ];
+        if (m.lens) pk.push(P.cmd.metaLensType(m.lens));
+        if (m.filter) pk.push(P.cmd.metaLensFilter(m.filter));
+        for (const p of pk) { this.log('→', this.name + ' ' + P.hex(p)); this.queue.push(p); }
+        if (this.out && !this.busy) { this.busy = true; while (this.queue.length) { const p = this.queue.shift(); try { await this.out.writeValue(p); } catch (e) { this.log('!', e.message); } } this.busy = false; }
+        return;
+      }
+      if (action === 'record') this.onUpdate('recording', !!a[0]);
       if (action === 'focusAssistMode') map.focusAssistMode = () => P.packet(4, 5, P.T.int8, [a[0], a[1]]);
       if (action === 'frameGuideRatio') map.frameGuideRatio = () => P.cmd.frameGuideStyle(a[0]);
       if (!map[action]) { if (['frameGrids', 'safeArea'].includes(action)) this.log('·', `${this.name}: "${action}" só existe pela conexão de rede`); return; }
@@ -151,7 +169,7 @@
         const ws = new WebSocket('ws://' + this.host + '/control/api/v1/event/websocket');
         this.ws = ws;
         ws.onopen = () => ws.send(JSON.stringify({ type: 'request', data: { action: 'subscribe', properties: [
-          '/transports/0/record', '/transports/0/timecode', '/lens/focus', '/lens/iris', '/lens/zoom', '/video/iso', '/video/whiteBalance',
+          '/transports/0/record', '/transports/0/timecode', '/slates/nextClip', '/lens/focus', '/lens/iris', '/lens/zoom', '/video/iso', '/video/whiteBalance',
           '/video/whiteBalanceTint', '/video/shutter', '/colorCorrection/lift', '/colorCorrection/gamma', '/colorCorrection/gain', '/colorCorrection/offset'] } }));
         ws.onmessage = (ev) => {
           try {
@@ -168,6 +186,7 @@
       const u = this.onUpdate, cc = (x) => [x.red, x.green, x.blue, x.luma];
       switch (prop) {
         case '/transports/0/record': u('recording', !!d.recording); break;
+        case '/slates/nextClip': if (d.clip) u('slate', { reel: d.clip.reel, scene: d.clip.scene, take: d.clip.take }); break;
         case '/transports/0/timecode': if (d.display || d.timeline) u('timecode', d.display || d.timeline); break;
         case '/lens/focus': u('focus', d.normalised); break;
         case '/lens/iris': u('iris', d.normalised); if (d.apertureNumber) u('fstop', d.apertureNumber / 100); break;
@@ -215,6 +234,14 @@
           if (!name) return;
           await this.req('PUT', `/monitoring/${encodeURIComponent(name)}/${f.rest}`, { enabled: !!on });
           this.onUpdate('mon', { out, key, on });
+        } else if (action === 'slate') {
+          const m = a[0];
+          await this.req('PUT', '/slates/nextClip', {
+            clip: { reel: +m.reel || 1, scene: m.scene || '', take: +m.take || 1, shotType: m.shot || 'None', takeType: m.takeType || 'None',
+              sceneLocation: m.location || 'Interior', sceneTime: m.time || 'Day', goodTake: !!m.goodTake },
+            lens: { lensType: m.lens || '', filter: m.filter || '' },
+            project: { projectName: m.project || '', director: m.director || '', camera: m.camera || '', cameraOperator: m.operator || '' },
+          });
         } else if (action === 'focusAssistMode') {
           await this.req('PUT', '/monitoring/focusAssist', { mode: a[0] ? 'ColoredLines' : 'Peak', color: ['Red', 'Green', 'Blue', 'White', 'Black'][a[1]] });
         } else if (action === 'frameGuideRatio') {
@@ -237,7 +264,9 @@
           await this.req('PUT', '/audio/channel/1/level', { normalised: a[1] });
         } else if (map[action]) {
           const [m, p, b] = map[action];
+          if (action === 'record' && a[0]) { try { const n = await this.req('GET', '/slates/nextClip'); this.onUpdate('clipName', n?.clip?.clipName || ''); } catch {} }
           await this.req(m, p, b);
+          if (action === 'record') this.onUpdate('recording', !!a[0]);
         } else {
           this.log('·', `${this.name}: "${action}" não existe na API de rede, use Bluetooth para isso`);
         }

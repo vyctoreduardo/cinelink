@@ -58,12 +58,22 @@ async function connectAtem(ip) {
   atem.connect(ip).catch((e) => console.error('[ATEM]', e.message));
 }
 
+// Registro de gravações em tempo real: o app manda a planilha inteira a cada REC e a ponte regrava o arquivo do dia.
+const REG_DIR = path.join(__dirname, 'registros');
+function saveRecLog(csv, count) {
+  fs.mkdirSync(REG_DIR, { recursive: true });
+  const d = new Date(), f = path.join(REG_DIR, `REC-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.csv`);
+  try { fs.writeFileSync(f, csv); console.log(`[REC] ${count} gravação(ões) salvas em ${f}`); }
+  catch (e) { console.error('[REC] não consegui salvar (arquivo aberto no Excel?):', e.message); }
+}
+
 wss.on('connection', (ws) => {
   ws.send(JSON.stringify(tally));
   ws.on('message', (raw) => {
     try {
       const m = JSON.parse(raw);
       if (m.type === 'connect') connectAtem(String(m.ip || '').trim());
+      if (m.type === 'recLog' && typeof m.csv === 'string') saveRecLog(m.csv, m.count);
     } catch {}
   });
 });

@@ -115,6 +115,18 @@
     // Transporte: modo 0 = parado/preview, 1 = play, 2 = gravar
     transport: (mode, speed = 0, flags = 0, s1 = 0, s2 = 0) => packet(10, 1, T.int8, [mode, speed, flags, s1, s2]),
     record: (on) => packet(10, 1, T.int8, [on ? 2 : 0, 0, 0, 0, 0]),
+    // Metadados / claquete (grupo 12)
+    metaReel: (n) => packet(12, 0, T.int16, n),
+    metaSceneTags: (shot, interior, day) => packet(12, 1, T.int8, [shot, interior, day]), // plano: -1 nenhum,0 WS,1 MS,2 MCU,3 CU,4 BCU,5 ECU; 1=interior; 1=dia
+    metaScene: (s) => packet(12, 2, T.string, String(s).slice(0, 5)),
+    metaTake: (n, tag) => packet(12, 3, T.int8, [n, tag]),                // tag: -1 nenhum, 0 PU, 1 VFX, 2 SER
+    metaGoodTake: (on) => packet(12, 4, T.void, [on]),
+    metaCameraId: (s) => packet(12, 5, T.string, String(s).slice(0, 29)),
+    metaOperator: (s) => packet(12, 6, T.string, String(s).slice(0, 29)),
+    metaDirector: (s) => packet(12, 7, T.string, String(s).slice(0, 28)),
+    metaProject: (s) => packet(12, 8, T.string, String(s).slice(0, 29)),
+    metaLensType: (s) => packet(12, 9, T.string, String(s).slice(0, 56)),
+    metaLensFilter: (s) => packet(12, 13, T.string, String(s).slice(0, 30)),
     tallyBrightness: (v) => packet(5, 0, T.fixed16, v),
     autoExposureMode: (m) => packet(1, 10, T.int8, m),     // 0 manual, 1 íris, 2 obturador, 3 íris+obt, 4 obt+íris
   };

@@ -73,6 +73,15 @@
   .mtx .cell{height:36px;padding:0;border-radius:8px;font-size:11px;min-width:0}
   .mtx .cell.on{background:var(--acc);border-color:var(--acc);color:#111;font-weight:700}
   .mtx .cell:disabled{opacity:.25}
+  .form{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 10px}
+  .form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}
+  .form input,.form select{background:#11151b;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit;min-width:0}
+  .stepper{display:flex;gap:4px}.stepper input{flex:1;text-align:center}.stepper button{padding:6px 12px}
+  #recTable{border-collapse:collapse;font-size:12px;white-space:nowrap}
+  #recTable th,#recTable td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}
+  #recTable th{color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--card)}
+  #recTable td.good{color:var(--ok);font-weight:700;cursor:pointer}
+  #recTable td.nogood{color:var(--mut);cursor:pointer}
   #camBar{display:flex;gap:6px;overflow-x:auto;padding:8px 14px 0}
   #camBar:empty{display:none}
   .chip{flex:none;border-radius:20px;padding:6px 12px;font-size:13px;display:flex;gap:6px;align-items:center}
@@ -110,6 +119,8 @@
   <button data-t="color">Cor</button>
   <button data-t="mon">Monitor</button>
   <button data-t="rec">Gravação</button>
+  <button data-t="slate">Claquete</button>
+  <button data-t="reclog">Registro REC</button>
   <button data-t="atem">ATEM</button>
   <button data-t="log">Log</button>
 </nav>
@@ -263,6 +274,48 @@
       <h2>Áudio</h2>
       <div class="row"><label>Entrada L</label><input type="range" id="aL" min="0" max="1" step="0.01" value="0.5"><span class="val" id="vAL">50%</span></div>
       <div class="row"><label>Entrada R</label><input type="range" id="aR" min="0" max="1" step="0.01" value="0.5"><span class="val" id="vAR">50%</span></div>
+    </div>
+  </section>
+
+  <!-- CLAQUETE -->
+  <section id="t-slate">
+    <div class="card">
+      <h2>Claquete <span id="slateCam" style="text-transform:none;letter-spacing:0"></span></h2>
+      <p class="hint" id="slateHint">Cada câmera tem a sua claquete. Escolha a câmera na barra de cima.</p>
+      <div class="form">
+        <label>Projeto<input data-f="project" maxlength="29"></label>
+        <label>Câmera (ID)<input data-f="camera" maxlength="29" placeholder="A"></label>
+        <label>Operador<input data-f="operator" maxlength="29"></label>
+        <label>Diretor<input data-f="director" maxlength="28"></label>
+        <label>Rolo<input data-f="reel" type="number" min="1" max="999" value="1"></label>
+        <label>Cena<input data-f="scene" maxlength="5" placeholder="1A"></label>
+        <label>Take<span class="stepper"><button data-step="-1">−</button><input data-f="take" type="number" min="1" max="99" value="1"><button data-step="1">+</button></span></label>
+        <label>Plano<select data-f="shot"><option value="None">—</option><option>WS</option><option>MS</option><option>MCU</option><option>CU</option><option>BCU</option><option>ECU</option></select></label>
+        <label>Int / Ext<select data-f="location"><option value="Interior">Interior</option><option value="Exterior">Exterior</option></select></label>
+        <label>Dia / Noite<select data-f="time"><option value="Day">Dia</option><option value="Night">Noite</option></select></label>
+        <label>Tipo de take<select data-f="takeType"><option value="None">Normal</option><option>PU</option><option>VFX</option><option>SER</option></select></label>
+        <label>Lente<input data-f="lens" maxlength="56"></label>
+        <label>Filtro<input data-f="filter" maxlength="30"></label>
+        <label>Observação<input data-f="note"></label>
+      </div>
+      <div class="row"><span class="toggle"><input type="checkbox" data-f="goodTake" id="goodTake"><label for="goodTake">Bom take</label></span>
+        <span class="toggle"><input type="checkbox" id="autoTake" checked><label for="autoTake">Take +1 ao parar o REC</label></span></div>
+      <div class="row"><button class="pri" id="slateSend">Enviar para a câmera</button><button id="slateAll">Copiar projeto/diretor para todas</button></div>
+    </div>
+  </section>
+
+  <!-- REGISTRO REC -->
+  <section id="t-reclog">
+    <div class="card">
+      <h2>Exportar</h2>
+      <div class="row"><button class="pri" id="expCsv">Baixar planilha (CSV)</button><button id="expCopy">Copiar para colar no Sheets/Excel</button><button id="expClear">Limpar</button></div>
+      <p class="hint">Tempo real: com a <b>ponte</b> conectada (aba ATEM), cada REC vira uma linha no arquivo <code>ponte/registros/REC-data.csv</code> na hora. Para Google Planilhas, cole abaixo o endereço do Apps Script (instruções no README).</p>
+      <div class="row"><label>Google Planilhas</label><input id="sheetUrl" class="txt" placeholder="https://script.google.com/macros/s/.../exec"><button id="sheetTest">Testar</button></div>
+      <p class="hint" id="liveStatus"></p>
+    </div>
+    <div class="card">
+      <h2>Gravações <span id="logCount" style="text-transform:none"></span></h2>
+      <div style="overflow-x:auto"><table id="recTable"></table></div>
     </div>
   </section>
 

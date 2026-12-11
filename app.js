@@ -33,13 +33,16 @@
   async function addCam(cam) {
     cam.onUpdate = (k, v) => {
       if (k === 'mon') { cam.mon = cam.mon || {}; (cam.mon[v.out] = cam.mon[v.out] || {})[v.key] = v.on; if (cam === viewCam()) drawMonitor(); return; }
-      cam.state = cam.state || {}; cam.state[k] = v; if (cam === viewCam()) applyUpdate(k, v); drawCams();
+      if (k === 'slate') { Object.assign(slateOf(cam), Object.fromEntries(Object.entries(v).filter(([, x]) => x != null && x !== ''))); saveSlates(); if (cam === viewCam()) fillSlate(); return; }
+      cam.state = cam.state || {};
+      if (k === 'recording' && !!v !== !!cam.state.recording) recTransition(cam, !!v);
+      cam.state[k] = v; if (cam === viewCam()) applyUpdate(k, v); drawCams();
     };
-    cam.onClose = () => { state.cams = state.cams.filter((c) => c !== cam); if (state.target === cam) state.target = 'all'; drawCams(); log('!', cam.name + ' desconectada'); };
+    cam.onClose = () => { state.cams = state.cams.filter((c) => c !== cam); if (state.target === cam) state.target = 'all'; drawCams(); fillSlate(); log('!', cam.name + ' desconectada'); };
     try {
       $('camName').textContent = 'conectando…';
       await cam.open();
-      state.cams.push(cam); drawCams(); log('✓', cam.name + ' conectada por ' + cam.kind);
+      state.cams.push(cam); drawCams(); fillSlate(); log('✓', cam.name + ' conectada por ' + cam.kind);
       $('addDlg').close();
     } catch (e) {
       log('!', e.message);
@@ -69,7 +72,7 @@
     setRec(state.target === 'all' ? anyRec : !!viewCam()?.state?.recording);
   }
   function selectCam(t) {
-    state.target = t; drawCams(); drawMonitor();
+    state.target = t; drawCams(); drawMonitor(); fillSlate();
     const c = viewCam(); if (c?.state) for (const [k, v] of Object.entries(c.state)) applyUpdate(k, v);
   }
 
@@ -413,6 +416,117 @@
   $('atemBtn').onclick = () => { if (atem.ws?.readyState === 1) atem.ws.send(JSON.stringify({ type: 'connect', ip: $('atemIp').value.trim() })); else alert('Conecte primeiro à ponte.'); };
   $('bridgeIn').value = localStorage.getItem('bridge') || (location.port === '9911' ? location.host : '');
   if (location.port === '9911' || localStorage.getItem('bridge')) connectBridge();
+
+  // ---------- Claquete por câmera ----------
+  const SLATE_DEF = { project: '', camera: '', operator: '', director: '', reel: 1, scene: '1', take: 1, shot: 'None', location: 'Interior', time: 'Day', takeType: 'None', lens: '', filter: '', note: '', goodTake: false };
+  const slates = JSON.parse(localStorage.getItem('slates') || '{}');
+  function slateOf(cam) { return slates[cam.name] || (slates[cam.name] = { ...SLATE_DEF, ...(Object.values(slates)[0] ? { project: Object.values(slates)[0].project, director: Object.values(slates)[0].director } : {}) }); }
+  function saveSlates() { localStorage.setItem('slates', JSON.stringify(slates)); }
+  function slateCam() { return state.target === 'all' ? (state.cams.length === 1 ? state.cams[0] : null) : state.target; }
+  function fillSlate() {
+    const cam = slateCam();
+    $('slateCam').textContent = cam ? '· ' + cam.name : '';
+    $('slateHint').textContent = cam ? 'Os dados vão para a claquete da câmera e para o registro de cada gravação.' : 'Escolha uma câmera na barra de cima para editar a claquete dela.';
+    document.querySelectorAll('[data-f]').forEach((el) => {
+      el.disabled = !cam; if (!cam) return;
+      const v = slateOf(cam)[el.dataset.f];
+      if (el.type === 'checkbox') el.checked = !!v; else el.value = v ?? '';
+    });
+  }
+  let slateTimer = null;
+  function pushSlate(cam) { clearTimeout(slateTimer); slateTimer = setTimeout(() => cam.do('slate', slateOf(cam)), 600); }
+  document.querySelectorAll('[data-f]').forEach((el) => {
+    el.addEventListener(el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input', () => {
+      const cam = slateCam(); if (!cam) return;
+      const sl = slateOf(cam); sl[el.dataset.f] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? +el.value : el.value;
+      saveSlates(); pushSlate(cam);
+    });
+  });
+  document.querySelectorAll('[data-step]').forEach((b) => b.onclick = (e) => {
+    e.preventDefault(); const cam = slateCam(); if (!cam) return;
+    const sl = slateOf(cam); sl.take = Math.max(1, Math.min(99, (+sl.take || 1) + +b.dataset.step)); saveSlates(); fillSlate(); pushSlate(cam);
+  });
+  $('slateSend').onclick = () => { const cam = slateCam(); if (cam) cam.do('slate', slateOf(cam)); else state.cams.forEach((c) => c.do('slate', slateOf(c))); };
+  $('slateAll').onclick = () => {
+    const cam = slateCam(); if (!cam) return; const src = slateOf(cam);
+    state.cams.forEach((c) => { if (c === cam) return; Object.assign(slateOf(c), { project: src.project, director: src.director, reel: src.reel, scene: src.scene }); c.do('slate', slateOf(c)); });
+    saveSlates(); log('✓', 'projeto, diretor, rolo e cena copiados para todas as câmeras');
+  };
+
+  // ---------- Registro de gravações ----------
+  const COLS = [
+    ['date', 'Data'], ['start', 'Início'], ['end', 'Fim'], ['duration', 'Duração'], ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'],
+    ['camName', 'Câmera'], ['model', 'Modelo'], ['conn', 'Conexão'], ['project', 'Projeto'], ['camera', 'Câmera ID'], ['operator', 'Operador'],
+    ['director', 'Diretor'], ['reel', 'Rolo'], ['scene', 'Cena'], ['take', 'Take'], ['shot', 'Plano'], ['location', 'Int/Ext'], ['time', 'Dia/Noite'],
+    ['takeType', 'Tipo de take'], ['goodTake', 'Bom take'], ['clip', 'Clip'], ['iso', 'ISO'], ['shutter', 'Obturador'], ['wb', 'WB'], ['iris', 'Íris'],
+    ['onAir', 'No ar (ATEM)'], ['lens', 'Lente'], ['filter', 'Filtro'], ['note', 'Observação'],
+  ];
+  const recLog = JSON.parse(localStorage.getItem('recLog') || '[]');
+  const pad = (n) => String(n).padStart(2, '0');
+  const hhmmss = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  function recTransition(cam, on) {
+    const st = cam.state || {};
+    if (on) { cam.recStart = { t: new Date(), tc: st.timecode || '', onAir: typeof tallyOf === 'function' && tallyOf(cam) === 'pgm' }; return; }
+    const s0 = cam.recStart; if (!s0) return; cam.recStart = null;
+    const t1 = new Date(), sec = Math.round((t1 - s0.t) / 1000), sl = slateOf(cam);
+    const e = {
+      id: `${t1.getTime()}-${cam.name}`, date: s0.t.toLocaleDateString('pt-BR'), start: hhmmss(s0.t), end: hhmmss(t1),
+      duration: `${pad(Math.floor(sec / 3600))}:${pad(Math.floor(sec / 60) % 60)}:${pad(sec % 60)}`, tcIn: s0.tc, tcOut: st.timecode || '',
+      camName: cam.name, model: cam.model || '', conn: cam.kind, ...sl, shot: sl.shot === 'None' ? '' : sl.shot, takeType: sl.takeType === 'None' ? '' : sl.takeType, time: sl.time === 'Night' ? 'Noite' : 'Dia', goodTake: sl.goodTake ? 'Sim' : '', clip: st.clipName || '',
+      iso: st.iso ?? '', shutter: st.shutter ?? '', wb: st.wb ? st.wb + 'K' : '', iris: st.fstop ? 'f/' + (+st.fstop).toFixed(1) : '', onAir: s0.onAir ? 'Sim' : '',
+    };
+    recLog.push(e); saveLog(); sendLive(e); drawLog();
+    log('●', `${cam.name}: REC registrado (cena ${sl.scene} take ${sl.take})`);
+    if ($('autoTake').checked) {
+      sl.take = Math.min(99, (+sl.take || 1) + 1); sl.goodTake = false; saveSlates(); cam.do('slate', sl);
+      if (cam === slateCam()) fillSlate();
+    }
+  }
+  function saveLog() { localStorage.setItem('recLog', JSON.stringify(recLog)); }
+  function drawLog() {
+    $('logCount').textContent = recLog.length ? `· ${recLog.length}` : '';
+    const show = ['date', 'start', 'duration', 'tcIn', 'camName', 'camera', 'operator', 'scene', 'take', 'shot', 'goodTake', 'clip', 'iso', 'onAir', 'note'];
+    const cols = COLS.filter(([k]) => show.includes(k));
+    const esc = (x) => String(x ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    $('recTable').innerHTML = `<tr>${cols.map(([, h]) => `<th>${h}</th>`).join('')}</tr>` + recLog.slice().reverse().map((e) =>
+      `<tr>${cols.map(([k]) => k === 'goodTake' ? `<td data-id="${esc(e.id)}" class="${e.goodTake ? 'good' : 'nogood'}">${e.goodTake ? '★ Sim' : '☆'}</td>` : `<td>${esc(e[k])}</td>`).join('')}</tr>`).join('');
+    $('recTable').querySelectorAll('td[data-id]').forEach((td) => td.onclick = () => {
+      const e = recLog.find((x) => x.id === td.dataset.id); if (!e) return;
+      e.goodTake = e.goodTake ? '' : 'Sim'; saveLog(); sendLive(e); drawLog();
+    });
+  }
+  function toCsv(rows) {
+    const q = (v) => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+    return '﻿' + [COLS.map(([, h]) => q(h)).join(';'), ...rows.map((e) => COLS.map(([k]) => q(e[k])).join(';'))].join('\r\n');
+  }
+  $('expCsv').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([toCsv(recLog)], { type: 'text/csv;charset=utf-8' }));
+    a.download = `registro-rec-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+  };
+  $('expCopy').onclick = async () => {
+    const tsv = [COLS.map(([, h]) => h).join('\t'), ...recLog.map((e) => COLS.map(([k]) => String(e[k] ?? '').replace(/\t|\n/g, ' ')).join('\t'))].join('\n');
+    try { await navigator.clipboard.writeText(tsv); $('liveStatus').textContent = `${recLog.length} linha(s) copiada(s). Cole na planilha.`; } catch (e) { $('liveStatus').textContent = 'Não consegui copiar: ' + e.message; }
+  };
+  $('expClear').onclick = () => { if (confirm('Apagar o registro de gravações deste aparelho?')) { recLog.length = 0; saveLog(); drawLog(); sendLiveAll(); } };
+  // Tempo real: ponte (arquivo CSV) e Google Planilhas (Apps Script)
+  $('sheetUrl').value = localStorage.getItem('sheetUrl') || '';
+  $('sheetUrl').onchange = () => localStorage.setItem('sheetUrl', $('sheetUrl').value.trim());
+  function sendLive(e) {
+    sendLiveAll();
+    const url = $('sheetUrl').value.trim();
+    if (url) fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ columns: COLS, row: e }) })
+      .then(() => { $('liveStatus').textContent = `Enviado ao Google Planilhas às ${hhmmss(new Date())}.`; })
+      .catch((err) => { $('liveStatus').textContent = 'Falha ao enviar ao Google Planilhas: ' + err.message; });
+  }
+  function sendLiveAll() {
+    if (typeof atem !== 'undefined' && atem.ws?.readyState === 1) atem.ws.send(JSON.stringify({ type: 'recLog', csv: toCsv(recLog), count: recLog.length }));
+  }
+  $('sheetTest').onclick = () => {
+    localStorage.setItem('sheetUrl', $('sheetUrl').value.trim());
+    sendLive({ id: 'teste-' + Date.now(), date: new Date().toLocaleDateString('pt-BR'), start: hhmmss(new Date()), camName: 'TESTE CineLink', note: 'linha de teste, pode apagar' });
+  };
+  fillSlate(); drawLog();
 
   // ---------- Início ----------
   let demoN = 0;

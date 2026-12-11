@@ -274,7 +274,7 @@
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v38</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v39</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -622,13 +622,21 @@
           <li>Clique em <b>Implantar → Nova implantação</b>. Na engrenagem, escolha <b>App da Web</b>.</li>
           <li><b>Executar como:</b> Eu. <b>Quem pode acessar:</b> <b>Qualquer pessoa</b>. Clique em Implantar.</li>
           <li>Clique em <b>Autorizar acesso</b> e escolha sua conta. Se aparecer "O Google não verificou este app", clique em <b>Avançado → Acessar (não seguro)</b> e depois <b>Permitir</b>. O script é seu, só escreve nessa planilha.</li>
-          <li>Copie o <b>URL do app da Web</b> (termina em <code>/exec</code>), cole no campo acima e toque em <b>Testar</b>.</li>
+          <li>Copie o <b>URL do app da Web</b> (termina em <code>/exec</code>), cole no campo acima e toque em <b>Testar</b>. Abre uma aba do Google: ela deve dizer <b>"CineLink OK"</b>. Se pedir login ou mostrar erro, o passo 5 ficou errado.</li>
           <li>Volte na planilha: deve aparecer a aba <b>REC</b> com a linha "TESTE CineLink". Pronto, cada REC entra sozinho.</li>
         </ol>
         <p class="hint">Se mudar o código depois, use <b>Implantar → Gerenciar implantações → editar → Nova versão</b>, senão o Google continua rodando o antigo.</p>
         <div class="row"><button class="pri" id="gsCopy">Copiar código</button></div>
         <pre id="gsCode" class="gsc">function doPost(e) {
-  const d = JSON.parse(e.postData.contents);
+  gravar(JSON.parse(e.postData.contents));
+  return ContentService.createTextOutput('ok');
+}
+function doGet(e) {
+  if (!e.parameter.d) return ContentService.createTextOutput('CineLink: o script está funcionando. Agora toque em Testar no app.');
+  gravar(JSON.parse(e.parameter.d));
+  return ContentService.createTextOutput('CineLink OK: linha de teste gravada na aba REC. Pode fechar esta aba.');
+}
+function gravar(d) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sh = ss.getSheetByName('REC') || ss.insertSheet('REC');
   const keys = d.columns.map((c) =&gt; c[0]);
@@ -639,7 +647,6 @@
   const i = ids.indexOf(d.row.id);
   if (i &gt;= 0) sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
   else sh.appendRow(row);
-  return ContentService.createTextOutput('ok');
 }
 </pre>
       </details>
@@ -669,9 +676,9 @@
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=38"></script>
-<script src="outputs.js?v=38"></script>
-<script src="transports.js?v=38"></script>
-<script src="app.js?v=38"></script>
+<script src="protocol.js?v=39"></script>
+<script src="outputs.js?v=39"></script>
+<script src="transports.js?v=39"></script>
+<script src="app.js?v=39"></script>
 </body>
 </html>

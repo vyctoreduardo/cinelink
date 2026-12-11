@@ -45,7 +45,15 @@ Exportar:
 
 ```javascript
 function doPost(e) {
-  const d = JSON.parse(e.postData.contents);
+  gravar(JSON.parse(e.postData.contents));
+  return ContentService.createTextOutput('ok');
+}
+function doGet(e) {
+  if (!e.parameter.d) return ContentService.createTextOutput('CineLink: o script está funcionando. Agora toque em Testar no app.');
+  gravar(JSON.parse(e.parameter.d));
+  return ContentService.createTextOutput('CineLink OK: linha de teste gravada na aba REC. Pode fechar esta aba.');
+}
+function gravar(d) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sh = ss.getSheetByName('REC') || ss.insertSheet('REC');
   const keys = d.columns.map((c) => c[0]);
@@ -56,6 +64,5 @@ function doPost(e) {
   const i = ids.indexOf(d.row.id);
   if (i >= 0) sh.getRange(i + 2, 1, 1, row.length).setValues([row]);
   else sh.appendRow(row);
-  return ContentService.createTextOutput('ok');
 }
 ```

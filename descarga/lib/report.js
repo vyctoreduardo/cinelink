@@ -5,9 +5,9 @@ const PDFDocument = require('pdfkit');
 const COLS = [
   ['card', 'Cartão'], ['camLetter', 'Câmera'], ['name', 'Clip'], ['ext', 'Tipo'], ['scene', 'Cena'], ['take', 'Take'], ['shot', 'Plano'], ['good', 'Bom take'],
   ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['fps', 'FPS'], ['codec', 'Codec'], ['res', 'Resolução'],
-  ['sizeTxt', 'Tamanho'], ['size', 'Bytes'], ['xxh64', 'xxHash64'], ['verified', 'Verificado'], ['copies', 'Cópias'],
+  ['status', 'Status da descarga'], ['copiesTxt', 'Cópias conferidas'], ['destsTxt', 'Destinos'], ['retries', 'Cópias refeitas'], ['sizeTxt', 'Tamanho'], ['size', 'Bytes'], ['xxh64', 'xxHash64'],
   ['recStart', 'Início REC'], ['iso', 'ISO'], ['shutter', 'Obturador'], ['wb', 'WB'], ['iris', 'Íris'], ['onAir', 'No ar (ATEM)'],
-  ['operator', 'Operador'], ['note', 'Observação'], ['matchHow', 'Cruzado por'], ['damaged', 'Danificado'], ['rel', 'Caminho no cartão'],
+  ['operator', 'Operador'], ['note', 'Observação'], ['matchHow', 'Cruzado por'], ['damaged', 'Danificado'], ['cardComplete', 'Cartão completo'], ['offloadBy', 'Descarregado por'], ['rel', 'Caminho no cartão'],
 ];
 
 const gb = (n) => n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(0, Math.round(n / 1e3)) + ' KB';
@@ -48,13 +48,13 @@ function toPdf(log, file) {
     doc.fillColor(ink).fontSize(10).text('Cartões e destinos', { underline: false });
     doc.fontSize(8).fillColor(mute);
     for (const c of log.cards) {
-      doc.fillColor(ink).text(`${c.card}  ·  ${c.files} arquivos  ·  ${gb(c.bytes)}  ·  ${c.status}`, { continued: false });
+      doc.fillColor(ink).text(`${c.card}  ·  ${c.files} arquivos  ·  ${gb(c.bytes)}  ·  ${c.status === 'ok' ? 'completo' : c.status}${c.operator ? '  ·  descarregado por ' + c.operator : ''}`, { continued: false });
       for (const d of c.dests) doc.fillColor(d.ok ? ok : bad).text(`    ${d.ok ? 'OK' : 'FALHOU'}  ${d.folder}`);
     }
     doc.moveDown(0.5);
 
     const cols = [['camLetter', 'Cam', 26], ['name', 'Clip', 120], ['scene', 'Cena', 34], ['take', 'Take', 28], ['good', 'Bom', 24], ['tcIn', 'TC entrada', 58], ['tcOut', 'TC saída', 58],
-      ['duration', 'Duração', 44], ['fps', 'FPS', 30], ['codec', 'Codec', 66], ['res', 'Resolução', 58], ['sizeTxt', 'Tamanho', 48], ['xxh64', 'xxHash64', 82], ['verified', 'Verif.', 34], ['matchHow', 'Cruzado por', 0]];
+      ['duration', 'Duração', 44], ['fps', 'FPS', 30], ['codec', 'Codec', 66], ['res', 'Resolução', 58], ['sizeTxt', 'Tamanho', 48], ['xxh64', 'xxHash64', 82], ['status', 'Status', 50], ['matchHow', 'Cruzado por', 0]];
     const fixed = cols.reduce((s, c) => s + c[2], 0);
     cols[cols.length - 1][2] = Math.max(40, W - fixed);
     const header = () => {
@@ -73,7 +73,7 @@ function toPdf(log, file) {
       doc.fontSize(7);
       for (const [k, , w] of cols) {
         let color = ink;
-        if (k === 'verified') color = r.verified === 'Sim' ? ok : bad;
+        if (k === 'status') color = r.status === 'OK' ? ok : bad;
         if (k === 'matchHow' && !r.matchHow) color = bad;
         const v = k === 'matchHow' ? (r.matchHow || 'sem registro') : (r[k] ?? '');
         doc.fillColor(color).text(String(v), x + 2, y + 1, { width: w - 4, lineBreak: false, ellipsis: true });
@@ -105,12 +105,14 @@ function toPdf(log, file) {
     } else { doc.moveDown(0.6); doc.x = 28; doc.fillColor(ok).fontSize(9).text('Nenhum duplicado entre os cartões (nomes e conteúdo comparados pelo xxHash64).'); }
     const dmg = log.rows.filter((r) => r.damaged);
     if (dmg.length) { doc.moveDown(0.6); doc.x = 28; doc.fillColor(bad).fontSize(10).text(`Clips danificados no cartão (${dmg.length})`); doc.fontSize(8).fillColor(ink); for (const r of dmg) doc.text(`${r.card}/${r.rel}: ${r.damaged}`); }
-    const failed = log.rows.filter((r) => r.verified !== 'Sim');
+    const failed = log.rows.filter((r) => r.status !== 'OK');
+    doc.moveDown(0.6); doc.x = 28;
     if (failed.length) {
-      doc.moveDown(0.6); doc.x = 28;
-      doc.fillColor(bad).fontSize(10).text(`ATENÇÃO: ${failed.length} arquivo(s) sem verificação completa`);
-      doc.fontSize(8).fillColor(ink).text(failed.map((r) => `${r.card}/${r.rel}`).join(', '));
-    }
+      doc.fillColor(bad).fontSize(10).text(`ATENÇÃO: ${failed.length} arquivo(s) não estão OK em todos os destinos`);
+      doc.fontSize(8).fillColor(ink); for (const r of failed) doc.text(`${r.status} · ${r.card}/${r.rel} · ${r.destsTxt}`);
+    } else doc.fillColor(ok).fontSize(9).text(`Todos os ${log.rows.length} arquivos foram descarregados e conferidos pelo xxHash64 em todos os destinos.`);
+    const retried = log.rows.filter((r) => r.retries);
+    if (retried.length) { doc.moveDown(0.3); doc.fillColor(mute).fontSize(8).text(`Cópias que saíram corrompidas e foram refeitas automaticamente: ${retried.map((r) => `${r.name} (${r.retries}x)`).join(', ')}`); }
     doc.end();
   });
 }

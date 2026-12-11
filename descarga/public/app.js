@@ -29,6 +29,7 @@ async function init() {
   $('ver').textContent = 'v' + info.version + (info.platform !== 'darwin' ? ' · modo teste (não é Mac)' : '');
   $('proj').value = $('dProj').value = localStorage.getItem('proj') || info.config.project || '';
   $('date').value = $('dDate').value = info.today;
+  $('oper').value = info.config.operator || info.defaultOperator || '';
   $('rSheet').value = info.config.sheetUrl || ''; $('rKey').value = info.config.sheetKey || '';
   if (info.config.sheetUrl) loadTabs().catch(() => {});
   $('rPonte').innerHTML = info.ponteReg ? '<span class="g">pasta ponte/registros encontrada, lida automaticamente</span>' : '<span class="hint">a pasta ponte/registros não existe neste Mac (ok se a ponte roda em outro computador)</span>';
@@ -149,7 +150,7 @@ $('go').onclick = async () => {
     const alerts = chk.warnings.filter((w) => w.level === 'alerta');
     $('done').innerHTML = chk.warnings.length ? `<div><b class="${alerts.length ? 'r' : 'y'}">Nomes repetidos encontrados:</b>${chk.warnings.map((w) => `<div class="${w.level === 'alerta' ? 'err' : 'hint'}">${w.level === 'alerta' ? '⚠' : 'ℹ'} ${esc(w.text)}</div>`).join('')}${chk.more ? `<div class="hint">…e mais ${chk.more}</div>` : ''}</div>` : '';
     if (alerts.length && !confirm(`${alerts.length} arquivo(s) com o mesmo nome de outro, mas com conteúdo diferente (veja a lista). Nada é sobrescrito: o cartão repetido vai para uma pasta separada. Continuar?`)) return;
-    const r = await api('descarregar', { cards: [...selCards.values()], dests: selDests, project, date: $('date').value });
+    const r = await api('descarregar', { cards: [...selCards.values()], dests: selDests, project, date: $('date').value, operator: $('oper').value.trim() });
     toast(`${r.queued} cartão(ões) na fila`);
     selCards.clear(); drawVols();
   } catch (e) { toast(e.message); }
@@ -231,6 +232,18 @@ async function loadDay() {
       : '<p class="g">✓ Nenhum duplicado: nenhum nome repetido com conteúdo diferente e nenhum conteúdo igual em dois lugares (comparado pelo xxHash64).</p>');
 }
 $('dLoad').onclick = loadDay;
+$('dSend').onclick = async () => {
+  const project = $('dProj').value.trim();
+  if (!project && !confirm('Sem projeto escolhido: vou mandar todas as descargas para a aba "Log de cartões geral". Continuar?')) return;
+  $('dSend').disabled = true; $('dSendSt').className = 'hint'; $('dSendSt').textContent = 'Enviando…';
+  const t = setInterval(async () => { try { const g = (await api('gerar-progresso')).progress; if (g) $('dSendSt').textContent = `Enviando… ${g.done}/${g.total}`; } catch {} }, 1000);
+  try {
+    const r = await api('enviar-log', { project, marcarRec: $('dMark').checked });
+    $('dSendSt').className = r.errors.length ? 'r' : 'g';
+    $('dSendSt').textContent = `${r.errors.length ? '⚠' : '✓'} ${r.files} arquivo(s) de ${r.days} dia(s) na aba “${r.logSheet}”` + ($('dMark').checked ? `, ${r.recs} REC(s) marcados` : '') + (r.errors.length ? ` · ${r.errors.length} erro(s): ${r.errors[0]}` : '') + (r.batch === false ? ' (o script antigo envia uma linha por vez; reimplante a versão nova para ficar rápido)' : '');
+  } catch (e) { $('dSendSt').className = 'r'; $('dSendSt').textContent = e.message; }
+  clearInterval(t); $('dSend').disabled = false;
+};
 $('dGen').onclick = async () => {
   if (!confirm('Criar uma linha de registro para cada clip sem REC' + (info.config.sheetUrl ? ' e gravar na planilha do projeto?' : '?'))) return;
   $('dGen').disabled = true;

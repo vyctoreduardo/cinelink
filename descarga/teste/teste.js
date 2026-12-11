@@ -42,8 +42,8 @@ const sheet = http.createServer(async (req, res) => {
     const d = JSON.parse(b);
     if (!d.row && !(sheetV45 && d.rows)) { res.writeHead(200); return res.end('<html>TypeError: Cannot read properties of undefined</html>'); }
     for (const row of d.rows || [d.row]) posted.push({ ...d, row });
-    const hdr = d.columns.map((c) => c[1]); if (linhas[0].length < hdr.length || !linhas[0].includes('Conexão')) linhas[0] = [...new Set([...linhas[0], ...hdr])];
-    for (const row of d.rows || [d.row]) linhas.push(linhas[0].map((h) => { const c = d.columns.find((x) => x[1] === h); return c ? String(row[c[0]] ?? '') : ''; }));
+    const hdr = d.columns.map((c) => c[1]); if (d.sheet === 'Teste' && (linhas[0].length < hdr.length || !linhas[0].includes('Conexão'))) linhas[0] = [...new Set([...linhas[0], ...hdr])];
+    if (d.sheet === 'Teste') for (const row of d.rows || [d.row]) linhas.push(linhas[0].map((h) => { const c = d.columns.find((x) => x[1] === h); return c ? String(row[c[0]] ?? '') : ''; }));
     res.writeHead(302, { Location: '/echo?gravado=1' }); return res.end();
   }
   if (u.searchParams.get('gravado')) return res.end('ok');
@@ -144,7 +144,7 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     // Script v45: envio em lote numa chamada só
     sheetV45 = true; const n0 = posted.length;
     const reg = require('../lib/registro');
-    const rb = await reg.sendRows('http://localhost:9933/exec', 'Teste', [{ id: 'x1', clip: 'X1' }, { id: 'x2', clip: 'X2' }]);
+    const rb = await reg.sendRows('http://localhost:9933/exec', 'Outra', [{ id: 'x1', clip: 'X1' }, { id: 'x2', clip: 'X2' }]);
     assert.ok(rb.batch && rb.sent === 2 && posted.length === n0 + 2);
     console.log('✓ envio em lote (script v45) e reserva linha a linha (v44)');
 
@@ -192,6 +192,18 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     s = await idle();
     assert.strictEqual(s.progress.lastStatus, 'ok', s.progress.msg + s.progress.errors.join());
     console.log('✓ cartão removido no meio e retomado');
+
+    // Log geral do projeto numa aba só da planilha
+    const n1 = posted.length;
+    const lg = await api('enviar-log', { project: 'Teste', marcarRec: true });
+    assert.strictEqual(lg.errors.length, 0, lg.errors.join());
+    const logPosts = posted.slice(n1).filter((x) => x.sheet === 'Log de cartões Teste');
+    assert.strictEqual(logPosts.length, lg.files);
+    assert.ok(logPosts.every((x) => x.row.operator && x.row.status === 'OK' && x.row.cardComplete === 'Sim' && x.row.date === '11/12/2026'), JSON.stringify(logPosts[0].row));
+    assert.ok(logPosts[0].columns.some((c) => c[1] === 'Descarregado por'));
+    const recPosts = posted.slice(n1).filter((x) => x.sheet === 'Teste');
+    assert.ok(recPosts.length >= 3 && recPosts.every((x) => x.row.descStatus === 'OK' && x.row.id));
+    console.log(`✓ log de cartões do projeto: ${lg.files} arquivos na aba “${lg.logSheet}”, ${lg.recs} REC(s) marcados`);
 
     const r = await api('relatorio', { date: '2026-12-11', project: 'Teste' });
     assert.ok(r.copiedTo.length >= 3);

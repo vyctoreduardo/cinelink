@@ -45,6 +45,11 @@ Mostra também os RECs do CineLink sem arquivo e os arquivos sem REC.
 
 **Gravou sem o CineLink?** Toque em **Criar registro dos clips sem REC**. O app cria uma linha para cada clip, do primeiro ao último do dia, com câmera, prefixo (A001), nome do clip, TC de entrada e saída, duração, FPS, codec e resolução. A hora de início sai do próprio arquivo: é a hora em que a câmera fechou o arquivo menos a duração. As linhas vão para a aba do projeto na planilha, marcadas como Conexão “Arquivo”. Cena e take ficam em branco, para você preencher. **Gerar relatório** salva PDF e CSV no Mac e em `Projeto/AAAA-MM-DD/_RELATORIOS/` de cada HD.
 
+## Log de cartões na planilha
+No **Logger do dia**, **Enviar log de cartões do projeto para a planilha** cria (ou atualiza) a aba **“Log de cartões <projeto>”**: uma linha por arquivo descarregado em todos os dias do projeto, com dia de filmagem, câmera, cartão, se o cartão ficou completo, nome do arquivo, status (OK, FALTOU, CORROMPIDO, CONFLITO), cópias conferidas e em quais HDs, cópias refeitas, quem descarregou e quando, cena/take do REC, TC, codec, tamanho e xxHash. Reenviar só atualiza as linhas. Opcional: marcar a descarga também nas linhas de REC da aba do projeto. Com o script do CineLink v45 vai tudo numa chamada; no v44 vai linha por linha (mais lento).
+
+O nome de **quem descarrega** fica no campo ao lado do projeto (começa com o nome do usuário do Mac).
+
 ## Registro do CineLink
 O logger junta três fontes:
 - **Google Planilhas**: cole o endereço do Apps Script (o mesmo do CineLink) e a **chave** (CineLink v44+, aba Registro REC → Copiar chave). Sem internet, usa a última cópia baixada.

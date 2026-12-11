@@ -32,6 +32,8 @@ const sheetCache = jread('registro-planilha.json', {});
 let genProgress = null;
 const saveOffloads = () => jwrite('descargas.json', offloads);
 
+// Nome de quem descarrega: o que for escrito no app, senão o nome do usuário do Mac.
+const defaultOperator = (() => { try { return process.platform === 'darwin' ? require('child_process').execFileSync('id', ['-F'], { encoding: 'utf8' }).trim() : os.userInfo().username; } catch { return os.userInfo().username; } })();
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const safe = (s) => String(s || '').replace(/[\/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -146,7 +148,7 @@ async function runJob(job) {
     const bmd = firstClip ? parseBmdName(firstClip) : {};
     const camLetter = (job.camLetter || bmd.camLetter || 'X').toUpperCase();
     const card = job.card || bmd.reel || path.basename(job.source);
-    o = { id: `${Date.now()}`, kind: 'card', project: job.project || '', date: job.date || today(), camLetter, card, volume: path.basename(job.source), source: job.source,
+    o = { id: `${Date.now()}`, kind: 'card', project: job.project || '', date: job.date || today(), operator: job.operator || config.operator || defaultOperator, camLetter, card, volume: path.basename(job.source), source: job.source,
       started: new Date().toISOString(), finished: null, status: 'copiando', dests: [], files: files.map((f) => ({ ...f, xxh64: null, copies: {} })) };
     offloads.push(o);
     job.o = o;
@@ -240,7 +242,7 @@ async function runJob(job) {
         if (h === f.xxh64) { f.copies[x.t.folder] = 'ok'; return; }
         if (existing.includes(x) && f.copies[x.t.folder] === undefined && !wroteBefore(o, x.t.folder, f.rel)) { f.copies[x.t.folder] = 'conflito'; progress.errors.push(`${f.rel}: já existia em ${x.t.root} um arquivo com o mesmo nome e tamanho, mas com outro conteúdo (xxHash ${h} ≠ ${f.xxh64}). Não sobrescrevi.`); return; }
         // Cópia corrompida: apaga e refaz na próxima tentativa.
-        f.copies[x.t.folder] = 'erro'; failed.push(x.t);
+        f.copies[x.t.folder] = 'erro'; failed.push(x.t); f.retries = (f.retries || 0) + 1;
         progress.notes.push(`${f.rel}: a cópia em ${x.t.root} saiu corrompida (xxHash ${h} ≠ ${f.xxh64}); refazendo`);
         try { fs.unlinkSync(x.file); } catch {}
       }));
@@ -347,12 +349,17 @@ async function buildDay(date, project) {
   for (const c of cards) c.status = c.dests.length && c.dests.every((d) => d.ok) ? 'ok' : 'com erros';
   const rows = [];
   for (const o of cards) {
+    const missingFiles = o.files.filter((f) => !o.dests.length || o.dests.some((d) => f.copies?.[d.folder] !== 'ok')).length;
+    const cardComplete = missingFiles ? `Não (${missingFiles} de ${o.files.length} com problema)` : 'Sim';
     for (const f of o.files) {
       const ext = path.extname(f.rel).slice(1).toUpperCase(), name = path.basename(f.rel), isClip = VIDEO_EXT.has('.' + ext.toLowerCase());
       const bmd = parseBmdName(name), m = f.media || {};
       const copies = o.dests.filter((d) => f.copies?.[d.folder] === 'ok').length;
+      const st = o.dests.map((d) => f.copies?.[d.folder] || 'pendente');
+      const status = st.length && st.every((x) => x === 'ok') ? 'OK' : st.includes('erro') ? 'CORROMPIDO' : st.includes('conflito') ? 'CONFLITO' : 'FALTOU';
+      const destsTxt = o.dests.map((d, i) => `${path.basename(d.root)}: ${{ ok: 'ok', erro: 'corrompido', conflito: 'conflito', pendente: 'faltou' }[st[i]] || st[i]}`).join(' | ');
       rows.push({ id: `${o.id}:${f.rel}`, card: o.card, project: o.project, mtime: f.mtime, reel: bmd.reel || '', camLetter: bmd.camLetter || o.camLetter, name: name.replace(/\.[^.]+$/, ''), ext, rel: f.rel, isClip,
-        size: f.size, sizeTxt: report.gb(f.size), xxh64: f.xxh64 || '', copies, verified: copies === o.dests.length && copies > 0 ? 'Sim' : 'Não',
+        size: f.size, sizeTxt: report.gb(f.size), xxh64: f.xxh64 || '', copies, copiesTxt: `${copies}/${o.dests.length}`, status, destsTxt, retries: f.retries || 0, offloadAt: o.finished || o.started, offloadBy: o.operator || '', cardComplete, verified: copies === o.dests.length && copies > 0 ? 'Sim' : 'Não',
         tcIn: m.tcIn || '', tcOut: m.tcOut || '', duration: fmtDur(m.durationSec), durationSec: m.durationSec || 0, fps: m.fps || '', codec: m.codec || '',
         res: m.width ? `${m.width}x${m.height}` : '', damaged: f.damaged || '', nameTime: bmd.hour != null ? { hour: bmd.hour, minute: bmd.minute } : null, startGuess: bmd.hour != null ? new Date(+o.date.slice(0, 4), bmd.month - 1, bmd.day, bmd.hour, bmd.minute).getTime() : null, date: o.date });
     }
@@ -363,11 +370,12 @@ async function buildDay(date, project) {
   for (const r of clips) {
     const m = byClip.get(r.id); if (!m) continue;
     const x = m.rec;
+    Object.defineProperty(r, 'rec', { value: x, enumerable: false });
     Object.assign(r, { matchHow: x.conn === 'Arquivo' ? 'gerado do arquivo' : m.how, scene: x.scene, take: x.take, shot: x.shot, good: x.goodTake, recStart: x.start, iso: x.iso, shutter: x.shutter, wb: x.wb, iris: x.iris, onAir: x.onAir, operator: x.operator, note: x.note, recCodec: x.codec });
   }
   const dur = clips.reduce((s, r) => s + r.durationSec, 0);
-  const totals = { clips: clips.length, files: rows.length, bytes: rows.reduce((s, r) => s + r.size, 0), duration: dur, durationTxt: fmtDur(dur), verified: rows.filter((r) => r.verified === 'Sim').length, matched: clips.filter((r) => r.matchHow).length, generated: clips.filter((r) => r.matchHow === 'gerado do arquivo').length, damaged: clips.filter((r) => r.damaged).length, recs: recs.length };
-  const cardsOut = cards.map((o) => ({ id: o.id, card: o.card, camLetter: o.camLetter, files: o.files.length, bytes: o.files.reduce((s, f) => s + f.size, 0), status: o.status, dests: o.dests.map((d) => ({ folder: d.folder, ok: d.ok, root: d.root })) }));
+  const totals = { clips: clips.length, files: rows.length, bytes: rows.reduce((s, r) => s + r.size, 0), duration: dur, durationTxt: fmtDur(dur), verified: rows.filter((r) => r.verified === 'Sim').length, matched: clips.filter((r) => r.matchHow).length, generated: clips.filter((r) => r.matchHow === 'gerado do arquivo').length, damaged: clips.filter((r) => r.damaged).length, notOk: rows.filter((r) => r.status !== 'OK').length, retried: rows.filter((r) => r.retries).length, recs: recs.length };
+  const cardsOut = cards.map((o) => ({ id: o.id, card: o.card, operator: o.operator || '', camLetter: o.camLetter, files: o.files.length, bytes: o.files.reduce((s, f) => s + f.size, 0), status: o.status, dests: o.dests.map((d) => ({ folder: d.folder, ok: d.ok, root: d.root })) }));
   const dupGroups = dups.findDuplicates(dups.itemsFromOffloads(offloads.filter((o) => !project || o.project === project)))
     .map((g) => ({ ...g, items: g.items.map((it) => ({ card: it.card, rel: it.rel, size: it.size, xxh64: it.xxh64 })) }));
   totals.duplicates = dupGroups.length;
@@ -393,6 +401,29 @@ async function makeReport(date, project) {
   }
   return { pdf: '/relatorios/' + encodeURIComponent(base + '.pdf'), csv: '/relatorios/' + encodeURIComponent(base + '.csv'), copiedTo, warnings: log.warnings };
 }
+
+// Linhas de REC criadas a partir dos arquivos (dia gravado sem o CineLink).
+function genRecs(missing, date, project) {
+  const p2 = (n) => String(n).padStart(2, '0'), hms = (d) => `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+  return missing.slice().sort((a, b) => a.name.localeCompare(b.name)).map((r) => {
+    // O Mac guarda a hora em que a câmera fechou o arquivo (fim do REC); início = fim − duração.
+    const end = new Date(r.mtime), start = new Date(end.getTime() - Math.round(r.durationSec || 0) * 1000);
+    return { id: `arq-${r.name}`, camLabel: r.camLetter, camera: r.camLetter, clip: r.name, prefix: r.reel, tcIn: r.tcIn, tcOut: r.tcOut, duration: r.duration,
+      date: `${p2(start.getDate())}/${p2(start.getMonth() + 1)}/${start.getFullYear()}`, start: hms(start), end: hms(end), reel: r.reel,
+      fps: r.fps, codec: r.codec, res: r.res, note: 'Gerado dos arquivos do cartão (gravado sem o CineLink)', dateIso: date, startIso: start.toISOString(),
+      project: r.project || project, conn: 'Arquivo' };
+  });
+}
+// Colunas de descarga acrescentadas na linha de cada REC (no fim da aba do projeto).
+const REC_DESC_COLS = [['descStatus', 'Descarga'], ['descCopies', 'Cópias conferidas'], ['descDests', 'Destinos'], ['descXxh', 'xxHash64'], ['descSize', 'Tamanho do arquivo'], ['descDamaged', 'Arquivo danificado'], ['descAt', 'Descarregado em']];
+// Aba "Log de cartões <projeto>": uma linha por arquivo descarregado, de todos os dias do projeto.
+const LOG_COLS = [['date', 'Dia de filmagem'], ['camLabel', 'Câmera'], ['card', 'Cartão'], ['cardComplete', 'Cartão completo'], ['file', 'Arquivo'], ['ext', 'Tipo'], ['status', 'Status'],
+  ['copies', 'Cópias conferidas'], ['dests', 'Destinos'], ['retries', 'Cópias refeitas'], ['damaged', 'Danificado'], ['operator', 'Descarregado por'], ['at', 'Descarregado em'],
+  ['scene', 'Cena'], ['take', 'Take'], ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['codec', 'Codec'], ['res', 'Resolução'], ['fps', 'FPS'],
+  ['sizeTxt', 'Tamanho'], ['size', 'Bytes'], ['xxh64', 'xxHash64'], ['matchHow', 'Cruzado com REC por'],
+  ['id', 'ID'], ['dateIso', 'Data ISO'], ['project', 'Projeto'], ['rel', 'Caminho no cartão']];
+const brTime = (iso) => iso ? new Date(iso).toLocaleString('pt-BR') : '';
+const descFields = (r) => ({ descStatus: r.status === 'OK' ? 'OK' : r.status, descCopies: r.copiesTxt, descDests: r.destsTxt, descXxh: r.xxh64, descSize: r.sizeTxt, descDamaged: r.damaged || '', descAt: brTime(r.offloadAt) });
 
 // ---------- Mac: escolher pasta, ejetar, não dormir ----------
 function chooseFolder() {
@@ -471,7 +502,7 @@ const send = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'applic
 const body = (req) => new Promise((resolve) => { let b = ''; req.on('data', (c) => { b += c; if (b.length > 50e6) req.destroy(); }); req.on('end', () => resolve(b)); });
 
 const routes = {
-  'GET /api/info': async () => ({ version: VERSION, platform: process.platform, host: os.hostname(), today: today(), config, ponteReg: fs.existsSync(PONTE_REG), imported: imported.length }),
+  'GET /api/info': async () => ({ version: VERSION, defaultOperator, platform: process.platform, host: os.hostname(), today: today(), config, ponteReg: fs.existsSync(PONTE_REG), imported: imported.length }),
   'GET /api/volumes': async () => ({ volumes: await listVolumes() }),
   'POST /api/config': async (b) => { config = { ...config, ...b }; jwrite('config.json', config); return { config }; },
   'POST /api/escolher-pasta': async () => ({ path: await chooseFolder() }),
@@ -486,10 +517,11 @@ const routes = {
   },
   'POST /api/ejetar': async (b) => ({ out: await eject(b.path) }),
   'POST /api/descarregar': async (b) => {
+    if (b.operator) { config.operator = b.operator; jwrite('config.json', config); }
     if (!b.cards?.length) throw new Error('Escolha pelo menos um cartão.');
     if (!b.dests?.length) throw new Error('Escolha pelo menos um destino.');
     for (const d of b.dests) if (!fs.existsSync(d)) throw new Error(`Destino não encontrado: ${d}`);
-    for (const c of b.cards) queue.push({ kind: 'card', source: c.path, camLetter: c.camLetter, card: c.card, dests: b.dests, project: b.project, date: b.date });
+    for (const c of b.cards) queue.push({ kind: 'card', source: c.path, camLetter: c.camLetter, card: c.card, dests: b.dests, project: b.project, date: b.date, operator: b.operator });
     pump(); return { queued: b.cards.length };
   },
   // Antes de copiar: nomes repetidos entre os cartões escolhidos e contra o que já foi descarregado no projeto.
@@ -529,15 +561,7 @@ const routes = {
     const day = await buildDay(date, project);
     const missing = day.rows.filter((r) => r.isClip && !r.matchHow);
     if (!missing.length) return { created: 0, sent: 0, errors: [] };
-    const p2 = (n) => String(n).padStart(2, '0'), hms = (d) => `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
-    const recs = missing.sort((a, b) => a.name.localeCompare(b.name)).map((r) => {
-      // O Mac guarda a hora em que a câmera fechou o arquivo (fim do REC); início = fim − duração.
-      const end = new Date(r.mtime), start = new Date(end.getTime() - Math.round(r.durationSec || 0) * 1000);
-      return { id: `arq-${r.name}`, camLabel: r.camLetter, camera: r.camLetter, clip: r.name, prefix: r.reel, tcIn: r.tcIn, tcOut: r.tcOut, duration: r.duration,
-        date: `${p2(start.getDate())}/${p2(start.getMonth() + 1)}/${start.getFullYear()}`, start: hms(start), end: hms(end), reel: r.reel,
-        fps: r.fps, codec: r.codec, res: r.res, note: 'Gerado dos arquivos do cartão (gravado sem o CineLink)', dateIso: date, startIso: start.toISOString(),
-        project: r.project || project, conn: 'Arquivo' };
-    });
+    const recs = genRecs(missing, date, project);
     const m = new Map(imported.map((e) => [e.id, e])); recs.forEach((e) => m.set(e.id, e));
     imported = [...m.values()]; jwrite('registro-importado.json', imported);
     let sent = 0, errors = [];
@@ -550,6 +574,37 @@ const routes = {
       genProgress = null;
     }
     return { created: recs.length, sent, errors, sheet: !!config.sheetUrl };
+  },
+  // Log da descarga na planilha: status de descarga na linha de cada REC + aba "Descarga <projeto>" com todos os arquivos.
+  'POST /api/enviar-log': async (b) => {
+    if (!config.sheetUrl) throw new Error('Configure a planilha na aba Registro do CineLink.');
+    const project = b.project || '';
+    const dates = [...new Set(offloads.filter((o) => (!project || o.project === project) && o.status !== 'copiando').map((o) => o.date))].sort();
+    if (!dates.length) throw new Error('Nenhuma descarga neste projeto ainda.');
+    const out = { recs: 0, files: 0, errors: [], warnings: [], days: dates.length };
+    const progress2 = (d, t) => { genProgress = { done: d, total: t }; };
+    const all = [];
+    for (const date of dates) {
+      const day = await buildDay(date, project);
+      out.warnings.push(...day.warnings.filter((w) => !out.warnings.includes(w)));
+      for (const r of day.rows) all.push({ r, date });
+      if (b.marcarRec) {
+        const bySheet = new Map();
+        for (const r of day.rows.filter((x) => x.isClip && x.rec && x.rec.conn !== 'Arquivo')) { const sh = r.rec.project || project || 'REC'; bySheet.set(sh, [...(bySheet.get(sh) || []), { ...r.rec, ...descFields(r) }]); }
+        for (const [sh, rows] of bySheet) { const x = await reg.sendRows(config.sheetUrl, sh, rows, progress2, [...reg.SHEET_COLS, ...REC_DESC_COLS]); out.recs += x.sent; out.errors.push(...x.errors); }
+      }
+    }
+    // Aba única de log do projeto: todos os arquivos de todos os dias (o ID inclui o dia, então reenviar só atualiza).
+    const logSheet = `Log de cartões ${project || 'geral'}`.slice(0, 90);
+    const p2 = (n) => String(n).padStart(2, '0');
+    const logRows = all.map(({ r, date }) => ({ date: `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`, camLabel: r.camLetter, card: r.card, cardComplete: r.cardComplete, file: path.basename(r.rel), ext: r.ext,
+      status: r.status, copies: r.copiesTxt, dests: r.destsTxt, retries: r.retries || '', damaged: r.damaged, operator: r.offloadBy, at: brTime(r.offloadAt),
+      scene: r.scene || '', take: r.take || '', tcIn: r.tcIn, tcOut: r.tcOut, duration: r.duration, codec: r.codec, res: r.res, fps: r.fps, sizeTxt: r.sizeTxt, size: r.size,
+      xxh64: r.xxh64, matchHow: r.matchHow || '', id: `${date}|${r.project}|${r.card}|${r.rel}`, dateIso: date, project: r.project, rel: r.rel }));
+    const r2 = await reg.sendRows(config.sheetUrl, logSheet, logRows, progress2, LOG_COLS);
+    out.files = r2.sent; out.errors.push(...r2.errors); out.logSheet = logSheet; out.batch = r2.batch;
+    genProgress = null;
+    return out;
   },
   'GET /api/gerar-progresso': async () => ({ progress: genProgress }),
   'POST /api/dia': async (b) => buildDay(b.date || today(), b.project || ''),

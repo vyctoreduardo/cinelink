@@ -99,6 +99,7 @@
       <div class="row">
         <label>Projeto</label><input id="proj" class="txt" list="projList" placeholder="Nome do projeto (igual ao do CineLink)"><datalist id="projList"></datalist>
         <label>Dia de filmagem</label><input id="date" type="date">
+        <label>Quem descarrega</label><input id="oper" class="txt" style="min-width:160px">
         <button id="refresh">↻ Atualizar cartões e HDs</button>
       </div>
     </div>
@@ -139,6 +140,7 @@
         <button id="dLoad">↻ Atualizar</button>
         <button class="pri" id="dReport">Gerar relatório (PDF + CSV)</button>
       </div>
+      <div class="row"><button id="dSend">Enviar log de cartões do projeto para a planilha</button><span class="toggle"><input type="checkbox" id="dMark"> <label for="dMark">também marcar a descarga nas linhas de REC</label></span><span class="hint" id="dSendSt"></span></div>
       <div class="row" id="dGenRow" style="display:none"><button id="dGen"></button><span class="hint" id="dGenSt">Gravou sem o CineLink? Cria uma linha na planilha para cada clip sem registro, com câmera, prefixo, TC, duração e a hora de início tirada do arquivo.</span></div>
       <div class="row" id="dLinks"></div>
       <div id="dWarn"></div>

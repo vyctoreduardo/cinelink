@@ -28,17 +28,17 @@ async function post(url, body) {
   const t = (await r.text()).trim();
   if (!r.ok || !/^ok/i.test(t)) throw new Error(`a planilha respondeu: ${t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 120) || r.status}`);
 }
-const sendRow = (url, sheet, row) => post(url, { sheet, columns: SHEET_COLS, row });
+const sendRow = (url, sheet, row, columns = SHEET_COLS) => post(url, { sheet, columns, row });
 // Script v45+: várias linhas numa chamada ("rows"). No v44 o script falha sem gravar nada,
 // então cai para uma linha por chamada.
-async function sendRows(url, sheet, rows, onProgress) {
+async function sendRows(url, sheet, rows, onProgress, columns = SHEET_COLS) {
   try {
-    for (let i = 0; i < rows.length; i += 200) { await post(url, { sheet, columns: SHEET_COLS, rows: rows.slice(i, i + 200) }); onProgress?.(Math.min(rows.length, i + 200), rows.length); }
+    for (let i = 0; i < rows.length; i += 200) { await post(url, { sheet, columns, rows: rows.slice(i, i + 200) }); onProgress?.(Math.min(rows.length, i + 200), rows.length); }
     return { sent: rows.length, errors: [], batch: true };
   } catch (e) {
     let sent = 0; const errors = [];
     for (const r of rows) {
-      try { await sendRow(url, sheet, r); sent++; onProgress?.(sent, rows.length); }
+      try { await sendRow(url, sheet, r, columns); sent++; onProgress?.(sent, rows.length); }
       catch (err) { errors.push(`${r.clip || r.id}: ${err.message}`); if (errors.length >= 3 && !sent) break; }
     }
     return { sent, errors, batch: false };

@@ -21,6 +21,8 @@
       '1.14': () => [['iso', v[0]]],
       '10.1': () => [['recording', v[0] === 2], ['media', { flags: v[2] ?? 0, slots: v.slice(3) }]],
       '1.8': () => [['sharp', v[0]]],
+      '3.3': () => [['ovl', v.slice(0, 4)]], '4.0': () => [['bright', v[0]]], '4.2': () => [['zebraLvl', v[0]]], '4.3': () => [['peakLvl', v[0]]],
+      '4.5': () => [['fa', v.slice(0, 2)]], '4.7': () => [['tcsrc', v[0]]],
       '1.15': () => [['dlut', { sel: v[0], on: !!v[1] }]],
       '1.9': () => { const M = { 24: '23.98', 30: '29.97', 48: '47.95', 60: '59.94' }; return [['fmt', v.slice()], ['res', [v[2], v[3]]], ['fps', v[4] & 1 && M[v[0]] ? M[v[0]] : String(v[0])], ['offSpeed', v[4] & 4 ? v[1] : 0]]; },
       '10.0': () => [['codec', [v[0], v[1]]]],
@@ -144,7 +146,7 @@
         contrast: () => P.cmd.contrast(a[0], a[1]), hueSat: () => P.cmd.hueSat(a[0], a[1]), lumaMix: () => P.cmd.lumaMix(a[0]),
         resetColor: () => P.cmd.resetColor(), tools: () => P.cmd.displayTools(a[0]), zebraLevel: () => P.cmd.zebraLevel(a[0]),
         peakingLevel: () => P.cmd.peakingLevel(a[0]), colorBars: () => P.cmd.colorBars(a[0]), codec: () => P.cmd.codec(a[0], a[1]),
-        dynamicRange: () => P.cmd.dynamicRange(a[0]), sharpening: () => P.packet(1, 8, P.T.int8, [a[0]]), displayLut: () => P.packet(1, 15, P.T.int8, [a[0], a[1] ? 1 : 0]), audio: () => P.cmd.inputLevels(a[0], a[1]),
+        dynamicRange: () => P.cmd.dynamicRange(a[0]), sharpening: () => P.packet(1, 8, P.T.int8, [a[0]]), overlays33: () => P.cmd.overlays33(a[0], a[1], a[2], a[3]), brightness: () => P.cmd.brightness(a[0]), tcSource: () => P.cmd.tcSource(a[0]), displayLut: () => P.packet(1, 15, P.T.int8, [a[0], a[1] ? 1 : 0]), audio: () => P.cmd.inputLevels(a[0], a[1]),
         headphones: () => P.cmd.headphones(a[0]), speaker: () => P.cmd.speaker(a[0]), audioInput: () => P.cmd.audioInput(a[0]), phantom: () => P.cmd.phantom(a[0]),
       };
       if (action === 'monitor') {
@@ -372,6 +374,11 @@
         } else if (action === 'resolution') {
           await this.req('PUT', '/system/format', { recordResolution: { width: a[0], height: a[1] } });
           this.onUpdate('res', [a[0], a[1]]);
+        } else if (action === 'overlays33') {
+          const R = ['', '2.40:1', '2.39:1', '2.35:1', '1.85:1', '16:9', '14:9', '4:3', '2:1', '4:5', '1:1'];
+          if (a[0]) await this.req('PUT', '/monitoring/frameGuideRatio', { ratio: R[a[0]] });
+          await this.req('PUT', '/monitoring/safeAreaPercent', { percent: a[2] });
+          await this.req('PUT', '/monitoring/frameGrids', { frameGrids: ['Thirds', 'Crosshair', 'Dot', 'Horizon'].filter((_, i) => a[3] & (1 << i)) });
         } else if (action === 'sharpening') {
           await this.req('PUT', '/video/detailSharpening', { enabled: a[0] > 0 });
           if (a[0] > 0) await this.req('PUT', '/video/detailSharpeningLevel', { level: ['', 'Low', 'Medium', 'High'][a[0]] });

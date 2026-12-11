@@ -252,12 +252,14 @@
   #recWho span.on{background:var(--rec);color:#fff;animation:recGlow 1.4s ease-in-out infinite}
   .chip.rec{background:var(--rec)!important;color:#fff!important;border-color:var(--rec)!important;animation:recGlow 1.4s ease-in-out infinite}
   #mediaGrid button{cursor:default}
+  .grid.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sw8{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 </style>
 </head>
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v34</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v35</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -308,8 +310,8 @@
     <div class="card">
       <div id="tally"></div>
       <div class="tcgrid">
-        <div class="tcbox main"><small>TIMECODE DA CÂMERA</small><b id="tc">--:--:--:--</b></div>
-        <div class="tcbox"><small>HORA DO DIA</small><b id="tod">--:--:--</b></div>
+        <div class="tcbox main"><small>TC DE GRAVAÇÃO (CÂMERA)</small><b id="tc">--:--:--:--</b></div>
+        <div class="tcbox"><small>TC HORA DO DIA</small><b id="tod">--:--:--:--</b></div>
         <div class="tcbox"><small>DURAÇÃO DO CLIPE</small><b id="clipDur">--:--:--</b></div>
       </div>
       <div id="recWho"></div>
@@ -451,23 +453,31 @@
       <p class="hint">Escolha a saída e ligue ou desligue cada função. "Todas" muda em todas as saídas de uma vez. ⓡ = só pela conexão de rede.</p>
     </div>
     <div class="card">
-      <h2>Ajustes gerais</h2>
-      <div class="row"><label>Nível zebra</label><input type="range" id="zebraLvl" min="0.5" max="1" step="0.05" value="0.95"><span class="val" id="vZebra">95%</span></div>
-      <div class="row"><label>Peaking</label><input type="range" id="peakLvl" min="0" max="1" step="0.05" value="0.5"><span class="val" id="vPeak">50%</span></div>
-      <div class="row"><label>Modo do foco</label>
-        <select id="faMode" class="sel"><option value="0">Peaking</option><option value="1">Linhas coloridas</option></select>
-        <select id="faColor" class="sel"><option value="0">Vermelho</option><option value="1">Verde</option><option value="2">Azul</option><option value="3">Branco</option><option value="4">Preto</option></select></div>
-      <div class="row"><label>Guia de quadro</label>
-        <select id="fgRatio" class="sel" style="flex:1">
-          <option value="0|1.78:1">HDTV 16:9</option><option value="1|4:3">4:3</option><option value="2|2.40:1">2.40:1</option>
-          <option value="3|2.39:1">2.39:1</option><option value="4|2.35:1">2.35:1</option><option value="5|1.85:1">1.85:1</option></select></div>
-      <div class="row"><label>Grades ⓡ</label>
-        <span class="toggle"><input type="checkbox" class="grid-opt" value="Thirds" id="gT"><label for="gT">Terços</label></span>
-        <span class="toggle"><input type="checkbox" class="grid-opt" value="Crosshair" id="gC"><label for="gC">Cruz</label></span>
-        <span class="toggle"><input type="checkbox" class="grid-opt" value="Dot" id="gD"><label for="gD">Ponto</label></span>
-        <span class="toggle"><input type="checkbox" class="grid-opt" value="Horizon" id="gH"><label for="gH">Horizonte</label></span></div>
-      <div class="row"><label>Área segura ⓡ</label><input type="range" id="safePct" min="50" max="100" step="1" value="90"><span class="val" id="vSafe">90%</span></div>
+      <h2>Focus assist</h2>
+      <div class="grid tiles g2" id="faMode"><button data-v="0">Peaking</button><button data-v="1">Linhas coloridas</button></div>
+      <h2 style="margin-top:12px">Cor das linhas</h2>
+      <div class="grid tiles" id="faColor" style="grid-template-columns:repeat(5,minmax(0,1fr))"><button data-v="0"><i class="sw8" style="background:#ff3b3b"></i>Verm.</button><button data-v="1"><i class="sw8" style="background:#2fd35f"></i>Verde</button><button data-v="2"><i class="sw8" style="background:#3b82ff"></i>Azul</button><button data-v="3"><i class="sw8" style="background:#fff"></i>Branco</button><button data-v="4"><i class="sw8" style="background:#000;border:1px solid #888"></i>Preto</button></div>
+      <div class="knob"><div class="kh"><span>Nível do focus assist</span><b id="vPeak">50%</b></div><div class="kr"><button class="stp" id="peakLvlM">−</button><input type="range" id="peakLvl" min="0" max="100" step="5" value="50"><button class="stp" id="peakLvlP">+</button></div></div>
+    </div>
+    <div class="card">
+      <h2>Zebra</h2>
+      <div class="knob"><div class="kh"><span>Nível da zebra</span><b id="vZebra">95%</b></div><div class="kr"><button class="stp" id="zebraLvlM">−</button><input type="range" id="zebraLvl" min="50" max="100" step="5" value="95"><button class="stp" id="zebraLvlP">+</button></div></div>
+    </div>
+    <div class="card">
+      <h2>Frame guide</h2>
+      <div class="grid tiles" id="fgGrid" style="grid-template-columns:repeat(4,minmax(0,1fr))"></div>
+      <div class="knob"><div class="kh"><span>Opacidade das guias</span><b id="vFgOp">100%</b></div><div class="kr"><button class="stp" id="fgOpM">−</button><input type="range" id="fgOp" min="0" max="100" step="5" value="100"><button class="stp" id="fgOpP">+</button></div></div>
+      <div class="knob"><div class="kh"><span>Safe area guide</span><b id="vSafe">Off</b></div><div class="kr"><button class="stp" id="safePctM">−</button><input type="range" id="safePct" min="0" max="100" step="1" value="0"><button class="stp" id="safePctP">+</button></div></div>
+      <h2 style="margin-top:12px">Grades</h2>
+      <div class="swgrid" id="gridSw"><label class="sw"><small>Terços</small><input type="checkbox" data-bit="1" value="Thirds"><i></i></label><label class="sw"><small>Cruz</small><input type="checkbox" data-bit="2" value="Crosshair"><i></i></label><label class="sw"><small>Ponto central</small><input type="checkbox" data-bit="4" value="Dot"><i></i></label><label class="sw"><small>Horizonte</small><input type="checkbox" data-bit="8" value="Horizon"><i></i></label></div>
+    </div>
+    <div class="card">
+      <h2>Tela</h2>
+      <div class="knob"><div class="kh"><span>Brilho da tela</span><b id="vBright">50%</b></div><div class="kr"><button class="stp" id="brightM">−</button><input type="range" id="bright" min="0" max="100" step="5" value="50"><button class="stp" id="brightP">+</button></div></div>
+      <h2 style="margin-top:12px">Timecode mostrado</h2>
+      <div class="grid tiles g2" id="tcSrc"><button data-v="1">Timecode</button><button data-v="0">Clip</button></div>
       <div class="row"><button id="barsBtn">Barras de cor (5s)</button></div>
+      <p class="hint">Não existem no protocolo da câmera (só pelo menu dela): status text (medidores ou codec/resolução), anamorphic de-squeeze, brilho do viewfinder separado, EVF smooth motion e focus chart. O brilho acima vale para a tela da câmera.</p>
     </div>
   </section>
 
@@ -604,9 +614,9 @@
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=34"></script>
-<script src="outputs.js?v=34"></script>
-<script src="transports.js?v=34"></script>
-<script src="app.js?v=34"></script>
+<script src="protocol.js?v=35"></script>
+<script src="outputs.js?v=35"></script>
+<script src="transports.js?v=35"></script>
+<script src="app.js?v=35"></script>
 </body>
 </html>

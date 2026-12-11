@@ -107,6 +107,8 @@
     colorBars: (sec) => packet(4, 4, T.int8, sec),
     overlays: (flags, displays = 0x1f) => packet(3, 0, T.int16, [flags, displays]), // 0x1 status, 0x2 guias, 0x4 clean feed
     frameGuideStyle: (v) => packet(3, 1, T.int8, v),
+    overlays33: (style, opacity, safe, grids) => packet(3, 3, T.int8, [style, opacity, safe, grids]), // 3.3 (Camera 4.0+)
+    brightness: (v) => packet(4, 0, T.fixed16, v), tcSource: (v) => packet(4, 7, T.int8, [v]),
     lift: (r, g, b, y) => packet(8, 0, T.fixed16, [r, g, b, y]),
     gamma: (r, g, b, y) => packet(8, 1, T.fixed16, [r, g, b, y]),
     gain: (r, g, b, y) => packet(8, 2, T.fixed16, [r, g, b, y]),

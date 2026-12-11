@@ -144,6 +144,12 @@
       case 'codec': if (Array.isArray(v)) markCodec(v[0], v[1]); break;
       case 'res': drawRes(); break;
       case 'sharp': markSel('sharpGrid', String(v)); break;
+      case 'ovl': mon.ovl = v.slice(); showOvl(); break;
+      case 'bright': $('bright').value = Math.round(v * 100); $('vBright').textContent = Math.round(v * 100) + '%'; break;
+      case 'zebraLvl': $('zebraLvl').value = Math.round(v * 100); $('vZebra').textContent = Math.round(v * 100) + '%'; break;
+      case 'peakLvl': $('peakLvl').value = Math.round(v * 100); $('vPeak').textContent = Math.round(v * 100) + '%'; break;
+      case 'fa': mon.fa = v.slice(); markSel('faMode', String(v[0])); markSel('faColor', String(v[1])); break;
+      case 'tcsrc': markSel('tcSrc', String(v)); break;
       case 'dlut': $('dlutSw').checked = !!v.on; state.dlutSel = v.sel; break;
       case 'media': drawMedia(v); break;
       case 'supported': drawRes(); break;
@@ -542,12 +548,29 @@
     $('peakBtn').classList.toggle('sel', !!peakAll);
   }
   $('peakBtn').onclick = () => { const cam = viewCam(); if (!cam) return; const outs = cam.outputs || []; const allOn = outs.every((o) => monOn(cam, o, 'focusAssist')); outs.forEach((o) => setMon(o, 'focusAssist', !allOn)); };
-  $('faMode').onchange = $('faColor').onchange = () => act('focusAssistMode', +$('faMode').value, +$('faColor').value);
-  $('fgRatio').onchange = () => { const [n, r] = $('fgRatio').value.split('|'); act('frameGuideRatio', +n, r); };
-  document.querySelectorAll('.grid-opt').forEach((c) => c.onchange = () => act('frameGrids', [...document.querySelectorAll('.grid-opt:checked')].map((x) => x.value)));
-  $('safePct').oninput = (e) => { $('vSafe').textContent = e.target.value + '%'; actThrottled('safe', 'safeArea', () => [+e.target.value]); };
-  $('zebraLvl').oninput = (e) => { $('vZebra').textContent = Math.round(e.target.value * 100) + '%'; actThrottled('zebra', 'zebraLevel', () => [+e.target.value]); };
-  $('peakLvl').oninput = (e) => { $('vPeak').textContent = Math.round(e.target.value * 100) + '%'; actThrottled('peak', 'peakingLevel', () => [+e.target.value]); };
+  // ---- Ajustes de monitor (focus assist, zebra, frame guide, tela) ----
+  const mon = { fa: [0, 0], ovl: [0, 100, 0, 0] };
+  const sendFa = () => act('focusAssistMode', mon.fa[0], mon.fa[1]);
+  $('faMode').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v == null) return; mon.fa[0] = +v; markSel('faMode', v); sendFa(); };
+  $('faColor').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v == null) return; mon.fa[1] = +v; markSel('faColor', v); sendFa(); };
+  const FG = [['Off', 0], ['2.4:1', 1], ['2.39:1', 2], ['2.35:1', 3], ['1.85:1', 4], ['16:9', 5], ['14:9', 6], ['4:3', 7], ['2:1', 8], ['4:5', 9], ['1:1', 10]];
+  $('fgGrid').innerHTML = FG.map(([n, v]) => `<button data-v="${v}">${n}</button>`).join('');
+  const sendOvl = () => actThrottled('ovl', 'overlays33', () => mon.ovl.slice(), 120);
+  function showOvl() {
+    const [st, op, sa, gr] = mon.ovl; markSel('fgGrid', String(st));
+    $('fgOp').value = op; $('vFgOp').textContent = op + '%'; $('safePct').value = sa; $('vSafe').textContent = sa ? sa + '%' : 'Off';
+    document.querySelectorAll('#gridSw input').forEach((c) => c.checked = !!(gr & +c.dataset.bit));
+  }
+  $('fgGrid').onclick = (e) => { const v = e.target.dataset.v; if (v == null) return; mon.ovl[0] = +v; showOvl(); sendOvl(); };
+  $('fgOp').oninput = (e) => { mon.ovl[1] = +e.target.value; showOvl(); sendOvl(); };
+  $('safePct').oninput = (e) => { mon.ovl[2] = +e.target.value; showOvl(); sendOvl(); };
+  document.querySelectorAll('#gridSw input').forEach((c) => c.onchange = () => { mon.ovl[3] = [...document.querySelectorAll('#gridSw input:checked')].reduce((n, x) => n | +x.dataset.bit, 0); sendOvl(); });
+  $('zebraLvl').oninput = (e) => { $('vZebra').textContent = e.target.value + '%'; actThrottled('zebra', 'zebraLevel', () => [e.target.value / 100]); };
+  $('peakLvl').oninput = (e) => { $('vPeak').textContent = e.target.value + '%'; actThrottled('peak', 'peakingLevel', () => [e.target.value / 100]); };
+  $('bright').oninput = (e) => { $('vBright').textContent = e.target.value + '%'; actThrottled('bright', 'brightness', () => [e.target.value / 100]); };
+  $('tcSrc').onclick = (e) => { const v = e.target.dataset.v; if (v == null) return; markSel('tcSrc', v); act('tcSource', +v); };
+  for (const id of ['fgOp', 'safePct', 'zebraLvl', 'peakLvl', 'bright']) { wireStep($(id + 'M'), $(id), -1); wireStep($(id + 'P'), $(id), 1); }
+  showOvl();
   $('barsBtn').onclick = $('qBars').onclick = () => act('colorBars', 5);
 
   // ---------- Gravação (configurações) ----------
@@ -940,11 +963,12 @@
   // Hora do dia, duração do clipe e quem está gravando
   const hms = (sec) => [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((x) => String(x).padStart(2, '0')).join(':');
   setInterval(() => {
-    $('tod').textContent = new Date().toLocaleTimeString('pt-BR', { hour12: false });
+    const now = new Date(), fr = Math.round(parseFloat(viewCam()?.state?.fps || 24)) || 24;
+    $('tod').textContent = [now.getHours(), now.getMinutes(), now.getSeconds(), Math.floor(now.getMilliseconds() / 1000 * fr)].map((x) => String(x).padStart(2, '0')).join(':');
     const c = viewCam(); $('clipDur').textContent = c?.recStart ? hms(Math.floor((Date.now() - c.recStart.t) / 1000)) : '--:--:--';
     const who = $('recWho'), html = state.cams.map((k) => `<span class="${k.state?.recording ? 'on' : ''}">${k.state?.recording ? '● REC' : '■'} ${k.name.replace(/</g, '&lt;')}</span>`).join('');
     if (who.innerHTML !== html) who.innerHTML = html;
-  }, 500);
+  }, 40);
   // Destaque rápido quando um valor da barra muda
   const hudLast = {};
   setInterval(() => { document.querySelectorAll('#hud b').forEach((b) => { const v = b.textContent; if (hudLast[b.id] !== undefined && hudLast[b.id] !== v) { b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); } hudLast[b.id] = v; }); }, 160);

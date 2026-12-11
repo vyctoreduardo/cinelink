@@ -547,5 +547,7 @@
   $('addDemo').onclick = () => addCam(new T.DemoCam(log, ++demoN));
   if (!navigator.bluetooth) $('nobt').hidden = false;
   if (location.hash === '#demo') addCam(new T.DemoCam(log, ++demoN));
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
+  // recarrega uma vez quando uma versão nova do app assume
+  if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!window.__reloaded) { window.__reloaded = true; location.reload(); } });
 })();

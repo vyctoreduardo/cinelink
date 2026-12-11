@@ -20,7 +20,7 @@
       '1.13': () => [['gainDb', v[0]]],
       '1.14': () => [['iso', v[0]]],
       '10.1': () => [['recording', v[0] === 2]],
-      '1.9': () => { const M = { 24: '23.98', 30: '29.97', 48: '47.95', 60: '59.94' }; return [['fmt', v.slice()], ['fps', v[4] & 1 && M[v[0]] ? M[v[0]] : String(v[0])], ['offSpeed', v[4] & 4 ? v[1] : 0]]; },
+      '1.9': () => { const M = { 24: '23.98', 30: '29.97', 48: '47.95', 60: '59.94' }; return [['fmt', v.slice()], ['res', [v[2], v[3]]], ['fps', v[4] & 1 && M[v[0]] ? M[v[0]] : String(v[0])], ['offSpeed', v[4] & 4 ? v[1] : 0]]; },
       '10.0': () => [['codec', [v[0], v[1]]]],
       '1.7': () => [['dr', v[0]]],
       '1.0': () => [['fps', v[1] ? (v[0] === 24 ? '23.98' : v[0] === 30 ? '29.97' : v[0] === 60 ? '59.94' : v[0]) : String(v[0])]],
@@ -132,10 +132,20 @@
       if (action === 'record') this.onUpdate('recording', !!a[0]);
       if (action === 'fps') {
         // a = [fpsTexto, sensorFps (0 = off-speed desligado)]. Precisa do formato atual (largura/altura) que a câmera informa no 1.9.
-        if (!this.fmt) { this.log('·', `${this.name}: a câmera ainda não informou o formato, tente de novo em instantes`); return; }
         const f = parseFloat(a[0]), base = Math.round(f), m = f % 1 ? 1 : 0, off = +a[1] || 0;
+        if (!this.fmt && a[2] && a[3]) this.fmt = [base, 0, a[2], a[3], 0];
+        if (!this.fmt) { this.log('·', `${this.name}: a câmera ainda não informou o formato, tente de novo em instantes`); return; }
+        this.fmt = [base, off, this.fmt[2], this.fmt[3], ((this.fmt[4] || 0) & ~0b111) | m | (off ? 4 : 0)];
         let flags = (this.fmt[4] || 0) & ~0b111; flags |= m; if (off) flags |= 4;
         map.fps = () => P.cmd.recordingFormat(base, off || 0, this.fmt[2], this.fmt[3], flags);
+      }
+      if (action === 'resolution') {
+        // a = [largura, altura, fpsTexto]
+        const f = parseFloat(a[2] || 24), base = Math.round(f) || 24;
+        if (!this.fmt) this.fmt = [base, 0, a[0], a[1], f % 1 ? 1 : 0];
+        this.fmt = [this.fmt[0], this.fmt[1], a[0], a[1], this.fmt[4]];
+        const fm = this.fmt.slice(); map.resolution = () => P.cmd.recordingFormat(...fm);
+        this.onUpdate('res', [a[0], a[1]]);
       }
       if (action === 'focusAssistMode') map.focusAssistMode = () => P.packet(4, 5, P.T.int8, [a[0], a[1]]);
       if (action === 'frameGuideRatio') map.frameGuideRatio = () => P.cmd.frameGuideStyle(a[0]);
@@ -158,6 +168,11 @@
   // ---------------- Rede (REST API, firmware 8.6+) ----------------
   const BRAW_REST = { 0: 'BRaw:Q0', 1: 'BRaw:Q5', 2: 'BRaw:3_1', 3: 'BRaw:5_1', 4: 'BRaw:8_1', 5: 'BRaw:12_1', 7: 'BRaw:Q1', 8: 'BRaw:Q3' };
   const PRORES_REST = { 0: 'ProRes:HQ', 1: 'ProRes:422', 2: 'ProRes:LT', 3: 'ProRes:Proxy' };
+  function codecFromRest(str) {
+    for (const [v, n] of Object.entries(BRAW_REST)) if (n.toLowerCase() === String(str).toLowerCase()) return [3, +v];
+    for (const [v, n] of Object.entries(PRORES_REST)) if (n.toLowerCase() === String(str).toLowerCase()) return [2, +v];
+    return null;
+  }
   class RestCam {
     constructor(host, log) {
       this.kind = 'Rede'; this.log = log; this.onUpdate = () => {}; this.onClose = () => {};
@@ -191,7 +206,8 @@
         pull('/video/iso', (d) => this.handle('/video/iso', d)), pull('/system/format', (d) => this.handle('/system/format', d)), pull('/video/gain', (d) => this.handle('/video/gain', d)), pull('/video/whiteBalance', (d) => this.handle('/video/whiteBalance', d)),
         pull('/video/whiteBalanceTint', (d) => this.handle('/video/whiteBalanceTint', d)), pull('/video/shutter', (d) => this.handle('/video/shutter', d)),
         pull('/lens/iris', (d) => this.handle('/lens/iris', d)), pull('/lens/focus', (d) => this.handle('/lens/focus', d)),
-        pull('/lens/zoom', (d) => this.handle('/lens/zoom', d)), pull('/transports/0/record', (d) => this.handle('/transports/0/record', d)),
+        pull('/lens/zoom', (d) => this.handle('/lens/zoom', d)),
+        pull('/system/supportedFormats', (d) => { if (Array.isArray(d?.supportedFormats)) this.onUpdate('supported', d.supportedFormats.map((x) => ({ w: x.recordResolution?.width, h: x.recordResolution?.height, codecs: x.codecs || [] }))); }), pull('/transports/0/record', (d) => this.handle('/transports/0/record', d)),
       ]);
       this.openSocket();
     }
@@ -201,7 +217,7 @@
         this.ws = ws;
         ws.onopen = () => ws.send(JSON.stringify({ type: 'request', data: { action: 'subscribe', properties: [
           '/transports/0/record', '/transports/0/timecode', '/slates/nextClip', '/lens/focus', '/lens/iris', '/lens/zoom', '/video/iso', '/video/gain', '/video/whiteBalance',
-          '/video/whiteBalanceTint', '/video/shutter', '/colorCorrection/lift', '/colorCorrection/gamma', '/colorCorrection/gain', '/colorCorrection/offset'] } }));
+          '/video/whiteBalanceTint', '/video/shutter', '/colorCorrection/lift', '/colorCorrection/gamma', '/colorCorrection/gain', '/colorCorrection/offset', '/system/format'] } }));
         ws.onmessage = (ev) => {
           try {
             const m = JSON.parse(ev.data);
@@ -223,7 +239,7 @@
         case '/lens/iris': u('iris', d.normalised); if (d.apertureNumber) u('fstop', d.apertureNumber / 100); else if (d.apertureStop != null) u('fstop', Math.sqrt(2 ** d.apertureStop)); break;
         case '/lens/zoom': u('zoom', d.normalised); break;
         case '/video/iso': u('iso', d.iso); break;
-        case '/system/format': if (d.frameRate) u('fps', String(d.frameRate).replace(/\.00$/, '')); u('offSpeed', d.offSpeedEnabled ? +d.offSpeedFrameRate || 0 : 0); break;
+        case '/system/format': if (d.recordResolution?.width) u('res', [d.recordResolution.width, d.recordResolution.height]); if (d.codec) { const k = codecFromRest(d.codec); if (k) u('codec', k); } if (d.frameRate) u('fps', String(d.frameRate).replace(/\.00$/, '')); u('offSpeed', d.offSpeedEnabled ? +d.offSpeedFrameRate || 0 : 0); break;
         case '/video/gain': u('gainDb', d.gain); break;
         case '/video/whiteBalance': u('wb', d.whiteBalance); break;
         case '/video/whiteBalanceTint': u('tint', d.whiteBalanceTint); break;
@@ -289,6 +305,9 @@
           const off = +a[1] || 0;
           await this.req('PUT', '/system/format', { frameRate: String(a[0]), offSpeedEnabled: !!off, ...(off ? { offSpeedFrameRate: off } : {}) });
           this.onUpdate('fps', String(a[0])); this.onUpdate('offSpeed', off);
+        } else if (action === 'resolution') {
+          await this.req('PUT', '/system/format', { recordResolution: { width: a[0], height: a[1] } });
+          this.onUpdate('res', [a[0], a[1]]);
         } else if (action === 'codec') {
           const [c, v] = a; const s = c === 3 ? BRAW_REST[v] : PRORES_REST[v];
           if (s) { await this.req('PUT', '/system/codecFormat', { codec: s }); this.onUpdate('codec', [c, v]); }
@@ -333,7 +352,7 @@
         record: () => { this.rec = a[0]; u('recording', a[0]); },
         monitor: () => u('mon', { out: a[0], key: a[1], on: a[2] }), focus: () => u('focus', a[0]), iris: () => u('iris', a[0]), fstop: () => u('fstop', a[0]),
         iso: () => u('iso', a[0]), gainDb: () => u('gainDb', a[0]), wb: () => { u('wb', a[0]); u('tint', a[1]); },
-        fps: () => { u('fps', String(a[0])); u('offSpeed', +a[1] || 0); }, codec: () => u('codec', a), dynamicRange: () => u('dr', a[0]),
+        fps: () => { u('fps', String(a[0])); u('offSpeed', +a[1] || 0); }, resolution: () => u('res', [a[0], a[1]]), codec: () => u('codec', [a[0], a[1]]), dynamicRange: () => u('dr', a[0]),
         shutterAngle: () => u('shutter', a[0] + '°'), shutterSpeed: () => u('shutter', '1/' + a[0]),
       }[action] || (() => {}))();
     }

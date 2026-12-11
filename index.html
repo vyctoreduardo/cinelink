@@ -237,13 +237,14 @@
   nav{scroll-padding:0 24px}
   nav button{white-space:nowrap}
   #hud b{text-overflow:clip}
+  #resGrid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}#resGrid button{display:flex;flex-direction:column;align-items:center;gap:2px}#resGrid small{font-size:10px;font-weight:500;opacity:.75}
   #codecFam{grid-template-columns:repeat(2,minmax(0,1fr))}#codecGrid{grid-template-columns:repeat(4,minmax(0,1fr))}#aType{grid-template-columns:repeat(2,minmax(0,1fr))}
 </style>
 </head>
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v26</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v27</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -475,7 +476,9 @@
         <button data-codec="3,3">BRAW 5:1</button><button data-codec="3,4">BRAW 8:1</button><button data-codec="3,5">BRAW 12:1</button>
         <button data-codec="2,0">ProRes HQ</button><button data-codec="2,1">ProRes 422</button><button data-codec="2,2">ProRes LT</button><button data-codec="2,3">ProRes Proxy</button>
       </div>
-      <p class="hint">A câmera recusa codecs que o modelo não suporta.</p>
+      <h2 style="margin-top:14px">Resolução</h2>
+      <div class="grid tiles res" id="resGrid"></div>
+      <p class="hint">Ao trocar para ProRes o app desce a resolução para Ultra HD sozinho (ProRes não grava em 6K). A câmera recusa combinações que o modelo não suporta.</p>
     </div>
   </section>
 
@@ -574,9 +577,9 @@
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=26"></script>
-<script src="outputs.js?v=26"></script>
-<script src="transports.js?v=26"></script>
-<script src="app.js?v=26"></script>
+<script src="protocol.js?v=27"></script>
+<script src="outputs.js?v=27"></script>
+<script src="transports.js?v=27"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>

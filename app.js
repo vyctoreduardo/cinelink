@@ -136,6 +136,8 @@
       case 'recording': drawCams(); break;
       case 'fps': showFps(String(v)); break;
       case 'codec': if (Array.isArray(v)) markCodec(v[0], v[1]); break;
+      case 'res': drawRes(); break;
+      case 'supported': drawRes(); break;
       case 'dr': document.querySelectorAll('[data-dr]').forEach((x) => x.classList.toggle('sel', +x.dataset.dr === +v)); break;
       case 'offSpeed': showOff(+v || 0); break;
       case 'timecode': $('tc').textContent = v; break;
@@ -546,10 +548,49 @@
   });
   const famVar = { 3: 2, 2: 0 }; // última qualidade usada em cada família (BRAW 3:1, ProRes HQ)
   function markCodec(c, v) {
-    famVar[c] = v; state.lastCodec = [c, v]; showFam(c);
+    famVar[c] = v; state.lastCodec = [c, v]; showFam(c); if (typeof drawRes === 'function') drawRes();
     document.querySelectorAll('[data-codec]').forEach((x) => x.classList.toggle('sel', x.dataset.codec === c + ',' + v));
   }
-  function sendCodec(c, v) { act('codec', c, v); markCodec(c, v); }
+  // Resoluções por família de codec (tabela por modelo; pela rede usa a lista que a própria câmera informa)
+  const RES6K = { 3: [['6K', 6144, 3456], ['6K 2.4:1', 6144, 2560], ['5.7K 17:9', 5744, 3024], ['4K DCI', 4096, 2160], ['3.7K 6:5A', 3728, 3104], ['2.8K 17:9', 2868, 1512]],
+    2: [['4K DCI', 4096, 2160], ['Ultra HD', 3840, 2160], ['HD', 1920, 1080]] };
+  const RES4K = { 3: [['4K DCI', 4096, 2160], ['4K 2.4:1', 4096, 1720], ['Ultra HD', 3840, 2160], ['2.8K 4:3A', 2880, 2160], ['2.6K 16:9', 2688, 1512], ['HD', 1920, 1080]],
+    2: [['4K DCI', 4096, 2160], ['Ultra HD', 3840, 2160], ['HD', 1920, 1080]] };
+  const RES_NAME = { '6144x3456': '6K', '6144x2560': '6K 2.4:1', '5744x3024': '5.7K 17:9', '4096x2160': '4K DCI', '3840x2160': 'Ultra HD', '1920x1080': 'HD', '3728x3104': '3.7K 6:5A', '2868x1512': '2.8K 17:9', '4096x1720': '4K 2.4:1', '2880x2160': '2.8K 4:3A', '2688x1512': '2.6K 16:9', '6048x4032': '6K 3:2', '6048x2520': '6K 2.4:1', '4832x2032': '4.8K 2.4:1' };
+  function resList(fam) {
+    const c = viewCam(), sup = c?.state?.supported;
+    if (Array.isArray(sup) && sup.length) {
+      const pre = fam === 3 ? 'braw' : 'prores', seen = new Set(), out = [];
+      for (const x of sup) if (x.w && x.codecs.some((k) => String(k).toLowerCase().startsWith(pre)) && !seen.has(x.w + 'x' + x.h)) { seen.add(x.w + 'x' + x.h); out.push([RES_NAME[x.w + 'x' + x.h] || `${x.w}×${x.h}`, x.w, x.h]); }
+      if (out.length) return out;
+    }
+    const m = (c?.model || c?.name || '') + '';
+    return (/4k/i.test(m) && !/6k/i.test(m) ? RES4K : RES6K)[fam];
+  }
+  const curFam = () => +(document.querySelector('#codecFam .sel')?.dataset.fam || 3);
+  function drawRes() {
+    const fam = curFam(), cur = viewCam()?.state?.res;
+    $('resGrid').innerHTML = '';
+    for (const [n, w, h] of resList(fam)) {
+      const b = document.createElement('button'); b.innerHTML = `<span>${n}</span><small>${w} × ${h}</small>`;
+      b.classList.toggle('sel', !!cur && cur[0] === w && cur[1] === h);
+      b.onclick = () => { act('resolution', w, h, fpsUi.fps); if (fam === 3) lastBrawRes = [w, h]; };
+      $('resGrid').appendChild(b);
+    }
+  }
+  let lastBrawRes = null;
+  function sendCodec(c, v) {
+    const prevFam = state.lastCodec?.[0], cur = viewCam()?.state?.res, list = resList(c);
+    const fits = cur && list.some(([, w, h]) => w === cur[0] && h === cur[1]);
+    markCodec(c, v); drawRes();
+    const needSeq = cur ? !fits : (c === 2 || (prevFam != null && prevFam !== c));
+    if (!needSeq) { act('codec', c, v); return; }
+    // Troca de família: passa por 4K DCI (vale nos dois), troca o codec e vai para a resolução padrão da família
+    const tgt = c === 2 ? (list.find(([n]) => n === 'Ultra HD') || list[0]) : (lastBrawRes ? ['', ...lastBrawRes] : list.find(([n]) => n === '4K DCI') || list[0]);
+    act('resolution', 4096, 2160, fpsUi.fps);
+    setTimeout(() => act('codec', c, v), 350);
+    setTimeout(() => act('resolution', tgt[1], tgt[2], fpsUi.fps), 800);
+  }
   document.querySelectorAll('[data-codec]').forEach((b) => b.onclick = () => { const [c, v] = b.dataset.codec.split(',').map(Number); sendCodec(c, v); });
   const sendAudio = () => { $('vAL').textContent = Math.round($('aL').value * 100) + '%'; $('vAR').textContent = Math.round($('aR').value * 100) + '%'; actThrottled('aud', 'audio', () => [+$('aL').value, +$('aR').value]); };
   $('aL').oninput = $('aR').oninput = sendAudio;
@@ -592,7 +633,7 @@
     });
   }
   $('codecFam').onclick = (e) => { const f = e.target.dataset.fam; if (f) sendCodec(+f, famVar[f]); };
-  showFam(3);
+  showFam(3); setTimeout(drawRes, 0);
 
   // ---------- Gaveta (toque na barra de status) ----------
   const sheet = { card: null, ph: null, btn: null };

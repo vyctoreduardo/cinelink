@@ -144,6 +144,9 @@
       case 'codec': if (Array.isArray(v)) markCodec(v[0], v[1]); break;
       case 'res': drawRes(); break;
       case 'sharp': markSel('sharpGrid', String(v)); break;
+      case 'audSrc': aud.src[v.ch] = v.input; drawAud(); break;
+      case 'audPh': aud.ph[v.ch] = !!v.on; drawAud(); break;
+      case 'audInputs': drawAud(); break;
       case 'ovl': mon.ovl = v.slice(); showOvl(); break;
       case 'bright': $('bright').value = Math.round(v * 100); $('vBright').textContent = Math.round(v * 100) + '%'; break;
       case 'zebraLvl': $('zebraLvl').value = Math.round(v * 100); $('vZebra').textContent = Math.round(v * 100) + '%'; break;
@@ -630,8 +633,38 @@
   const lvl = (id, vid, action) => { $(id).oninput = (e) => { $(vid).textContent = Math.round(e.target.value * 100) + '%'; actThrottled(action, action, () => [+e.target.value]); }; };
   lvl('aHp', 'vHp', 'headphones'); lvl('aSp', 'vSp', 'speaker');
   wireStep($('hpM'), $('aHp'), -1); wireStep($('hpP'), $('aHp'), 1); wireStep($('spM'), $('aSp'), -1); wireStep($('spP'), $('aSp'), 1);
-  $('aType').onclick = (e) => { const v = e.target.dataset.v; if (v == null) return; act('audioInput', +v); markSel('aType', v); };
-  $('aPh').onchange = (e) => act('phantom', e.target.checked);
+  // ---- Fonte de áudio por canal ----
+  const SRC = ['Camera - Left', 'Camera - Right', 'Camera - Mono', 'XLR1 - Mic', 'XLR1 - Line', 'XLR2 - Mic', 'XLR2 - Line',
+    '3.5mm Left - Line', '3.5mm Right - Line', '3.5mm Mono - Line', '3.5mm Left - Mic', '3.5mm Right - Mic', '3.5mm Mono - Mic', 'None'];
+  const SRC_PT = (x) => x === 'None' ? 'Desligado' : x.replace('Camera', 'Câmera');
+  const aud = { src: JSON.parse(localStorage.getItem('audSrc') || '["Camera - Left","Camera - Right"]'), ph: [false, false] };
+  const srcList = () => (Array.isArray(viewCam()?.state?.audInputs) && viewCam().state.audInputs.length ? viewCam().state.audInputs : SRC);
+  const xlrMic = (x) => /^XLR\d\s*-\s*Mic/i.test(x);
+  function drawAud() {
+    document.querySelectorAll('.ach').forEach((card) => {
+      const i = +card.dataset.ch, cur = aud.src[i], list = srcList();
+      card.querySelector('.srcName').textContent = SRC_PT(cur);
+      const g = card.querySelector('.srcGrid');
+      g.innerHTML = list.map((x) => `<button data-s="${x}" class="${x === cur ? 'sel' : ''}">${SRC_PT(x)}</button>`).join('');
+      const ok = xlrMic(cur), sw = card.querySelector('.phSw'); sw.classList.toggle('dis', !ok);
+      card.querySelector('.ph').checked = ok && aud.ph[i];
+    });
+  }
+  function setSrc(i, x) {
+    aud.src[i] = x; localStorage.setItem('audSrc', JSON.stringify(aud.src));
+    if (!xlrMic(x)) aud.ph[i] = false;
+    act('audioSource', i, x);
+    // Bluetooth: tipo de entrada geral a partir do Canal 1 (0 interno, 1 linha, 2 mic baixo/3 mic alto)
+    if (i === 0) act('audioInput', /^Camera/.test(x) ? 0 : /Line/.test(x) ? 1 : /Mic/.test(x) ? 3 : 0);
+    drawAud();
+  }
+  document.querySelectorAll('.ach').forEach((card) => {
+    const i = +card.dataset.ch;
+    card.querySelector('.srcGrid').onclick = (e) => { const x = e.target.closest('button')?.dataset.s; if (x) setSrc(i, x); };
+    card.querySelectorAll('.srcstep .stp').forEach((b) => b.onclick = () => { const l = srcList(), k = l.indexOf(aud.src[i]); setSrc(i, l[(k + +b.dataset.d + l.length) % l.length]); });
+    card.querySelector('.ph').onchange = (e) => { aud.ph[i] = e.target.checked; act('phantomCh', i, e.target.checked); act('phantom', aud.ph[0] || aud.ph[1]); };
+  });
+  drawAud();
 
   // ---------- Taxa de quadros ----------
   const FPSL = ['23.98', '24', '25', '29.97', '30', '47.95', '48', '50', '59.94', '60'];

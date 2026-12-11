@@ -254,12 +254,20 @@
   #mediaGrid button{cursor:default}
   .grid.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
   .sw8{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+  .achs{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+  .achs .card{margin-bottom:0}.achs+.hint{margin:10px 2px 12px}
+  .ach .lbl{display:block;font-size:10px;font-weight:800;letter-spacing:1px;color:#9cc3e8;margin:10px 0 6px}
+  .srcstep{display:flex;align-items:center;gap:8px;background:var(--tile);border-radius:8px;padding:6px}
+  .srcstep b{flex:1;text-align:center;font-size:16px}
+  .srcGrid{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:6px}
+  .srcGrid button{min-height:38px;font-size:13px;padding:6px}
+  .sw.dis{opacity:.35;pointer-events:none}
 </style>
 </head>
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v35</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v36</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -521,21 +529,32 @@
 
   <!-- ÁUDIO -->
   <section id="t-audio">
-    <div class="card">
-      <h2>Entrada</h2>
-      <div class="grid tiles" id="aType"><button data-v="0">Mic interno</button><button data-v="1">Linha</button><button data-v="2">Mic baixo</button><button data-v="3">Mic alto</button></div>
-      <div class="swgrid" style="margin-top:12px"><label class="sw"><small>Phantom (48V)</small><input type="checkbox" id="aPh"><i></i></label></div>
+    <div class="achs">
+      <div class="card ach" data-ch="0">
+        <h2>Canal 1 <span class="hint" style="text-transform:none;letter-spacing:0">(esquerdo)</span></h2>
+        <small class="lbl">FONTE</small>
+        <div class="srcstep"><button class="stp" data-d="-1">‹</button><b class="srcName">—</b><button class="stp" data-d="1">›</button></div>
+        <div class="grid tiles srcGrid"></div>
+        <small class="lbl">NÍVEL</small>
+        <div class="knob"><div class="kh"><span>Nível</span><b id="vAL">50%</b></div><div class="kr"><button class="stp" id="aLm">−</button><input type="range" id="aL" min="0" max="1" step="0.01" value="0.5"><button class="stp" id="aLp">+</button></div></div>
+        <div class="swgrid"><label class="sw phSw"><small>Phantom 48V</small><input type="checkbox" class="ph"><i></i></label></div>
+      </div>
+      <div class="card ach" data-ch="1">
+        <h2>Canal 2 <span class="hint" style="text-transform:none;letter-spacing:0">(direito)</span></h2>
+        <small class="lbl">FONTE</small>
+        <div class="srcstep"><button class="stp" data-d="-1">‹</button><b class="srcName">—</b><button class="stp" data-d="1">›</button></div>
+        <div class="grid tiles srcGrid"></div>
+        <small class="lbl">NÍVEL</small>
+        <div class="knob"><div class="kh"><span>Nível</span><b id="vAR">50%</b></div><div class="kr"><button class="stp" id="aRm">−</button><input type="range" id="aR" min="0" max="1" step="0.01" value="0.5"><button class="stp" id="aRp">+</button></div></div>
+        <div class="swgrid"><label class="sw phSw"><small>Phantom 48V</small><input type="checkbox" class="ph"><i></i></label></div>
+      </div>
     </div>
-    <div class="card">
-      <h2>Níveis</h2>
-      <div class="knob"><div class="kh"><span>Canal 1</span><b id="vAL">50%</b></div><div class="kr"><button class="stp" id="aLm">−</button><input type="range" id="aL" min="0" max="1" step="0.01" value="0.5"><button class="stp" id="aLp">+</button></div></div>
-      <div class="knob"><div class="kh"><span>Canal 2</span><b id="vAR">50%</b></div><div class="kr"><button class="stp" id="aRm">−</button><input type="range" id="aR" min="0" max="1" step="0.01" value="0.5"><button class="stp" id="aRp">+</button></div></div>
-    </div>
+    <p class="hint">A fonte por canal e o phantom por canal funcionam pela conexão de rede. Pelo Bluetooth a câmera só aceita o tipo de entrada geral (mic interno, linha, mic) e um phantom para as duas XLR: o app converte a escolha do Canal 1 para isso. O phantom só liga quando a fonte é XLR mic.</p>
     <div class="card">
       <h2>Saídas de áudio</h2>
       <div class="knob"><div class="kh"><span>Fone</span><b id="vHp">50%</b></div><div class="kr"><button class="stp" id="hpM">−</button><input type="range" id="aHp" min="0" max="1" step="0.01" value="0.5"><button class="stp" id="hpP">+</button></div></div>
       <div class="knob"><div class="kh"><span>Alto-falante</span><b id="vSp">50%</b></div><div class="kr"><button class="stp" id="spM">−</button><input type="range" id="aSp" min="0" max="1" step="0.01" value="0.5"><button class="stp" id="spP">+</button></div></div>
-      <p class="hint">Entrada, phantom, fone e alto-falante vão pelo Bluetooth.</p>
+      <p class="hint">Fone e alto-falante vão pelo Bluetooth.</p>
     </div>
   </section>
 
@@ -614,9 +633,9 @@
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=35"></script>
-<script src="outputs.js?v=35"></script>
-<script src="transports.js?v=35"></script>
-<script src="app.js?v=35"></script>
+<script src="protocol.js?v=36"></script>
+<script src="outputs.js?v=36"></script>
+<script src="transports.js?v=36"></script>
+<script src="app.js?v=36"></script>
 </body>
 </html>

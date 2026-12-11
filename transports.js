@@ -273,6 +273,11 @@
         pull('/video/whiteBalanceTint', (d) => this.handle('/video/whiteBalanceTint', d)), pull('/video/shutter', (d) => this.handle('/video/shutter', d)),
         pull('/lens/iris', (d) => this.handle('/lens/iris', d)), pull('/lens/focus', (d) => this.handle('/lens/focus', d)),
         pull('/lens/zoom', (d) => this.handle('/lens/zoom', d)),
+        pull('/audio/channel/0/supportedInputs', (d) => { if (Array.isArray(d)) this.onUpdate('audInputs', d.map((x) => x.input || x).filter(Boolean)); }),
+        pull('/audio/channel/0/input', (d) => d?.input && this.onUpdate('audSrc', { ch: 0, input: d.input })),
+        pull('/audio/channel/1/input', (d) => d?.input && this.onUpdate('audSrc', { ch: 1, input: d.input })),
+        pull('/audio/channel/0/phantomPower', (d) => d && this.onUpdate('audPh', { ch: 0, on: !!d.enabled })),
+        pull('/audio/channel/1/phantomPower', (d) => d && this.onUpdate('audPh', { ch: 1, on: !!d.enabled })),
         pull('/system/supportedFormats', (d) => { if (Array.isArray(d?.supportedFormats)) this.onUpdate('supported', d.supportedFormats.map((x) => ({ w: x.recordResolution?.width, h: x.recordResolution?.height, codecs: x.codecs || [] }))); }), pull('/transports/0/record', (d) => this.handle('/transports/0/record', d)),
       ]);
       this.openSocket();
@@ -374,6 +379,12 @@
         } else if (action === 'resolution') {
           await this.req('PUT', '/system/format', { recordResolution: { width: a[0], height: a[1] } });
           this.onUpdate('res', [a[0], a[1]]);
+        } else if (action === 'audioSource') {
+          await this.req('PUT', `/audio/channel/${a[0]}/input`, { input: a[1] }); this.onUpdate('audSrc', { ch: a[0], input: a[1] });
+        } else if (action === 'phantomCh') {
+          await this.req('PUT', `/audio/channel/${a[0]}/phantomPower`, { enabled: !!a[1] }); this.onUpdate('audPh', { ch: a[0], on: !!a[1] });
+        } else if (action === 'audioInput' || action === 'phantom') {
+          // Na rede usamos a fonte/phantom por canal
         } else if (action === 'overlays33') {
           const R = ['', '2.40:1', '2.39:1', '2.35:1', '1.85:1', '16:9', '14:9', '4:3', '2:1', '4:5', '1:1'];
           if (a[0]) await this.req('PUT', '/monitoring/frameGuideRatio', { ratio: R[a[0]] });

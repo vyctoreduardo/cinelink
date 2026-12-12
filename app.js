@@ -201,7 +201,16 @@
     const on = !state.recording;
     if (on) {
       const sem = targets().filter((c) => c.noCard);
-      if (sem.length) { toast(`SEM CARTÃO: ${sem.map((c) => c.name).join(', ')} não tem onde gravar. Coloque um cartão.`, true); navigator.vibrate?.([120, 60, 120]); }
+      if (sem.length) {
+        toast(`REC bloqueado: ${sem.map((c) => c.name).join(', ')} está SEM CARTÃO. Coloque um cartão.`, true); navigator.vibrate?.([120, 60, 120]);
+        log('!', `REC bloqueado sem cartão: ${sem.map((c) => c.name).join(', ')}`);
+        const ok = targets().filter((c) => !c.noCard);
+        if (!ok.length) { $('rec').classList.add('flash'); setTimeout(() => $('rec').classList.remove('flash'), 600); return; }
+        // grava só nas câmeras que têm cartão
+        ok.forEach((c) => c.do('record', true)); setRec(true);
+        ok.forEach((c) => setTimeout(() => { if (!c.state?.recording && state.cams.includes(c)) { c.recFail = true; drawCardAlert(); toast(`${c.name} NÃO está gravando. Cartão cheio ou travado?`, true); } }, 3000));
+        return;
+      }
       // Confere se a câmera realmente começou a gravar
       targets().forEach((c) => setTimeout(() => {
         if (c.closed || c.state?.recording || !state.cams.includes(c)) return;

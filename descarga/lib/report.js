@@ -3,7 +3,7 @@ const fs = require('fs');
 const PDFDocument = require('pdfkit');
 
 const COLS = [
-  ['card', 'Cartão'], ['camLetter', 'Câmera'], ['name', 'Clip'], ['ext', 'Tipo'], ['place', 'Local'], ['people', 'Pessoas'], ['scene', 'Cena'], ['take', 'Take'], ['shot', 'Plano'], ['good', 'Bom take'],
+  ['participant', 'Participante'], ['card', 'Cartão'], ['camLetter', 'Câmera'], ['name', 'Clip'], ['ext', 'Tipo'], ['place', 'Local'], ['people', 'Pessoas'], ['scene', 'Cena'], ['take', 'Take'], ['shot', 'Plano'], ['good', 'Bom take'],
   ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['fps', 'FPS'], ['codec', 'Codec'], ['res', 'Resolução'],
   ['status', 'Status da descarga'], ['copiesTxt', 'Cópias conferidas'], ['destsTxt', 'Destinos'], ['retries', 'Cópias refeitas'], ['sizeTxt', 'Tamanho'], ['size', 'Bytes'], ['xxh64', 'xxHash64'],
   ['recStart', 'Início REC'], ['iso', 'ISO'], ['shutter', 'Obturador'], ['wb', 'WB'], ['iris', 'Íris'], ['onAir', 'No ar (ATEM)'],
@@ -48,13 +48,13 @@ function toPdf(log, file) {
     if (log.dayAgenda?.length) {
       doc.fillColor(ink).fontSize(10).text('Agenda do dia');
       doc.fontSize(8).fillColor(ink);
-      for (const e of log.dayAgenda) doc.text(`${e.start ? e.start + (e.end ? '–' + e.end : '') + '  ' : ''}${e.place || ''}${e.people ? '  ·  ' + e.people : ''}${e.note ? '  ·  ' + e.note : ''}`);
+      for (const e of log.dayAgenda) doc.text(`${e.start ? e.start + (e.end ? '–' + e.end : '') + '  ' : ''}${e.participant ? e.participant + '  ·  ' : ''}${e.place || ''}${e.people ? '  ·  ' + e.people : ''}${e.note ? '  ·  ' + e.note : ''}`);
       doc.moveDown(0.5);
     }
     doc.fillColor(ink).fontSize(10).text('Cartões e destinos', { underline: false });
     doc.fontSize(8).fillColor(mute);
     for (const c of log.cards) {
-      doc.fillColor(ink).text(`${c.card}  ·  ${c.files} arquivos  ·  ${gb(c.bytes)}  ·  ${c.status === 'ok' ? 'completo' : c.status}${c.operator ? '  ·  descarregado por ' + c.operator : ''}`, { continued: false });
+      doc.fillColor(ink).text(`${c.participant ? c.participant + '  ·  ' : ''}${c.card}  ·  ${c.files} arquivos  ·  ${gb(c.bytes)}  ·  ${c.status === 'ok' ? 'completo' : c.status}${c.operator ? '  ·  descarregado por ' + c.operator : ''}`, { continued: false });
       for (const d of c.dests) doc.fillColor(d.ok ? ok : bad).text(`    ${d.ok ? 'OK' : 'FALHOU'}  ${d.folder}`);
     }
     doc.moveDown(0.5);

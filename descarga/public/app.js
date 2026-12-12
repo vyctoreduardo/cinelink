@@ -24,6 +24,8 @@ let selDests = [];                   // caminhos, na ordem escolhida
 let bDests = [];
 let extraDests = JSON.parse(localStorage.getItem('extraDests') || '[]');
 let extraCards = [];
+let agDay = [];
+async function loadAgDay() { try { agDay = (await api('agenda', { project: $('proj').value.trim() })).entries; } catch { agDay = []; } drawPreview(); }
 
 async function init() {
   info = await api('info');
@@ -37,9 +39,10 @@ async function init() {
   $('rImp').textContent = info.imported ? `${info.imported} REC(s) importados de CSV` : '';
   selDests = JSON.parse(localStorage.getItem('selDests') || '[]');
   await loadVolumes();
+  loadAgDay();
   poll();
 }
-$('proj').oninput = () => { localStorage.setItem('proj', $('proj').value); $('dProj').value = $('proj').value; drawPreview(); };
+$('proj').oninput = () => { localStorage.setItem('proj', $('proj').value); $('dProj').value = $('proj').value; clearTimeout(loadAgDay.t); loadAgDay.t = setTimeout(loadAgDay, 400); drawPreview(); };
 $('date').onchange = () => { $('dDate').value = $('date').value; drawPreview(); };
 
 // ---------- Cartões e destinos ----------
@@ -89,7 +92,9 @@ function drawPreview() {
   $('go').textContent = cs.length && ds.length ? `Descarregar ${cs.length} cartão(ões) para ${ds.length} destino(s)` : 'Descarregar';
   if (!cs.length || !ds.length) { $('preview').textContent = 'Escolha os cartões e pelo menos um destino.'; return; }
   const proj = $('proj').value.trim() || 'Sem projeto';
-  $('preview').innerHTML = `Cerca de <b>${gb(bytes)}</b> em vídeo. Os arquivos vão para:<br>` + ds.flatMap((d) => cs.map((c) => `<span class="path">${esc(d)}/${esc(proj)}/${esc($('date').value)}/CAM_${esc(c.camLetter || 'X')}/${esc(c.card)}/</span>`)).join('<br>') +
+  const dayP = [...new Set(agDay.filter((e) => e.date === $('date').value).map((e) => e.participant).filter(Boolean))];
+  const part = dayP.length === 1 ? dayP[0] + '/' : dayP.length > 1 ? '(participante pela hora dos clips: ' + dayP.join(' ou ') + ')/' : '';
+  $('preview').innerHTML = `Cerca de <b>${gb(bytes)}</b> em vídeo. Os arquivos vão para:<br>` + ds.flatMap((d) => cs.map((c) => `<span class="path">${esc(d)}/${esc(proj)}/${esc(part)}${esc($('date').value)}/CAM_${esc(c.camLetter || 'X')}/${esc(c.card)}/</span>`)).join('<br>') +
     `<br>Cada arquivo é lido uma vez do cartão, gravado em todos os destinos e depois relido em cada destino para conferir o xxHash64.`;
 }
 async function pickFolder() { try { return (await api('escolher-pasta', {})).path; } catch (e) { const p = prompt('Caminho da pasta:'); return p && p.trim(); } }
@@ -211,7 +216,7 @@ async function loadDay() {
     .map(([k, v, ok]) => `<div class="tile"><small>${k}</small><b class="${ok === true ? 'g' : ok === false ? 'y' : ''}">${esc(v)}</b></div>`).join('');
   $('dWarn').innerHTML = d.warnings.map((w) => `<div class="err">⚠ ${esc(w)}</div>`).join('') +
     (d.dayAgenda?.length ? `<div class="hint" style="margin-top:6px"><b>Agenda do dia:</b> ${d.dayAgenda.map((e) => esc(`${e.start ? e.start + (e.end ? '–' + e.end : '') + ' ' : ''}${e.place}${e.people ? ' · ' + e.people : ''}`)).join(' | ')}</div>` : '');
-  const cols = [['camLetter', 'Cam'], ['name', 'Clip'], ['place', 'Local'], ['people', 'Pessoas'], ['scene', 'Cena'], ['take', 'Take'], ['good', 'Bom'], ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['fps', 'FPS'], ['codec', 'Codec'], ['res', 'Resolução'], ['sizeTxt', 'Tamanho'], ['xxh64', 'xxHash64'], ['verified', 'Cópias'], ['matchHow', 'Cruzado por'], ['note', 'Obs.']];
+  const cols = [['participant', 'Participante'], ['camLetter', 'Cam'], ['name', 'Clip'], ['place', 'Local'], ['people', 'Pessoas'], ['scene', 'Cena'], ['take', 'Take'], ['good', 'Bom'], ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['fps', 'FPS'], ['codec', 'Codec'], ['res', 'Resolução'], ['sizeTxt', 'Tamanho'], ['xxh64', 'xxHash64'], ['verified', 'Cópias'], ['matchHow', 'Cruzado por'], ['note', 'Obs.']];
   const clips = d.rows.filter((r) => r.isClip);
   $('dTable').innerHTML = `<tr>${cols.map(([, h]) => `<th>${h}</th>`).join('')}</tr>` + (clips.length ? clips.map((r) => `<tr>${cols.map(([k]) => {
     if (k === 'verified') return `<td class="${r.verified === 'Sim' ? 'g' : 'r'}">${r.verified === 'Sim' ? '✓' : '✗'} ${r.copies}</td>`;
@@ -292,7 +297,7 @@ $('bGo').onclick = async () => {
 async function loadAgenda() {
   const r = await api('agenda', { project: $('aProj').value.trim() });
   const fmt = (d) => d.split('-').reverse().join('/');
-  $('aTable').innerHTML = '<tr><th>Dia</th><th>Horário</th><th>Local</th><th>Pessoas</th><th>Observação</th></tr>' + (r.entries.length ? r.entries.map((e) => `<tr><td>${esc(fmt(e.date))}</td><td>${esc(e.start ? e.start + (e.end ? '–' + e.end : '') : '')}</td><td>${esc(e.place)}</td><td>${esc(e.people)}</td><td>${esc(e.note)}</td></tr>`).join('') : '<tr><td colspan="5" class="hint">Sem agenda para este projeto.</td></tr>');
+  $('aTable').innerHTML = '<tr><th>Dia</th><th>Horário</th><th>Participante</th><th>Local</th><th>Pessoas</th><th>Observação</th></tr>' + (r.entries.length ? r.entries.map((e) => `<tr><td>${esc(fmt(e.date))}</td><td>${esc(e.start ? e.start + (e.end ? '–' + e.end : '') : '')}</td><td><b>${esc(e.participant)}</b></td><td>${esc(e.place)}</td><td>${esc(e.people)}</td><td>${esc(e.note)}</td></tr>`).join('') : '<tr><td colspan="6" class="hint">Sem agenda para este projeto.</td></tr>');
 }
 $('aLoad').onclick = loadAgenda;
 $('aFile').onchange = async () => {

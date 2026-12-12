@@ -13,7 +13,7 @@ Enquanto o app está aberto o Mac não dorme (usa o `caffeinate`).
 1. Escreva o **projeto** (o mesmo nome do CineLink) e confira o **dia de filmagem**.
 2. Toque nos **cartões** (aparecem sozinhos quando têm clips .braw/.mov). A câmera (A, B…) vem do nome do clip `A001_…`; dá para trocar.
 3. Toque nos **destinos**: 1, 2, 3 ou quantos HDs estiverem ligados, ou **Escolher pasta…**.
-4. **Descarregar**. Os arquivos vão para `HD/Projeto/AAAA-MM-DD/CAM_A/A001/`.
+4. **Descarregar**. Os arquivos vão para `HD/Projeto/Participante/AAAA-MM-DD/CAM_A/A001/`. O participante vem sozinho da agenda (o que mais aparece na hora dos clips do cartão); em dia sem participante (viagem) esse nível não existe.
 
 Como funciona a conferência: cada arquivo é lido **uma vez** do cartão (calculando o xxHash64 nessa leitura), gravado em todos os destinos ao mesmo tempo, e depois **relido em cada destino**. Só fica “ok” se o hash do destino for igual ao do cartão. Nada é sobrescrito: se já existe um arquivo igual, ele só é conferido; se existe um diferente com o mesmo nome, o app avisa e não mexe.
 
@@ -51,7 +51,7 @@ No **Logger do dia**, **Enviar log de cartões do projeto para a planilha** cria
 O nome de **quem descarrega** fica no campo ao lado do projeto (começa com o nome do usuário do Mac).
 
 ## Agenda do projeto (roteiro de viagem)
-Aba **Agenda**: importe um CSV ou JSON com **Data;Início;Fim;Local;Pessoas;Observação** (botão **Baixar modelo**). Também vale deixar o arquivo em `agendas/<Nome do projeto>.csv`. Cada clip ganha o **local** e as **pessoas** do dia. Se o dia tiver horários, vale o trecho em que o clip começou (hora do arquivo menos a duração). Isso aparece no logger, no relatório e no log de cartões da planilha. Mande o roteiro no chat do projeto que a agenda volta pronta para importar.
+Aba **Agenda**: importe um CSV ou JSON com **Data;Início;Fim;Participante;Local;Pessoas;Observação** (Participante é opcional: sem ele vale o primeiro nome de Pessoas, menos “Equipe”) (botão **Baixar modelo**). Também vale deixar o arquivo em `agendas/<Nome do projeto>.csv`. Cada clip ganha o **local** e as **pessoas** do dia. Se o dia tiver horários, vale o trecho em que o clip começou (hora do arquivo menos a duração). Isso aparece no logger, no relatório e no log de cartões da planilha. Mande o roteiro no chat do projeto que a agenda volta pronta para importar.
 
 ## Registro do CineLink
 O logger junta três fontes:

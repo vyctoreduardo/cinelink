@@ -1,23 +1,23 @@
-﻿Data;Início;Fim;Local;Pessoas;Observação
-11/12/2026;09:00;13:30;São Paulo (Frós / IPDA);Equipe;Retirada do carro e dos equipamentos
-11/12/2026;14:00;16:30;Estrada São Paulo → Tietê (SP);Equipe;Viagem
-12/12/2026;09:00;12:00;Casa da Jéssica – Rua Gov. Franco Montoro, Jd. Brasil, Tietê (SP);Jéssica Forlevise, Cristiano (marido), Pyetro (filho), pais;Jéssica Dia 1 – Inserts de rotina e família
-12/12/2026;13:30;17:30;Tietê (SP) – casa, externas e igreja;Jéssica Forlevise;Jéssica Dia 1 – Acervo do avô Pr. Odilon, externas e entrevista principal
-13/12/2026;08:30;13:00;Tietê (SP) – casa ou igreja local;Jéssica Forlevise, Daniela (amiga), Cristiano (marido), pai;Jéssica Dia 2 – Sonoras de apoio e trecho musical
-13/12/2026;14:30;18:00;Estrada Tietê → Botelhos / Poços de Caldas (MG);Equipe;Viagem
-14/12/2026;09:00;12:00;Botelhos (MG) – R. Miguel Cardillo, 381, ruas e igreja;Ezequiel Gonçalves, Pr. José Osvaldo e Elizabete (pais), irmãos;Ezequiel – Inserts (B-roll), violão Michael, caminhada e igreja
-14/12/2026;13:30;15:30;Botelhos (MG) – R. Miguel Cardillo, 381;Ezequiel Gonçalves;Ezequiel – Entrevista principal
-14/12/2026;15:30;17:30;Botelhos (MG) – R. Miguel Cardillo, 381;Ezequiel Gonçalves, Pr. José Osvaldo e Elizabete (pais);Ezequiel – Sonoras de apoio, musical voz e violão, fotos de arquivo
-15/12/2026;13:30;21:00;Estrada Botelhos → Caeté / Lagoa Santa (MG);Equipe;Viagem
-16/12/2026;09:00;11:45;Nova União (MG) – antiga casinha e curral;Cassiane de Jesus, pais, marido;Cassiane – Inserts (B-roll), foto da avó, cachorra
-16/12/2026;13:15;15:15;Nova União (MG) – Rua Pedro de Brito, 262 (igreja/casa);Cassiane de Jesus;Cassiane – Entrevista principal
-16/12/2026;15:15;17:30;Nova União (MG) – igreja;Cassiane de Jesus, mãe, marido;Cassiane – Sonoras de apoio e cena musical à capela na igreja vazia
-17/12/2026;13:30;21:30;Estrada Caeté → Atibaia / Extrema;Equipe;Viagem
-18/12/2026;14:00;22:30;Estrada Atibaia → Joinville (SC);Equipe;Viagem
-19/12/2026;14:00;21:30;Estrada Joinville → Porto Alegre (RS);Equipe;Viagem
-20/12/2026;09:00;12:00;Porto Alegre (RS) – casa da Camila e bairro;Camila Nogueira Lopes, mãe, irmãs;Camila Dia 1 – Inserts em família (café/chimarrão) e externas
-20/12/2026;13:30;17:30;Chácara (região de Porto Alegre);Camila Nogueira Lopes;Camila Dia 1 – Chácara, detalhes e trecho musical (golden hour)
-21/12/2026;08:30;13:30;Porto Alegre (RS);Camila Nogueira Lopes, mãe e/ou irmãs;Camila Dia 2 – Entrevista principal e sonoras de apoio
-21/12/2026;14:30;19:30;Estrada Porto Alegre → Tubarão / Grande Florianópolis (SC);Equipe;Viagem
-22/12/2026;13:30;22:30;Estrada Santa Catarina → São Paulo;Equipe;Viagem
-23/12/2026;10:00;16:00;São Paulo (Frós / IPDA);Equipe;Devolução dos equipamentos e entrega dos HDs
+﻿Data;Início;Fim;Participante;Local;Pessoas;Observação
+11/12/2026;09:00;13:30;;São Paulo (Frós / IPDA);Equipe;Retirada do carro e dos equipamentos
+11/12/2026;14:00;16:30;;Estrada São Paulo → Tietê (SP);Equipe;Viagem
+12/12/2026;09:00;12:00;Jéssica Forlevise;Casa da Jéssica – Rua Gov. Franco Montoro, Jd. Brasil, Tietê (SP);Jéssica Forlevise, Cristiano (marido), Pyetro (filho), pais;Jéssica Dia 1 – Inserts de rotina e família
+12/12/2026;13:30;17:30;Jéssica Forlevise;Tietê (SP) – casa, externas e igreja;Jéssica Forlevise;Jéssica Dia 1 – Acervo do avô Pr. Odilon, externas e entrevista principal
+13/12/2026;08:30;13:00;Jéssica Forlevise;Tietê (SP) – casa ou igreja local;Jéssica Forlevise, Daniela (amiga), Cristiano (marido), pai;Jéssica Dia 2 – Sonoras de apoio e trecho musical
+13/12/2026;14:30;18:00;;Estrada Tietê → Botelhos / Poços de Caldas (MG);Equipe;Viagem
+14/12/2026;09:00;12:00;Ezequiel Gonçalves;Botelhos (MG) – R. Miguel Cardillo, 381, ruas e igreja;Ezequiel Gonçalves, Pr. José Osvaldo e Elizabete (pais), irmãos;Ezequiel – Inserts (B-roll), violão Michael, caminhada e igreja
+14/12/2026;13:30;15:30;Ezequiel Gonçalves;Botelhos (MG) – R. Miguel Cardillo, 381;Ezequiel Gonçalves;Ezequiel – Entrevista principal
+14/12/2026;15:30;17:30;Ezequiel Gonçalves;Botelhos (MG) – R. Miguel Cardillo, 381;Ezequiel Gonçalves, Pr. José Osvaldo e Elizabete (pais);Ezequiel – Sonoras de apoio, musical voz e violão, fotos de arquivo
+15/12/2026;13:30;21:00;;Estrada Botelhos → Caeté / Lagoa Santa (MG);Equipe;Viagem
+16/12/2026;09:00;11:45;Cassiane de Jesus;Nova União (MG) – antiga casinha e curral;Cassiane de Jesus, pais, marido;Cassiane – Inserts (B-roll), foto da avó, cachorra
+16/12/2026;13:15;15:15;Cassiane de Jesus;Nova União (MG) – Rua Pedro de Brito, 262 (igreja/casa);Cassiane de Jesus;Cassiane – Entrevista principal
+16/12/2026;15:15;17:30;Cassiane de Jesus;Nova União (MG) – igreja;Cassiane de Jesus, mãe, marido;Cassiane – Sonoras de apoio e cena musical à capela na igreja vazia
+17/12/2026;13:30;21:30;;Estrada Caeté → Atibaia / Extrema;Equipe;Viagem
+18/12/2026;14:00;22:30;;Estrada Atibaia → Joinville (SC);Equipe;Viagem
+19/12/2026;14:00;21:30;;Estrada Joinville → Porto Alegre (RS);Equipe;Viagem
+20/12/2026;09:00;12:00;Camila Nogueira Lopes;Porto Alegre (RS) – casa da Camila e bairro;Camila Nogueira Lopes, mãe, irmãs;Camila Dia 1 – Inserts em família (café/chimarrão) e externas
+20/12/2026;13:30;17:30;Camila Nogueira Lopes;Chácara (região de Porto Alegre);Camila Nogueira Lopes;Camila Dia 1 – Chácara, detalhes e trecho musical (golden hour)
+21/12/2026;08:30;13:30;Camila Nogueira Lopes;Porto Alegre (RS);Camila Nogueira Lopes, mãe e/ou irmãs;Camila Dia 2 – Entrevista principal e sonoras de apoio
+21/12/2026;14:30;19:30;;Estrada Porto Alegre → Tubarão / Grande Florianópolis (SC);Equipe;Viagem
+22/12/2026;13:30;22:30;;Estrada Santa Catarina → São Paulo;Equipe;Viagem
+23/12/2026;10:00;16:00;;São Paulo (Frós / IPDA);Equipe;Devolução dos equipamentos e entrega dos HDs

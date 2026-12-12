@@ -94,8 +94,9 @@ let current = null;
 const progress = { phase: 'parado', card: '', file: '', done: 0, total: 0, filesDone: 0, filesTotal: 0, speed: 0, eta: 0, errors: [], notes: [], msg: '' };
 const signal = { cancelled: false };
 
+// Pasta: HD/Projeto/Participante/Dia/CAM_A/A001 (participante vem da agenda; sem participante, o nível some).
 function cardFolder(destRoot, o) {
-  return path.join(destRoot, safe(o.project) || 'Sem projeto', o.date, `CAM_${o.camLetter || 'X'}`, safe(o.card));
+  return path.join(destRoot, safe(o.project) || 'Sem projeto', ...(o.participant ? [safe(o.participant)] : []), o.date, `CAM_${o.camLetter || 'X'}`, safe(o.card));
 }
 
 async function freeSpace(p) { try { const s = await fsp.statfs(p); return s.bavail * s.bsize; } catch { return Infinity; } }
@@ -162,6 +163,10 @@ async function runJob(job) {
     const card = job.card || bmd.reel || path.basename(job.source);
     o = { id: `${Date.now()}`, kind: 'card', project: job.project || '', date: job.date || today(), operator: job.operator || config.operator || defaultOperator, camLetter, card, volume: path.basename(job.source), source: job.source,
       started: new Date().toISOString(), finished: null, status: 'copiando', dests: [], files: files.map((f) => ({ ...f, xxh64: null, copies: {} })) };
+    // Participante pela agenda: o que mais aparece na hora de cada clip do cartão
+    const clipTimes = o.files.filter((f) => VIDEO_EXT.has(path.extname(f.rel).toLowerCase())).map((f) => new Date(f.mtime));
+    o.participant = job.participant ?? agenda.participantOf(agendaOf(o.project), o.date, clipTimes);
+    if (o.participant) progress.notes.push(`Participante pela agenda: ${o.participant}`);
     offloads.push(o);
     job.o = o;
     await pickCardFolder(o, job.dests, job.source);
@@ -390,11 +395,12 @@ async function buildDay(date, project) {
     const o = cards.find((c) => c.card === r.card);
     const ag = agenda.forClip(agendaOf(o?.project ?? project), date, r.mtime ? new Date(new Date(r.mtime).getTime() - (r.durationSec || 0) * 1000) : null);
     if (ag) Object.assign(r, { place: ag.place, people: ag.people, agNote: ag.note });
+    r.participant = o?.participant || ag?.participant || '';
   }
   const dayAgenda = [...new Set(cards.map((c) => c.project).concat(project ? [project] : []))].flatMap((p) => agendaOf(p).filter((e) => e.date === date));
   const dur = clips.reduce((s, r) => s + r.durationSec, 0);
   const totals = { clips: clips.length, files: rows.length, bytes: rows.reduce((s, r) => s + r.size, 0), duration: dur, durationTxt: fmtDur(dur), verified: rows.filter((r) => r.verified === 'Sim').length, matched: clips.filter((r) => r.matchHow).length, generated: clips.filter((r) => r.matchHow === 'gerado do arquivo').length, damaged: clips.filter((r) => r.damaged).length, notOk: rows.filter((r) => r.status !== 'OK').length, retried: rows.filter((r) => r.retries).length, recs: recs.length };
-  const cardsOut = cards.map((o) => ({ id: o.id, card: o.card, operator: o.operator || '', camLetter: o.camLetter, files: o.files.length, bytes: o.files.reduce((s, f) => s + f.size, 0), status: o.status, dests: o.dests.map((d) => ({ folder: d.folder, ok: d.ok, root: d.root })) }));
+  const cardsOut = cards.map((o) => ({ id: o.id, card: o.card, participant: o.participant || '', operator: o.operator || '', camLetter: o.camLetter, files: o.files.length, bytes: o.files.reduce((s, f) => s + f.size, 0), status: o.status, dests: o.dests.map((d) => ({ folder: d.folder, ok: d.ok, root: d.root })) }));
   const dupGroups = dups.findDuplicates(dups.itemsFromOffloads(offloads.filter((o) => !project || o.project === project)))
     .map((g) => ({ ...g, items: g.items.map((it) => ({ card: it.card, rel: it.rel, size: it.size, xxh64: it.xxh64 })) }));
   totals.duplicates = dupGroups.length;
@@ -436,7 +442,7 @@ function genRecs(missing, date, project) {
 // Colunas de descarga acrescentadas na linha de cada REC (no fim da aba do projeto).
 const REC_DESC_COLS = [['descStatus', 'Descarga'], ['descCopies', 'Cópias conferidas'], ['descDests', 'Destinos'], ['descXxh', 'xxHash64'], ['descSize', 'Tamanho do arquivo'], ['descDamaged', 'Arquivo danificado'], ['descAt', 'Descarregado em']];
 // Aba "Log de cartões <projeto>": uma linha por arquivo descarregado, de todos os dias do projeto.
-const LOG_COLS = [['date', 'Dia de filmagem'], ['camLabel', 'Câmera'], ['card', 'Cartão'], ['cardComplete', 'Cartão completo'], ['file', 'Arquivo'], ['ext', 'Tipo'], ['status', 'Status'],
+const LOG_COLS = [['date', 'Dia de filmagem'], ['participant', 'Participante'], ['camLabel', 'Câmera'], ['card', 'Cartão'], ['cardComplete', 'Cartão completo'], ['file', 'Arquivo'], ['ext', 'Tipo'], ['status', 'Status'],
   ['copies', 'Cópias conferidas'], ['dests', 'Destinos'], ['retries', 'Cópias refeitas'], ['damaged', 'Danificado'], ['operator', 'Descarregado por'], ['at', 'Descarregado em'],
   ['place', 'Local'], ['people', 'Pessoas'], ['scene', 'Cena'], ['take', 'Take'], ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['codec', 'Codec'], ['res', 'Resolução'], ['fps', 'FPS'],
   ['sizeTxt', 'Tamanho'], ['size', 'Bytes'], ['xxh64', 'xxHash64'], ['matchHow', 'Cruzado com REC por'],
@@ -616,7 +622,7 @@ const routes = {
     // Aba única de log do projeto: todos os arquivos de todos os dias (o ID inclui o dia, então reenviar só atualiza).
     const logSheet = `Log de cartões ${project || 'geral'}`.slice(0, 90);
     const p2 = (n) => String(n).padStart(2, '0');
-    const logRows = all.map(({ r, date }) => ({ date: `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`, camLabel: r.camLetter, card: r.card, cardComplete: r.cardComplete, file: path.basename(r.rel), ext: r.ext,
+    const logRows = all.map(({ r, date }) => ({ date: `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`, participant: r.participant || '', camLabel: r.camLetter, card: r.card, cardComplete: r.cardComplete, file: path.basename(r.rel), ext: r.ext,
       status: r.status, copies: r.copiesTxt, dests: r.destsTxt, retries: r.retries || '', damaged: r.damaged, operator: r.offloadBy, at: brTime(r.offloadAt),
       place: r.place || '', people: r.people || '', scene: r.scene || '', take: r.take || '', tcIn: r.tcIn, tcOut: r.tcOut, duration: r.duration, codec: r.codec, res: r.res, fps: r.fps, sizeTxt: r.sizeTxt, size: r.size,
       xxh64: r.xxh64, matchHow: r.matchHow || '', id: `${date}|${r.project}|${r.card}|${r.rel}`, dateIso: date, project: r.project, rel: r.rel }));

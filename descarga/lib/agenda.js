@@ -1,12 +1,12 @@
 // Agenda do projeto (roteiro de viagem): em que dia, onde e quem é gravado.
-// Arquivo CSV (Data;Início;Fim;Local;Pessoas;Observação) ou JSON [{data, inicio, fim, local, pessoas, obs}].
+// Arquivo CSV (Data;Início;Fim;Participante;Local;Pessoas;Observação; Participante é opcional) ou JSON [{data, inicio, fim, local, pessoas, obs}].
 // Cada clip ganha o local e as pessoas do dia; se o dia tem horários, vale o trecho em que o clip começou.
 const { parseCsv } = require('./registro');
 
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const KEYS = { data: 'date', dia: 'date', date: 'date', inicio: 'start', 'hora inicio': 'start', de: 'start', fim: 'end', ate: 'end', 'hora fim': 'end',
   local: 'place', lugar: 'place', cidade: 'place', pessoas: 'people', quem: 'people', entrevistados: 'people', 'quem e gravado': 'people',
-  observacao: 'note', obs: 'note', atividade: 'note', notas: 'note', nota: 'note' };
+  participante: 'participant', protagonista: 'participant', finalista: 'participant', observacao: 'note', obs: 'note', atividade: 'note', notas: 'note', nota: 'note' };
 
 function isoDate(s) {
   s = String(s || '').trim();
@@ -19,7 +19,11 @@ function isoDate(s) {
 const hhmm = (s) => { const m = /(\d{1,2})[:h](\d{2})?/.exec(String(s || '')); return m ? `${m[1].padStart(2, '0')}:${(m[2] || '00')}` : ''; };
 
 function clean(e) {
-  const out = { date: isoDate(e.date), start: hhmm(e.start), end: hhmm(e.end), place: String(e.place || '').trim(), people: String(e.people || '').trim(), note: String(e.note || '').trim() };
+  const people = String(e.people || '').trim();
+  // Participante: coluna própria; se não houver, o primeiro nome de "Pessoas" (menos "Equipe").
+  let participant = String(e.participant ?? '').trim();
+  if (e.participant === undefined) { const first = people.split(/[,;+]/)[0].replace(/\(.*?\)/g, '').trim(); participant = /^equipe\b/i.test(first) ? '' : first; }
+  const out = { date: isoDate(e.date), start: hhmm(e.start), end: hhmm(e.end), participant, place: String(e.place || '').trim(), people, note: String(e.note || '').trim() };
   return out.date ? out : null;
 }
 
@@ -53,9 +57,16 @@ function forClip(entries, date, startDate) {
 function merge(list) {
   if (!list.length) return null;
   const uniq = (k) => [...new Set(list.map((e) => e[k]).filter(Boolean))].join(' / ');
-  return { place: uniq('place'), people: uniq('people'), note: uniq('note') };
+  return { participant: uniq('participant'), place: uniq('place'), people: uniq('people'), note: uniq('note') };
 }
 
 const TEMPLATE = '﻿Data;Início;Fim;Local;Pessoas;Observação\r\n15/01/2027;08:00;12:00;Igreja Central, Belo Horizonte;Pr. João, coral;Culto da manhã\r\n15/01/2027;14:00;18:00;Praça da Liberdade;Maria Silva;Entrevista\r\n16/01/2027;;;Ouro Preto;Equipe toda;Viagem e imagens de apoio\r\n';
 
-module.exports = { parse, forClip, TEMPLATE, isoDate };
+// Participante de um cartão: o que mais aparece entre os clips (pela hora de cada um). Vazio em dia de viagem.
+function participantOf(entries, date, times) {
+  const count = new Map();
+  for (const t of times) { const p = forClip(entries, date, t)?.participant; if (p) for (const x of p.split(' / ')) count.set(x, (count.get(x) || 0) + 1); }
+  return [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+}
+
+module.exports = { parse, forClip, participantOf, TEMPLATE, isoDate };

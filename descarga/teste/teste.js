@@ -206,6 +206,15 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     assert.ok(da.rows.filter((r) => r.isClip).every((r) => r.place === 'Estúdio' && r.people === 'Ana, Beto'));
     console.log('✓ agenda: local e pessoas em cada clip');
 
+    // Participante na pasta, automático pela agenda
+    assert.strictEqual(ag.parse('Data;Pessoas\n11/12/2026;Equipe, motorista')[0].participant, '');
+    assert.strictEqual(ag.parse('Data;Pessoas\n11/12/2026;Jéssica Forlevise, Cristiano (marido)')[0].participant, 'Jéssica Forlevise');
+    await api('agenda/importar', { project: 'P2', text: 'Data;Início;Fim;Participante;Local;Pessoas\n11/12/2026;00:00;23:59;Jéssica Forlevise;Tietê;Jéssica, pais', substituir: true });
+    await api('descarregar', { cards: [{ path: path.join(VOL, 'CARTAO_B') }], dests: [path.join(VOL, 'HD3')], project: 'P2', date: '2026-12-11' });
+    s = await idle(); assert.strictEqual(s.progress.lastStatus, 'ok', s.progress.msg);
+    assert.ok(fs.existsSync(path.join(VOL, 'HD3', 'P2', 'Jéssica Forlevise', '2026-12-11', 'CAM_B', 'B001', 'B001_12111530_C001.mov')));
+    console.log('✓ pasta com o participante da agenda: HD3/P2/Jéssica Forlevise/2026-12-11/CAM_B/B001');
+
     // Log geral do projeto numa aba só da planilha
     const n1 = posted.length;
     const lg = await api('enviar-log', { project: 'Teste', marcarRec: true });

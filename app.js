@@ -1015,9 +1015,11 @@
     $('projInfo').innerHTML = `Projeto: <b>${p ? esc(p) : '—'}</b> · Pessoa: <b>${pe ? esc(pe) : '—'}</b>. Cada REC entra na aba <b>${esc(tab)}</b> da planilha (criada sozinha), em ordem de câmera A, B…`;
     $('partName').value = pe;
     $('partList').innerHTML = partRecent.map((x) => `<option value="${x.replace(/"/g, '&quot;')}">`).join('');
-    $('partRecent').innerHTML = partRecent.map((x, i) => `<button data-part="${i}" class="${x === pe ? 'sel' : ''}">${esc(x)}<span class="px" title="Apagar">✕</span></button>`).join('');
+    const agP = agenda.cur?.participantes || [];
+    const chips = [...agP.map((x) => [x, true]), ...partRecent.filter((x) => !agP.includes(x)).map((x) => [x, false])];
+    $('partRecent').innerHTML = chips.map(([x, fromAg], i) => `<button data-part="${i}" class="${x === pe ? 'sel' : ''}">${esc(x)}${x === agenda.now ? ' <small style="color:var(--acc)">● agora</small>' : ''}${fromAg ? '' : '<span class="px" title="Apagar">✕</span>'}</button>`).join('');
     $('partRecent').querySelectorAll('[data-part]').forEach((b) => b.onclick = (ev) => {
-      const n = partRecent[+b.dataset.part];
+      const n = chips[+b.dataset.part][0];
       if (ev.target.classList.contains('px')) { partRecent = partRecent.filter((x) => x !== n); localStorage.setItem('partRecent', JSON.stringify(partRecent)); if (activePart() === n) setPart(''); else drawProj(); return; }
       setPart(n);
     });
@@ -1044,6 +1046,49 @@
     if (name) { partRecent = [name, ...partRecent.filter((x) => x !== name)].slice(0, 30); localStorage.setItem('partRecent', JSON.stringify(partRecent)); }
     drawProj(); toast(name ? `Gravando: ${name}` : 'Pessoa limpa');
   }
+
+  // ---------- Agenda compartilhada com o app de descarga (descarga/agendas/ no GitHub) ----------
+  const agenda = { list: [], cur: null, rows: [], now: '' };
+  const AG_BASES = ['./descarga/agendas/', 'https://raw.githubusercontent.com/vyctoreduardo/cinelink/main/descarga/agendas/'];
+  async function agFetch(name, asText) {
+    for (const b of AG_BASES) { try { const r = await fetch(b + encodeURIComponent(name) + '?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) return asText ? r.text() : r.json(); } catch {} }
+    throw new Error('não encontrei ' + name);
+  }
+  function agParse(csv) {
+    const lines = csv.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
+    const split = (l) => { const out = []; let cur = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === ';' && !q) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out.map((s) => s.trim()); };
+    const head = split(lines.shift() || '');
+    return lines.map((l) => { const v = split(l), o = {}; head.forEach((h, i) => { o[h] = v[i] || ''; }); return o; });
+  }
+  function agNow() {
+    const d = new Date(), hoje = `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`, hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const rows = agenda.rows.filter((r) => r.Data === hoje && r.Participante);
+    const r = rows.find((x) => x['Início'] && x.Fim && x['Início'] <= hm && hm < x.Fim) || rows[0];
+    agenda.now = r?.Participante || '';
+    $('agInfo').innerHTML = agenda.cur ? `${agenda.cur.participantes.length} pessoas · ${agenda.cur.de?.split('-').reverse().join('/') || ''} a ${agenda.cur.ate?.split('-').reverse().join('/') || ''}` + (r ? ` · Hoje: <b>${r.Participante}</b>${r.Local ? ' – ' + r.Local : ''}${r['Observação'] ? ' (' + r['Observação'] + ')' : ''}` : ' · hoje sem gravação na agenda') : (agenda.list.length ? 'Escolha a agenda da viagem para os nomes virem prontos.' : 'Nenhuma agenda publicada ainda (descarga/agendas no GitHub).');
+  }
+  async function agChoose(proj, auto) {
+    agenda.cur = agenda.list.find((x) => x.projeto === proj) || null; agenda.rows = [];
+    localStorage.setItem('agenda', agenda.cur ? proj : '');
+    if (agenda.cur) {
+      try { agenda.rows = agParse(await agFetch(agenda.cur.arquivo, true)); } catch (e) { log('!', 'agenda: ' + e.message); }
+      if (activeProject() !== proj) setProject(proj);
+      agNow();
+      if (!auto && agenda.now && !activePart()) setPart(agenda.now);
+    } else agNow();
+    drawProj();
+  }
+  async function agLoad() {
+    try { const ix = await agFetch('index.json'); agenda.list = (ix.agendas || []).filter((x) => x.projeto); } catch (e) { agenda.list = []; }
+    $('agSel').innerHTML = '<option value="">— sem agenda —</option>' + agenda.list.map((x) => `<option>${x.projeto.replace(/</g, '&lt;')}</option>`).join('');
+    const want = localStorage.getItem('agenda') || '';
+    if (want && agenda.list.some((x) => x.projeto === want)) { $('agSel').value = want; await agChoose(want, true); } else agNow();
+  }
+  $('agSel').onchange = () => agChoose($('agSel').value);
+  $('agReload').onclick = () => { agLoad().then(() => toast(agenda.list.length ? `${agenda.list.length} agenda(s) carregada(s)` : 'Nenhuma agenda encontrada', !agenda.list.length)); };
+  setInterval(() => { if (agenda.cur) { const before = agenda.now; agNow(); if (before !== agenda.now) drawProj(); } }, 60000);
+  agLoad();
+
   $('partSet').onclick = () => setPart($('partName').value);
   $('partClear').onclick = () => setPart('');
   $('partName').onkeydown = (ev) => { if (ev.key === 'Enter') setPart($('partName').value); };

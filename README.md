@@ -41,6 +41,7 @@ Exportar:
 - **Baixar planilha (CSV)**: abre no Excel e no Google Planilhas.
 - **Copiar**: copia a tabela para colar direto numa planilha.
 - **Tempo real pela ponte**: com a ponte conectada, o arquivo `ponte/registros/REC-AAAA-MM-DD.csv` é atualizado a cada gravação.
+- **Controle pela ATEM (SDI/HDMI)**: em "+ Câmera", escolha o número e toque em "Pela ATEM". Os comandos vão pela ponte → ATEM → câmera (retorno SDI em URSA/Studio/Cinema Camera; HDMI nas ATEM Mini com Pocket 4K/6K). Na câmera, o Camera Number precisa ser igual à entrada da ATEM.
 - **Tempo real no Google Planilhas**: crie uma planilha e abra Extensões → Apps Script. Cole o código abaixo e use Implantar → Nova implantação → App da Web, com acesso para "Qualquer pessoa". Depois cole a URL `/exec` no campo do app e toque em Testar.
 
 ```javascript

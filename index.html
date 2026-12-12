@@ -274,7 +274,7 @@
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v46</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v47</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -297,6 +297,8 @@
   <div class="row"><input id="hostIn" placeholder="ex.: Pocket-6K.local ou 192.168.0.20" autocapitalize="off" autocorrect="off"><button id="addNet">Rede</button></div>
   <p class="hint">Firmware 8.6 ou mais novo, com "Web media manager"/rede habilitado na câmera. Funciona por Wi‑Fi ou Ethernet.</p>
   <p class="hint warn" id="mixWarn" hidden>Atenção: aberto por HTTPS, o navegador bloqueia acesso à câmera pela rede. Para usar Rede, abra o app pelo arquivo no computador (index.html) ou pelo endereço http.</p>
+  <div class="row"><select id="atemCamN" class="sel"></select><button id="addAtem">Pela ATEM (SDI/HDMI)</button></div>
+  <p class="hint">A ATEM manda os comandos pelo cabo: retorno SDI (URSA, Studio Camera, Cinema Camera 6K) ou HDMI nas ATEM Mini (Pocket 4K/6K). Precisa da ponte e da ATEM conectadas (aba ATEM). O número é a entrada da ATEM. Na câmera, deixe o <b>Camera Number</b> (Setup) igual a esse número.</p>
   <div class="row"><button id="addDemo">Câmera demonstração</button><span style="flex:1"></span><button id="dlgClose">Fechar</button></div>
 </dialog>
 
@@ -742,9 +744,9 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=46"></script>
-<script src="outputs.js?v=46"></script>
-<script src="transports.js?v=46"></script>
-<script src="app.js?v=46"></script>
+<script src="protocol.js?v=47"></script>
+<script src="outputs.js?v=47"></script>
+<script src="transports.js?v=47"></script>
+<script src="app.js?v=47"></script>
 </body>
 </html>

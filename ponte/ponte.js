@@ -5,7 +5,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
-const { Atem } = require('atem-connection');
+const { Atem, Commands } = require('atem-connection');
 
 const PORT = +process.env.PORT || 9911;
 const APP_DIR = path.join(__dirname, '..');
@@ -54,8 +54,34 @@ async function connectAtem(ip) {
   atem.on('connected', () => { console.log(`[ATEM] conectada em ${ip}`); tally.connected = true; update(atem.state); });
   atem.on('disconnected', () => { console.log('[ATEM] desconectada'); tally.connected = false; broadcast(); });
   atem.on('stateChanged', (state) => update(state));
+  // Respostas de controle de câmera (CCdP) vão para o app, que trata igual ao Bluetooth
+  atem.on('receivedCommands', (cmds) => {
+    for (const c of cmds) {
+      if (!(c instanceof Commands.CameraControlUpdateCommand)) continue;
+      const pr = c.properties;
+      const data = pr.type === 5 ? pr.stringData : pr.type === 0 ? pr.boolData.map((b) => (b ? 1 : 0)) : pr.type === 4 ? pr.bigintData.map(Number) : pr.numberData;
+      const s = JSON.stringify({ type: 'ccdp', src: c.source, cat: c.category, param: c.parameter, dtype: pr.type, data });
+      for (const w of wss.clients) if (w.readyState === 1) w.send(s);
+    }
+  });
   console.log(`[ATEM] conectando em ${ip}…`);
   atem.connect(ip).catch((e) => console.error('[ATEM]', e.message));
+}
+
+// Controle de câmera pela ATEM (SDI/HDMI): o app manda categoria/parâmetro/valores do protocolo Blackmagic
+function sendCameraControl(m, ws) {
+  if (!atem || !tally.connected) { ws.send(JSON.stringify({ type: 'ccerr', msg: 'ATEM não conectada' })); return; }
+  const t = +m.dtype, d = Array.isArray(m.data) ? m.data : [];
+  const props = {
+    type: t, relative: !!m.relative,
+    boolData: t === 0 ? d.map((x) => !!x) : [],
+    numberData: t >= 1 && t <= 3 || t === 128 ? d.map(Number) : [],
+    bigintData: t === 4 ? d.map((x) => BigInt(Math.round(x))) : [],
+    stringData: t === 5 ? String(m.data || '') : '',
+  };
+  const cmd = new Commands.CameraControlCommand(+m.dest, +m.cat, +m.param, props);
+  atem.sendCommand(cmd).catch((e) => ws.send(JSON.stringify({ type: 'ccerr', msg: e.message })));
+  console.log(`[CAM ${m.dest}] ${m.cat}.${m.param} ${Array.isArray(m.data) ? m.data.join(',') : m.data}`);
 }
 
 // Registro de gravações em tempo real: o app manda a planilha inteira a cada REC e a ponte regrava o arquivo do dia.
@@ -74,6 +100,7 @@ wss.on('connection', (ws) => {
       const m = JSON.parse(raw);
       if (m.type === 'connect') connectAtem(String(m.ip || '').trim());
       if (m.type === 'recLog' && typeof m.csv === 'string') saveRecLog(m.csv, m.count);
+      if (m.type === 'ccmd') sendCameraControl(m, ws);
     } catch {}
   });
 });

@@ -449,5 +449,41 @@
     }
   }
 
-  root.CamTransports = { BleCam, RestCam, DemoCam };
+
+  // ---------------- ATEM (SDI / HDMI) ----------------
+  // Comandos de câmera viajam pela ATEM: retorno SDI (URSA, Studio, Cinema Camera) ou HDMI nas ATEM Mini (Pocket 4K/6K).
+  // Usa os mesmos pacotes do Bluetooth: a ponte converte para o comando CCmd da ATEM.
+  const atemBus = { send: () => false, ready: () => false, cams: new Set(), deliver(m) { for (const c of this.cams) if (c.dest === m.src) c.fromAtem(m); } };
+  class AtemCam extends BleCam {
+    constructor(log, dest) {
+      super(log); this.kind = 'ATEM'; this.dest = +dest; this.id = 'atem' + this.dest; this.name = 'ATEM câm ' + this.dest;
+      this.outputs = O.outputsForModel(''); this.mon = {};
+    }
+    async open() {
+      if (!(this.dest >= 1 && this.dest <= 99)) throw new Error('número de câmera inválido');
+      atemBus.cams.add(this);
+      const w = (p) => this.sendAtem(p); this.out = { writeValue: w, writeValueWithResponse: w };
+      if (!atemBus.ready()) this.log('!', `${this.name}: conecte a ponte e a ATEM na aba ATEM para os comandos chegarem.`);
+    }
+    async onDrop() {}
+    close() { this.closed = true; atemBus.cams.delete(this); this.onClose(); }
+    async sendRaw(pkt, note) { this.log('→', `${this.name} ${P.hex(pkt)}${note ? '  (' + note + ')' : ''}`); return this.sendAtem(pkt); }
+    async sendAtem(pkt) {
+      const cs = P.parse(new Uint8Array(pkt.buffer || pkt));
+      for (const c of cs) {
+        const ok = atemBus.send({ type: 'ccmd', dest: this.dest, cat: c.category, param: c.param, dtype: c.type, relative: c.op === 1, data: c.values });
+        if (!ok && !this.warned) { this.warned = true; this.log('!', `${this.name}: ponte/ATEM desconectada, comando não enviado.`); }
+        if (ok) this.warned = false;
+      }
+    }
+    fromAtem(m) {
+      for (const [key, val] of bleToUpdates({ category: m.cat, param: m.param, values: m.data })) {
+        if (key === 'fmt') { this.fmt = val; this.inFmt = val; continue; }
+        if (key === 'codec') this.inCodec = val;
+        this.onUpdate(key, val);
+      }
+    }
+  }
+
+  root.CamTransports = { BleCam, RestCam, DemoCam, AtemCam, atemBus };
 })(typeof window !== 'undefined' ? window : globalThis);

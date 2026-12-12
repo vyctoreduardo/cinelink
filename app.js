@@ -55,6 +55,7 @@
     for (const e of saved.slice()) {
       if (e.kind === 'Rede') addCam(new T.RestCam(e.host, log), { silent: true, entry: e });
       else if (e.kind === 'Demo') addCam(new T.DemoCam(log, ++demoN), { silent: true });
+      else if (e.kind === 'ATEM') addCam(new T.AtemCam(log, String(e.id).replace('atem', '')), { silent: true, entry: e });
       else if (e.kind === 'Bluetooth') {
         const dev = btDevs.find((d) => d.id === e.id);
         if (dev) addCam(new T.BleCam(log, dev), { silent: true, entry: e });
@@ -835,7 +836,7 @@
     const proto = location.protocol === 'https:' && !/^(localhost|127\.)/.test(host) ? 'wss' : 'ws';
     const ws = new WebSocket(`${proto}://${host}/atem`); atem.ws = ws;
     $('atemStatus').textContent = 'conectando à ponte…';
-    ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.type === 'tally') onAtem(d); } catch {} };
+    ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') T.atemBus.deliver(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };
     ws.onclose = () => { if (atem.ws !== ws) return; atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
   }
   $('bridgeBtn').onclick = connectBridge;
@@ -1083,6 +1084,17 @@
   $('addNet').onclick = () => { const h = $('hostIn').value.trim(); if (h) { localStorage.setItem('lastHost', h); addCam(new T.RestCam(h, log)); } };
   $('hostIn').value = localStorage.getItem('lastHost') || '';
   $('addDemo').onclick = () => addCam(new T.DemoCam(log, ++demoN));
+  T.atemBus.ready = () => atem.ws?.readyState === 1 && !!atem.data?.connected;
+  T.atemBus.send = (m) => { if (!T.atemBus.ready()) return false; atem.ws.send(JSON.stringify(m)); return true; };
+  $('addAtem').onclick = () => {
+    const n = +$('atemCamN').value;
+    if (state.cams.some((c) => c.kind === 'ATEM' && c.dest === n)) { toast('Essa câmera da ATEM já está na lista'); return; }
+    const cam = new T.AtemCam(log, n);
+    if (!atem.map[cam.name]) { atem.map[cam.name] = String(n); localStorage.setItem('atemMap', JSON.stringify(atem.map)); }
+    addCam(cam);
+    if (!T.atemBus.ready()) toast('Câmera adicionada. Conecte a ponte e a ATEM na aba ATEM.', true);
+  };
+  $('atemCamN').innerHTML = Array.from({ length: 20 }, (_, i) => `<option value="${i + 1}">Câmera ${i + 1}</option>`).join('');
   if (!navigator.bluetooth) $('nobt').hidden = false;
   if (location.hash === '#demo' && !saved.some((e) => e.kind === 'Demo')) addCam(new T.DemoCam(log, ++demoN));
   restoreCams();

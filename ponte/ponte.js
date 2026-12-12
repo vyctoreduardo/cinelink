@@ -121,7 +121,7 @@ wss.on('connection', (ws) => {
       if (m.type === 'ccmd') sendCameraControl(m, ws);
       if (m.type === 'share' && Array.isArray(m.cams)) {
         const old = shares.get(ws); const state = old?.state || {};
-        shares.set(ws, { cams: m.cams.map((c) => ({ id: String(c.id), name: String(c.name), kind: String(c.kind || ''), model: c.model || '', outputs: c.outputs || [] })), state });
+        shares.set(ws, { cams: m.cams.map((c) => ({ id: String(c.id), name: String(c.name), label: String(c.label || ''), kind: String(c.kind || ''), model: c.model || '', outputs: c.outputs || [] })), state });
         broadcastRemote();
       }
       if (m.type === 'upd' && shares.has(ws)) {

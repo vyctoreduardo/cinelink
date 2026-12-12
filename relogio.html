@@ -61,7 +61,7 @@
 
   function draw() {
     const c = cam(), s = c?.state || {}, M = MODES[mode];
-    $('cam').textContent = c ? c.name + (cams.size > 1 ? ' ▾' : '') : 'sem câmera';
+    $('cam').textContent = c ? (c.label || c.name) + (cams.size > 1 ? ' ▾' : '') : 'sem câmera';
     $('tc').textContent = s.timecode || '';
     $('lbl').textContent = M.lbl;
     $('v').textContent = c ? M.fmt(pend && pend.mode === mode ? pend.x : M.cur(s)) : '—';

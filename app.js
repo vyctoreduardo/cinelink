@@ -64,7 +64,7 @@
   T.remoteBus.send = (m) => bridgeSend(m);
   function bridgeSend(m) { if (typeof atem !== 'undefined' && atem.ws?.readyState === 1) { atem.ws.send(JSON.stringify(m)); return true; } return false; }
   function shareCams() {
-    bridgeSend({ type: 'share', cams: state.cams.filter((c) => c.kind !== 'Remoto' && c.kind !== 'Demo').map((c) => ({ id: shareId(c), name: c.name, kind: c.kind, model: c.model || '', outputs: c.outputs || [] })) });
+    bridgeSend({ type: 'share', cams: state.cams.filter((c) => c.kind !== 'Remoto' && c.kind !== 'Demo').map((c) => ({ id: shareId(c), name: c.name, label: camLbl(c), kind: c.kind, model: c.model || '', outputs: c.outputs || [] })) });
     if (state.cams.some((c) => c.kind !== 'Remoto' && c.kind !== 'Demo')) for (const c of state.cams) if (c.kind !== 'Remoto' && c.kind !== 'Demo') for (const [k, v] of Object.entries(c.state || {})) bridgeSend({ type: 'upd', id: shareId(c), k, v });
   }
   function onRemoteList(list) {
@@ -131,7 +131,7 @@
       if (k === 'mon') { cam.mon = cam.mon || {}; (cam.mon[v.out] = cam.mon[v.out] || {})[v.key] = v.on; if (cam === viewCam()) drawMonitor(); return; }
       if (k === 'slate') { Object.assign(slateOf(cam), Object.fromEntries(Object.entries(v).filter(([, x]) => x != null && x !== ''))); saveSlates(); if (cam === viewCam()) fillSlate(); return; }
       if (k === 'alarm') { cam.alarm = v || ''; drawCams(); return; }
-      if (k === 'recFail') { cam.recFail = !!v; if (v) { if (!state.cams.some((x) => x.state?.recording)) setRec(false); recBeep(); navigator.vibrate?.([200, 80, 200]); notify(`${cam.name} NÃO está gravando!`); toast(`${cam.name} NÃO está gravando`, true); } drawCams(); return; }
+      if (k === 'recFail') { cam.recFail = !!v; if (v) { if (!state.cams.some((x) => x.state?.recording)) setRec(false); recBeep(); navigator.vibrate?.([200, 80, 200]); notify(`${camLbl(cam)} NÃO está gravando!`); toast(`${camLbl(cam)} NÃO está gravando`, true); } drawCams(); return; }
       if (k === 'link') {
         const was = cam.reconnecting; cam.reconnecting = v === 'reconectando';
         if (cam.kind !== 'Remoto') bridgeSend({ type: 'upd', id: shareId(cam), k: 'link', v });
@@ -148,7 +148,7 @@
       if (k === 'cards' && Array.isArray(v)) {
         cam.noCard = v.length === 0;
         const low = v.length && v.every((x) => x.free != null && x.free < 2e9);
-        if (low && !cam.lowWarned) { cam.lowWarned = true; recBeep(); toast(`${cam.name}: CARTÃO QUASE CHEIO (menos de 2 GB)`, true); try { const u = new SpeechSynthesisUtterance('Atenção. Cartão quase cheio.'); u.lang = 'pt-BR'; speechSynthesis.speak(u); } catch {} }
+        if (low && !cam.lowWarned) { cam.lowWarned = true; recBeep(); toast(`${camLbl(cam)}: CARTÃO QUASE CHEIO (menos de 2 GB)`, true); try { const u = new SpeechSynthesisUtterance(`Atenção. ${camLbl(cam)}, cartão quase cheio.`); u.lang = 'pt-BR'; speechSynthesis.speak(u); } catch {} }
         if (!low) cam.lowWarned = false;
       }
       if (k === 'recording' && cam.kind !== 'Bluetooth' && cam.kind !== 'ATEM') cam.recRep = { on: !!v, t: Date.now() };
@@ -194,7 +194,7 @@
     };
     if (state.cams.length > 1) mk('Todas', state.target === 'all', () => selectCam('all'));
     state.cams.forEach((c) => {
-      const b = mk(`${c.state?.recording ? '🔴 ' : ''}${c.reconnecting ? '↻ ' : ''}${c.name} <small style="opacity:.6">${c.kind}</small><span class="x">✕</span>`, state.target === c || state.cams.length === 1, (e) => {
+      const b = mk(`${c.state?.recording ? '🔴 ' : ''}${c.reconnecting ? '↻ ' : ''}${camLbl(c)} <small style="opacity:.6">${c.kind}</small><span class="x">✕</span>`, state.target === c || state.cams.length === 1, (e) => {
         if (e.target.classList.contains('x')) { if (confirm('Desconectar ' + c.name + '?')) { forget(c); c.close(); } } else selectCam(c);
       }, c);
     });
@@ -290,11 +290,19 @@
     try { if (window.Notification && Notification.permission === 'granted') navigator.serviceWorker?.ready.then((r) => r.showNotification('VMSLink', { body: txt, tag: 'cinelink-' + txt.slice(0, 20), renotify: true, requireInteraction: true, vibrate: [400, 100, 400] })).catch(() => new Notification('VMSLink', { body: txt })); } catch (e) {}
   }
   function connAlarm(c, what) {
-    notify(`${c.name} ${what}`);
+    notify(`${camLbl(c)} ${what}`);
     recBeep(); navigator.vibrate?.([300, 100, 300]);
-    const nm = slateOf(c).camera ? 'Câmera ' + slateOf(c).camera : c.name;
+    const nm = camLbl(c);
     try { const u = new SpeechSynthesisUtterance(`Atenção. ${nm} ${what}.`); u.lang = 'pt-BR'; setTimeout(() => speechSynthesis.speak(u), 800); } catch {}
-    toast(`${c.name} ${what}`, true); log('!', `${c.name} ${what}`);
+    toast(`${camLbl(c)} ${what}`, true); log('!', `${camLbl(c)} ${what}`);
+  }
+  // Nome curto para falar e mostrar: "Câmera A" (letra da claquete ou ordem de conexão), nunca o ID inteiro
+  function camLbl(c) {
+    const id = (slateOf(c).camera || '').trim();
+    if (id) return /^c[aâ]m/i.test(id) ? id : 'Câmera ' + id.toUpperCase();
+    const real = state.cams.filter((x) => x.kind !== 'Demo' || true);
+    const i = real.indexOf(c);
+    return 'Câmera ' + String.fromCharCode(65 + (i >= 0 ? i : 0));
   }
   function watchRec(c, t0) {
     c.alarm = ''; c.alarmRepeat = false; c.recFail = false; c.recPress = t0; if (c.kind === 'ATEM' || c.kind === 'Remoto') return;
@@ -307,9 +315,9 @@
         bridgeSend({ type: 'upd', id: shareId(c), k: 'recFail', v: true }); bridgeSend({ type: 'upd', id: shareId(c), k: 'recording', v: false });
         if (!targets().some((x) => x.state?.recording)) setRec(false);
         drawCams(); recBeep();
-        try { const u = new SpeechSynthesisUtterance(`Atenção. ${slateOf(c).camera ? 'Câmera ' + slateOf(c).camera : c.name} não está gravando. Confira se o cartão está cheio ou travado.`); u.lang = 'pt-BR'; u.rate = 1.05; setTimeout(() => speechSynthesis.speak(u), 800); } catch {}
-        toast(`${c.name} NÃO está gravando. Sem cartão, cartão cheio ou travado?`, true); navigator.vibrate?.([200, 80, 200]);
-        log('!', `${c.name}: REC enviado mas a câmera não confirmou a gravação`); notify(`${c.name} NÃO está gravando!`);
+        try { const u = new SpeechSynthesisUtterance(`Atenção. ${camLbl(c)} não está gravando. Confira se o cartão está cheio ou travado.`); u.lang = 'pt-BR'; u.rate = 1.05; setTimeout(() => speechSynthesis.speak(u), 800); } catch {}
+        toast(`${camLbl(c)} NÃO está gravando. Sem cartão, cartão cheio ou travado?`, true); navigator.vibrate?.([200, 80, 200]);
+        log('!', `${camLbl(c)}: REC enviado mas a câmera não confirmou a gravação`); notify(`${camLbl(c)} NÃO está gravando!`);
     }, 1000);
   }
   // Alarme durante a gravação: a câmera parou sozinha, o timecode congelou ou ela parou de responder
@@ -318,9 +326,9 @@
     c.alarm = short; c.recFail = true; c.alarmRepeat = !!repeat; c.alarmAt = Date.now();
     if (!targets().some((x) => x.state?.recording)) setRec(false);
     drawCams(); recBeep(); navigator.vibrate?.([500, 150, 500, 150, 500]);
-    const nm = slateOf(c).camera ? 'Câmera ' + slateOf(c).camera : c.name;
+    const nm = camLbl(c);
     try { const u = new SpeechSynthesisUtterance(`Atenção! ${nm} ${what}.`); u.lang = 'pt-BR'; setTimeout(() => speechSynthesis.speak(u), 700); } catch {}
-    toast(`${c.name}: ${short}`, true); notify(`${c.name}: ${short}`); log('!', `${c.name}: ${short} (${what})`);
+    toast(`${camLbl(c)}: ${short}`, true); notify(`${camLbl(c)}: ${short}`); log('!', `${camLbl(c)}: ${short} (${what})`);
     bridgeSend({ type: 'upd', id: shareId(c), k: 'recFail', v: true }); bridgeSend({ type: 'upd', id: shareId(c), k: 'alarm', v: short });
   }
   setInterval(() => {
@@ -342,7 +350,7 @@
   function drawRestore() {
     const rs = state.cams.filter((c) => c.needRestore);
     $('restoreBar').hidden = !rs.length;
-    $('restoreBar').innerHTML = rs.map((c, i) => `<div class="row"><span style="flex:1">↺ <b>${c.name}</b> reconectou. A câmera pode ter voltado ao padrão.</span><button class="pri" data-rs="${i}">Reaplicar ajustes</button><button data-rsx="${i}">✕</button></div>`).join('');
+    $('restoreBar').innerHTML = rs.map((c, i) => `<div class="row"><span style="flex:1">↺ <b>${camLbl(c)}</b> reconectou. A câmera pode ter voltado ao padrão.</span><button class="pri" data-rs="${i}">Reaplicar ajustes</button><button data-rsx="${i}">✕</button></div>`).join('');
     $('restoreBar').querySelectorAll('[data-rs]').forEach((b) => b.onclick = () => restoreCam(rs[+b.dataset.rs]));
     $('restoreBar').querySelectorAll('[data-rsx]').forEach((b) => b.onclick = () => { rs[+b.dataset.rsx].needRestore = false; drawRestore(); });
   }
@@ -354,10 +362,10 @@
     const CARD = '<svg class="ic" viewBox="0 0 48 60" aria-hidden="true"><path d="M14 2h28a4 4 0 0 1 4 4v48a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V14z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M16 4v10M23 4v10M30 4v10M37 4v10" stroke="currentColor" stroke-width="3"/><text x="24" y="47" text-anchor="middle" font-size="26" font-weight="900" fill="currentColor" font-family="system-ui">?</text></svg>';
     const big = (t, sub) => `<div class="al">${CARD}<span class="q">?</span><div><b>${t}</b><small>${sub}</small></div></div>`;
     $('cardAlert').classList.toggle('big', bad.some((c) => !c.reconnecting));
-    $('cardAlert').innerHTML = bad.map((c) => c.reconnecting ? `🔌 SEM CONEXÃO 🔌<br><small>${c.name} · tentando reconectar…</small>`
-      : c.alarm ? big(c.alarm, `${c.name} · cartão cheio, travado ou sem cartão? · toque para silenciar`)
+    $('cardAlert').innerHTML = bad.map((c) => c.reconnecting ? `🔌 SEM CONEXÃO 🔌<br><small>${camLbl(c)} · tentando reconectar…</small>`
+      : c.alarm ? big(c.alarm, `${camLbl(c)} · cartão cheio, travado ou sem cartão? · toque para silenciar`)
       : c.noCard ? big('SEM CARTÃO', c.name)
-      : big('NÃO ESTÁ GRAVANDO', `${c.name} · cartão cheio, travado ou sem cartão?`)).join('');
+      : big('NÃO ESTÁ GRAVANDO', `${camLbl(c)} · cartão cheio, travado ou sem cartão?`)).join('');
   }
 
   // ---------- Lente ----------

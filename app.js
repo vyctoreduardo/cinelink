@@ -209,7 +209,7 @@
         c.recFail = true; drawCams(); recBeep();
         toast(`${c.name} NÃO está gravando. Sem cartão, cartão cheio ou travado?`, true); navigator.vibrate?.([200, 80, 200]);
         log('!', `${c.name}: REC enviado mas a câmera não confirmou a gravação`);
-      }, 3000));
+      }, 1000));
     }
     else targets().forEach((c) => { c.recFail = false; });
     act('record', on); setRec(on); drawCardAlert();

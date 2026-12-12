@@ -86,7 +86,11 @@
       if (k === 'link') { cam.reconnecting = v === 'reconectando'; drawCams(); return; }
       cam.state = cam.state || {};
       if (k === 'recording' && !!v !== !!cam.state.recording) recTransition(cam, !!v);
-      cam.state[k] = v; if (cam === viewCam()) applyUpdate(k, v); drawCams();
+      cam.state[k] = v;
+      if (k === 'media' && v) cam.noCard = !((v.flags || 0) & 96);
+      if (k === 'cards' && Array.isArray(v)) cam.noCard = v.length === 0;
+      if (k === 'recording' && v) cam.recFail = false;
+      if (cam === viewCam()) applyUpdate(k, v); drawCams();
     };
     cam.onClose = () => { state.cams = state.cams.filter((c) => c !== cam); if (state.target === cam) state.target = 'all'; drawCams(); fillSlate(); log('!', cam.name + ' desconectada'); };
     try {
@@ -128,7 +132,7 @@
         if (e.target.classList.contains('x')) { if (confirm('Desconectar ' + c.name + '?')) { forget(c); c.close(); } } else selectCam(c);
       }, c);
     });
-    drawTallyBanner(); drawAtemMap(); drawMonitor(); if (fcard) { const vc = viewCam(); if (vc !== fcard.cam) { fcard.cam = vc; fcard.list = undefined; vc?.do('mediaList'); } drawFmt(); } autoExpoMode(); if (typeof drawAud === 'function') drawAud();
+    drawTallyBanner(); drawCardAlert(); drawAtemMap(); drawMonitor(); if (fcard) { const vc = viewCam(); if (vc !== fcard.cam) { fcard.cam = vc; fcard.list = undefined; vc?.do('mediaList'); } drawFmt(); } autoExpoMode(); if (typeof drawAud === 'function') drawAud();
     const anyRec = state.cams.some((c) => c.state?.recording);
     setRec(state.target === 'all' ? anyRec : !!viewCam()?.state?.recording);
   }
@@ -193,7 +197,27 @@
 
   // ---------- Gravação ----------
   function setRec(on) { state.recording = on; $('rec').classList.toggle('on', on); $('rec').textContent = on ? '■ PARAR' : '● REC'; }
-  $('rec').onclick = () => { const on = !state.recording; act('record', on); setRec(on); };
+  $('rec').onclick = () => {
+    const on = !state.recording;
+    if (on) {
+      const sem = targets().filter((c) => c.noCard);
+      if (sem.length) { toast(`SEM CARTÃO: ${sem.map((c) => c.name).join(', ')} não tem onde gravar. Coloque um cartão.`, true); navigator.vibrate?.([120, 60, 120]); }
+      // Confere se a câmera realmente começou a gravar
+      targets().forEach((c) => setTimeout(() => {
+        if (c.closed || c.state?.recording || !state.cams.includes(c)) return;
+        c.recFail = true; drawCams();
+        toast(`${c.name} NÃO está gravando. Sem cartão, cartão cheio ou travado?`, true); navigator.vibrate?.([200, 80, 200]);
+        log('!', `${c.name}: REC enviado mas a câmera não confirmou a gravação`);
+      }, 3000));
+    }
+    else targets().forEach((c) => { c.recFail = false; });
+    act('record', on); setRec(on); drawCardAlert();
+  };
+  function drawCardAlert() {
+    const bad = state.cams.filter((c) => c.noCard || c.recFail);
+    $('cardAlert').hidden = !bad.length;
+    $('cardAlert').innerHTML = bad.map((c) => c.noCard ? `⚠ SEM CARTÃO · ${c.name}` : `⚠ NÃO ESTÁ GRAVANDO · ${c.name} (cartão?)`).join('<br>');
+  }
 
   // ---------- Lente ----------
   function setFocus(v, sendIt = true) {
@@ -751,7 +775,8 @@
       const act1 = (i === 0 && m.flags & 32) || (i === 1 && m.flags & 64);
       b.innerHTML = `<span>${MEDIA[k] ?? 'Slot ' + (i + 1)}</span>`; b.classList.toggle('sel', !!act1); g.appendChild(b);
     });
-    if (!g.children.length) g.innerHTML = '<p class="hint" style="margin:0;grid-column:1/-1">A câmera ainda não informou os cartões.</p>';
+    if (m && !((m.flags || 0) & 96)) g.innerHTML = '<p class="hint" style="margin:0;grid-column:1/-1;color:var(--rec);font-weight:700">⚠ Sem cartão na câmera: ela não vai gravar.</p>';
+    else if (!g.children.length) g.innerHTML = '<p class="hint" style="margin:0;grid-column:1/-1">A câmera ainda não informou os cartões.</p>';
   }
   drawMedia(null);
 

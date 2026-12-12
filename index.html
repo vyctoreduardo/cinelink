@@ -272,12 +272,13 @@
 #projRecent .px{margin-left:8px;opacity:.55;padding:0 4px;border-radius:4px}#projRecent .px:hover{opacity:1;background:#0004}
 button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.danger:disabled{opacity:.35}
 #fmtDevs button small{display:block;opacity:.7;font-size:11px}
+#cardAlert{background:var(--rec);color:#fff;font-weight:800;letter-spacing:1px;text-align:center;padding:8px;border-radius:10px;margin-bottom:8px;animation:recGlow 1.2s infinite alternate}
 </style>
 </head>
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v50</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v51</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -336,6 +337,7 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
   <!-- PRINCIPAL -->
   <section id="t-main" class="act">
     <div class="card">
+      <div id="cardAlert" hidden></div>
       <div id="tally"></div>
       <div class="tcgrid">
         <div class="tcbox main"><small>TC DE GRAVAÇÃO (CÂMERA)</small><b id="tc">--:--:--:--</b></div>
@@ -766,9 +768,9 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=50"></script>
-<script src="outputs.js?v=50"></script>
-<script src="transports.js?v=50"></script>
-<script src="app.js?v=50"></script>
+<script src="protocol.js?v=51"></script>
+<script src="outputs.js?v=51"></script>
+<script src="transports.js?v=51"></script>
+<script src="app.js?v=51"></script>
 </body>
 </html>

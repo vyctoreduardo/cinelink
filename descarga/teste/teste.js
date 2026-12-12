@@ -214,6 +214,11 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     s = await idle(); assert.strictEqual(s.progress.lastStatus, 'ok', s.progress.msg);
     assert.ok(fs.existsSync(path.join(VOL, 'HD3', 'P2', 'Jéssica Forlevise', '2026-12-11', 'CAM_B', 'B001', 'B001_12111530_C001.mov')));
     console.log('✓ pasta com o participante da agenda: HD3/P2/Jéssica Forlevise/2026-12-11/CAM_B/B001');
+    // Escolhido à mão (gravação adiantada): vence a agenda
+    await api('descarregar', { cards: [{ path: path.join(VOL, 'CARTAO_B'), participant: 'Ezequiel Gonçalves' }], dests: [path.join(VOL, 'HD3')], project: 'P2', date: '2026-12-11' });
+    s = await idle(); assert.strictEqual(s.progress.lastStatus, 'ok', s.progress.msg);
+    assert.ok(fs.existsSync(path.join(VOL, 'HD3', 'P2', 'Ezequiel Gonçalves', '2026-12-11', 'CAM_B', 'B001', 'B001_12111530_C001.mov')));
+    console.log('✓ participante escolhido à mão vence a agenda');
 
     // Log geral do projeto numa aba só da planilha
     const n1 = posted.length;

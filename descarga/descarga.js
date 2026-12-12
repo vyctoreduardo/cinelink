@@ -165,8 +165,9 @@ async function runJob(job) {
       started: new Date().toISOString(), finished: null, status: 'copiando', dests: [], files: files.map((f) => ({ ...f, xxh64: null, copies: {} })) };
     // Participante pela agenda: o que mais aparece na hora de cada clip do cartão
     const clipTimes = o.files.filter((f) => VIDEO_EXT.has(path.extname(f.rel).toLowerCase())).map((f) => new Date(f.mtime));
-    o.participant = job.participant ?? agenda.participantOf(agendaOf(o.project), o.date, clipTimes);
-    if (o.participant) progress.notes.push(`Participante pela agenda: ${o.participant}`);
+    if (typeof job.participant === 'string') { o.participant = job.participant.trim(); o.participantManual = true; }
+    else o.participant = agenda.participantOf(agendaOf(o.project), o.date, clipTimes);
+    if (o.participant) progress.notes.push(`Participante ${o.participantManual ? 'escolhido' : 'pela agenda'}: ${o.participant}`);
     offloads.push(o);
     job.o = o;
     await pickCardFolder(o, job.dests, job.source);
@@ -393,8 +394,14 @@ async function buildDay(date, project) {
   // Agenda: local e pessoas de cada clip (pela hora de início do clip = hora do arquivo − duração)
   for (const r of rows) {
     const o = cards.find((c) => c.card === r.card);
-    const ag = agenda.forClip(agendaOf(o?.project ?? project), date, r.mtime ? new Date(new Date(r.mtime).getTime() - (r.durationSec || 0) * 1000) : null);
-    if (ag) Object.assign(r, { place: ag.place, people: ag.people, agNote: ag.note });
+    const entries = agendaOf(o?.project ?? project);
+    let ag = agenda.forClip(entries, date, r.mtime ? new Date(new Date(r.mtime).getTime() - (r.durationSec || 0) * 1000) : null);
+    // Gravação adiantada/atrasada: escolhido à mão um participante que não está na agenda deste dia → usa os dados dele na agenda
+    if (o?.participantManual && o.participant && !(ag?.participant || '').includes(o.participant)) {
+      const his = entries.filter((e) => e.participant === o.participant);
+      ag = his.length ? { participant: o.participant, place: [...new Set(his.map((e) => e.place))].join(' / '), people: [...new Set(his.map((e) => e.people))].join(' / '), note: 'fora da data da agenda' } : { participant: o.participant };
+    }
+    if (ag) Object.assign(r, { place: ag.place || '', people: ag.people || '', agNote: ag.note || '' });
     r.participant = o?.participant || ag?.participant || '';
   }
   const dayAgenda = [...new Set(cards.map((c) => c.project).concat(project ? [project] : []))].flatMap((p) => agendaOf(p).filter((e) => e.date === date));
@@ -546,7 +553,7 @@ const routes = {
     if (!b.cards?.length) throw new Error('Escolha pelo menos um cartão.');
     if (!b.dests?.length) throw new Error('Escolha pelo menos um destino.');
     for (const d of b.dests) if (!fs.existsSync(d)) throw new Error(`Destino não encontrado: ${d}`);
-    for (const c of b.cards) queue.push({ kind: 'card', source: c.path, camLetter: c.camLetter, card: c.card, dests: b.dests, project: b.project, date: b.date, operator: b.operator });
+    for (const c of b.cards) queue.push({ kind: 'card', source: c.path, camLetter: c.camLetter, card: c.card, participant: c.participant, dests: b.dests, project: b.project, date: b.date, operator: b.operator });
     pump(); return { queued: b.cards.length };
   },
   // Antes de copiar: nomes repetidos entre os cartões escolhidos e contra o que já foi descarregado no projeto.

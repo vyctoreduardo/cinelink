@@ -25,7 +25,7 @@ let bDests = [];
 let extraDests = JSON.parse(localStorage.getItem('extraDests') || '[]');
 let extraCards = [];
 let agDay = [];
-async function loadAgDay() { try { agDay = (await api('agenda', { project: $('proj').value.trim() })).entries; } catch { agDay = []; } drawPreview(); }
+async function loadAgDay() { try { agDay = (await api('agenda', { project: $('proj').value.trim() })).entries; } catch { agDay = []; } drawVols(); }
 
 async function init() {
   info = await api('info');
@@ -43,7 +43,7 @@ async function init() {
   poll();
 }
 $('proj').oninput = () => { localStorage.setItem('proj', $('proj').value); $('dProj').value = $('proj').value; clearTimeout(loadAgDay.t); loadAgDay.t = setTimeout(loadAgDay, 400); drawPreview(); };
-$('date').onchange = () => { $('dDate').value = $('date').value; drawPreview(); };
+$('date').onchange = () => { $('dDate').value = $('date').value; drawVols(); };
 
 // ---------- Cartões e destinos ----------
 async function loadVolumes() {
@@ -62,8 +62,17 @@ function volTile(v, sel, num, kind) {
     <div class="meta">${v.isCard ? `${v.clips} clip(s) · ${gb(v.mediaBytes)}${v.reel ? ' · ' + esc(v.reel) : ''}` : v.total ? `${gb(v.free)} livres de ${gb(v.total)}` : esc(v.path)}</div>
     ${v.total ? `<div class="bar ${used > .9 ? 'full' : ''}"><i style="width:${(used * 100).toFixed(0)}%"></i></div>` : ''}
     ${kind === 'card' ? `<button class="see" data-see="${esc(v.path)}" data-nm="${esc(v.name)}">▶ Ver clips</button>` : ''}
-    ${kind === 'card' && sel ? `<div class="row" style="margin-top:8px"><label>Câmera</label><input class="txt small" maxlength="2" data-cam="${esc(v.path)}" value="${esc(selCards.get(v.path).camLetter)}"></div>` : ''}
+    ${kind === 'card' && sel ? `<div class="row" style="margin-top:8px"><label>Câmera</label><input class="txt small" maxlength="2" data-cam="${esc(v.path)}" value="${esc(selCards.get(v.path).camLetter)}"></div>
+      <div class="row"><label>Quem foi gravado</label><select class="txt" data-part="${esc(v.path)}" style="min-width:0;flex:1">${partOptions(selCards.get(v.path).participant)}</select></div>` : ''}
   </div>`;
+}
+// Participante: automático pela agenda, um da agenda (qualquer dia, para gravação adiantada), nenhum ou outro nome.
+function partOptions(cur) {
+  const names = [...new Set(agDay.map((e) => e.participant).filter(Boolean))];
+  if (typeof cur === 'string' && cur && !names.includes(cur)) names.push(cur);
+  const dayP = [...new Set(agDay.filter((e) => e.date === $('date').value).map((e) => e.participant).filter(Boolean))];
+  const opt = (v, t, sel) => `<option value="${esc(v)}" ${sel ? 'selected' : ''}>${esc(t)}</option>`;
+  return opt('__auto', `Automático pela agenda${dayP.length ? ' (' + dayP.join(' / ') + ')' : ''}`, cur === undefined) + names.map((n) => opt(n, n, cur === n)).join('') + opt('', 'Nenhum (sem pasta de participante)', cur === '') + opt('__outro', 'Outro nome…', false);
 }
 function drawVols() {
   const cards = [...volumes.filter((v) => v.isCard), ...extraCards];
@@ -83,6 +92,11 @@ function drawVols() {
     drawVols();
   });
   document.querySelectorAll('[data-cam]').forEach((i) => i.oninput = () => { selCards.get(i.dataset.cam).camLetter = i.value.toUpperCase(); drawPreview(); });
+  document.querySelectorAll('[data-part]').forEach((i) => { i.onclick = (e) => e.stopPropagation(); i.onchange = () => {
+    const c = selCards.get(i.dataset.part); let v = i.value;
+    if (v === '__outro') { v = (prompt('Nome de quem foi gravado:') || '').trim(); if (!v) { drawVols(); return; } }
+    c.participant = v === '__auto' ? undefined : v; drawVols();
+  }; });
   drawPreview();
 }
 function drawPreview() {
@@ -94,7 +108,7 @@ function drawPreview() {
   const proj = $('proj').value.trim() || 'Sem projeto';
   const dayP = [...new Set(agDay.filter((e) => e.date === $('date').value).map((e) => e.participant).filter(Boolean))];
   const part = dayP.length === 1 ? dayP[0] + '/' : dayP.length > 1 ? '(participante pela hora dos clips: ' + dayP.join(' ou ') + ')/' : '';
-  $('preview').innerHTML = `Cerca de <b>${gb(bytes)}</b> em vídeo. Os arquivos vão para:<br>` + ds.flatMap((d) => cs.map((c) => `<span class="path">${esc(d)}/${esc(proj)}/${esc(part)}${esc($('date').value)}/CAM_${esc(c.camLetter || 'X')}/${esc(c.card)}/</span>`)).join('<br>') +
+  $('preview').innerHTML = `Cerca de <b>${gb(bytes)}</b> em vídeo. Os arquivos vão para:<br>` + ds.flatMap((d) => cs.map((c) => `<span class="path">${esc(d)}/${esc(proj)}/${esc(typeof c.participant === 'string' ? (c.participant ? c.participant + '/' : '') : part)}${esc($('date').value)}/CAM_${esc(c.camLetter || 'X')}/${esc(c.card)}/</span>`)).join('<br>') +
     `<br>Cada arquivo é lido uma vez do cartão, gravado em todos os destinos e depois relido em cada destino para conferir o xxHash64.`;
 }
 async function pickFolder() { try { return (await api('escolher-pasta', {})).path; } catch (e) { const p = prompt('Caminho da pasta:'); return p && p.trim(); } }

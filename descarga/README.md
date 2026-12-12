@@ -1,0 +1,65 @@
+# CineLink Descarga (Mac)
+
+Descarrega os cartões das câmeras (CFast, SD, SSD, USB) para **1, 2, 3 ou mais HDs**, confere cada arquivo com **xxHash64**, grava o **ASC MHL** em cada cópia e monta o **logger do dia** cruzando os arquivos com o registro de REC do CineLink. No fim, gera o relatório em **PDF e CSV**.
+
+## Como abrir
+1. Instale o Node.js (versão LTS) em https://nodejs.org, uma vez só.
+2. Na pasta `descarga`, dê dois cliques em **Iniciar Descarga (Mac).command**. Na primeira vez o Mac pode bloquear: clique com o botão direito → **Abrir** → **Abrir**.
+3. O navegador abre em http://localhost:9922. Deixe a janela do Terminal aberta enquanto usa.
+
+Enquanto o app está aberto o Mac não dorme (usa o `caffeinate`).
+
+## Descarregar
+1. Escreva o **projeto** (o mesmo nome do CineLink) e confira o **dia de filmagem**.
+2. Toque nos **cartões** (aparecem sozinhos quando têm clips .braw/.mov). A câmera (A, B…) vem do nome do clip `A001_…`; dá para trocar.
+3. Toque nos **destinos**: 1, 2, 3 ou quantos HDs estiverem ligados, ou **Escolher pasta…**.
+4. **Descarregar**. Os arquivos vão para `HD/Projeto/Participante/AAAA-MM-DD/CAM_A/A001/`. O participante vem sozinho da agenda (o que mais aparece na hora dos clips do cartão); em dia sem participante (viagem) esse nível não existe.
+
+Como funciona a conferência: cada arquivo é lido **uma vez** do cartão (calculando o xxHash64 nessa leitura), gravado em todos os destinos ao mesmo tempo, e depois **relido em cada destino**. Só fica “ok” se o hash do destino for igual ao do cartão. Nada é sobrescrito: se já existe um arquivo igual, ele só é conferido; se existe um diferente com o mesmo nome, o app avisa e não mexe.
+
+Cada pasta de cartão ganha `ascmhl/` (ASC MHL v2 com `ascmhl_chain.xml`), que a pós e ferramentas como Silverstack, Offload Manager e o `ascmhl` da ASC conseguem verificar.
+
+### Só 1 HD por vez (MacBook Air)
+Descarregue para o HD que couber. Depois, em **Histórico e backup**, marque as descargas, ligue o outro HD e toque em **Fazer backup**. A cópia sai do primeiro HD e é conferida com o **hash original do cartão**.
+
+### Ver os clips antes de passar
+Em cada cartão há o botão **▶ Ver clips**: mostra miniatura, duração, TC, codec e resolução de cada clip, e marca em vermelho os clips danificados (sem cabeçalho, de gravação interrompida). Toque no clip para assistir:
+- **ProRes / H.264**: toca dentro do app no **Safari** (o Chrome não toca ProRes). Abra http://localhost:9922 no Safari.
+- **BRAW**: nenhum navegador toca. O botão **Abrir no Mac** abre no **Blackmagic RAW Player** (vem com o DaVinci Resolve ou o Blackmagic Camera Setup). A miniatura de BRAW aparece quando esse pacote está instalado.
+- **Quick Look** abre a pré-visualização do Mac (a mesma da barra de espaço no Finder).
+
+### Duplicados, arquivos corrompidos e HD desplugado
+- **Duplicados** em todos os cartões do projeto, comparados pelo xxHash64: o mesmo conteúdo em dois lugares (mesmo com outro nome) e arquivos com o mesmo nome mas outros bits. Antes de copiar, o app avisa os nomes repetidos. Se dois cartões diferentes têm o mesmo nome (ex.: duas câmeras com ID A), o segundo vai para `A001_2`, nunca por cima.
+- **Cópia corrompida**: se o xxHash do destino não bate, o app apaga a cópia e refaz sozinho (até 3 vezes).
+- **HD ou cartão desplugado no meio**: o que já foi conferido fica salvo. O app avisa o que não passou e o botão **Refazer o que falta** copia só esses arquivos quando você reconectar.
+- **Clip danificado no cartão** (gravação interrompida): aparece no logger e no relatório.
+
+## Logger do dia
+A aba **Logger do dia** lista todos os clips descarregados no dia, com TC de entrada e saída, duração, FPS, codec e resolução (lidos do próprio arquivo BRAW/MOV), tamanho, xxHash e número de cópias conferidas. Cada clip é ligado ao REC do CineLink:
+
+1. **nome do clip** igual (quando a câmera está por rede/REST);
+2. **prefixo do arquivo** (A001) + **TC de entrada** com até 2 s de diferença (Bluetooth);
+3. prefixo + **hora de início** com até 1 minuto (último recurso, aparece em amarelo).
+
+Mostra também os RECs do CineLink sem arquivo e os arquivos sem REC.
+
+**Gravou sem o CineLink?** Toque em **Criar registro dos clips sem REC**. O app cria uma linha para cada clip, do primeiro ao último do dia, com câmera, prefixo (A001), nome do clip, TC de entrada e saída, duração, FPS, codec e resolução. A hora de início sai do próprio arquivo: é a hora em que a câmera fechou o arquivo menos a duração. As linhas vão para a aba do projeto na planilha, marcadas como Conexão “Arquivo”. Cena e take ficam em branco, para você preencher. **Gerar relatório** salva PDF e CSV no Mac e em `Projeto/AAAA-MM-DD/_RELATORIOS/` de cada HD.
+
+## Log de cartões na planilha
+No **Logger do dia**, **Enviar log de cartões do projeto para a planilha** cria (ou atualiza) a aba **“Log de cartões <projeto>”**: uma linha por arquivo descarregado em todos os dias do projeto, com dia de filmagem, câmera, cartão, se o cartão ficou completo, nome do arquivo, status (OK, FALTOU, CORROMPIDO, CONFLITO), cópias conferidas e em quais HDs, cópias refeitas, quem descarregou e quando, cena/take do REC, TC, codec, tamanho e xxHash. Reenviar só atualiza as linhas. Opcional: marcar a descarga também nas linhas de REC da aba do projeto. Com o script do CineLink v45 vai tudo numa chamada; no v44 vai linha por linha (mais lento).
+
+O nome de **quem descarrega** fica no campo ao lado do projeto (começa com o nome do usuário do Mac).
+
+## Agenda do projeto (roteiro de viagem)
+Aba **Agenda**: importe um CSV ou JSON com **Data;Início;Fim;Participante;Local;Pessoas;Observação** (Participante é opcional: sem ele vale o primeiro nome de Pessoas, menos “Equipe”) (botão **Baixar modelo**). Também vale deixar o arquivo em `agendas/<Nome do projeto>.csv`. Cada clip ganha o **local** e as **pessoas** do dia. Se o dia tiver horários, vale o trecho em que o clip começou (hora do arquivo menos a duração). Isso aparece no logger, no relatório e no log de cartões da planilha. Mande o roteiro no chat do projeto que a agenda volta pronta para importar.
+
+## Registro do CineLink
+O logger junta três fontes:
+- **Google Planilhas**: cole o endereço do Apps Script (o mesmo do CineLink) e a **chave** (CineLink v44+, aba Registro REC → Copiar chave). Sem internet, usa a última cópia baixada.
+- **Ponte do CineLink** rodando neste Mac: lê `ponte/registros/` sozinho.
+- **CSV** baixado do CineLink.
+
+## Teste
+`npm test` (precisa do ffmpeg) cria cartões e HDs de mentira, descarrega, faz backup, corrompe um arquivo de propósito para ver o alerta e gera o relatório.
+
+Windows: ainda não. Vem numa próxima versão.

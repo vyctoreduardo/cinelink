@@ -1,0 +1,741 @@
+// CineLink Descarga — copia os cartões das câmeras para 1, 2, 3 ou mais HDs, confere cada arquivo
+// com xxHash64, grava ASC MHL e cruza os clips com o registro de REC do CineLink (logger do dia).
+// Uso: node descarga.js   → abre em http://localhost:9922
+const http = require('http');
+const fs = require('fs');
+const fsp = fs.promises;
+const path = require('path');
+const os = require('os');
+const { execFile, spawn } = require('child_process');
+const { listFiles, hashFile, copyToMany } = require('./lib/copy');
+const { probe, parseBmdName, fmtDur, VIDEO_EXT } = require('./lib/media');
+const { writeMhl } = require('./lib/mhl');
+const reg = require('./lib/registro');
+const report = require('./lib/report');
+const dups = require('./lib/dups');
+const agenda = require('./lib/agenda');
+
+const VERSION = '1.0';
+const PORT = +process.env.PORT || 9922;
+const PUB = path.join(__dirname, 'public');
+const DATA = process.env.DESCARGA_DADOS || path.join(__dirname, 'dados');
+const REPORTS = path.join(DATA, 'relatorios');
+const PONTE_REG = path.join(__dirname, '..', 'ponte', 'registros');
+fs.mkdirSync(REPORTS, { recursive: true });
+
+// ---------- Dados persistentes ----------
+const jread = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(DATA, f), 'utf8')); } catch { return d; } };
+const jwrite = (f, v) => { const p = path.join(DATA, f); fs.writeFileSync(p + '.tmp', JSON.stringify(v, null, 1)); fs.renameSync(p + '.tmp', p); };
+let config = { project: '', sheetUrl: '', sheetKey: '', dests: [], ...jread('config.json', {}) };
+let offloads = jread('descargas.json', []);
+let imported = jread('registro-importado.json', []);
+const sheetCache = jread('registro-planilha.json', {});
+let genProgress = null;
+// Agenda por projeto: importada pelo app (dados/agenda.json) ou arquivo na pasta agendas/<projeto>.csv|json
+let agendas = jread('agenda.json', {});
+const AG_DIR = path.join(__dirname, 'agendas');
+// Agendas online: quando um roteiro novo chega pelo chat, a agenda é publicada no GitHub (descarga/agendas/)
+// e o app baixa sozinho (ao abrir, a cada 5 min e no botão Atualizar). Sem internet, usa a última cópia.
+const AG_ONLINE = path.join(DATA, 'agendas-online');
+fs.mkdirSync(AG_ONLINE, { recursive: true });
+const agSync = { at: null, files: [], error: '', running: null };
+async function syncAgendas(force) {
+  if (agSync.running) return agSync.running;
+  if (!force && agSync.at && Date.now() - Date.parse(agSync.at) < 5 * 60000) return agSync;
+  const repo = config.agendaRepo || 'vyctoreduardo/cinelink', branch = config.agendaBranch || 'main';
+  agSync.running = (async () => {
+    try {
+      const r = await fetch(`https://api.github.com/repos/${repo}/contents/descarga/agendas?ref=${encodeURIComponent(branch)}`, { headers: { 'User-Agent': 'cinelink-descarga', Accept: 'application/vnd.github+json' } });
+      if (!r.ok) throw new Error(r.status === 404 ? 'pasta de agendas ainda não está no GitHub' : `GitHub respondeu ${r.status}`);
+      const list = (await r.json()).filter((f) => f.type === 'file' && /\.(csv|json)$/i.test(f.name) && f.name !== 'index.json');
+      const got = [];
+      for (const f of list) {
+        const local = path.join(AG_ONLINE, f.name);
+        const shaFile = local + '.sha';
+        if (fs.existsSync(local) && fs.existsSync(shaFile) && fs.readFileSync(shaFile, 'utf8') === f.sha) { got.push(f.name); continue; }
+        const t = await (await fetch(f.download_url, { headers: { 'User-Agent': 'cinelink-descarga' } })).text();
+        agenda.parse(t); // confere se lê antes de guardar
+        fs.writeFileSync(local, t); fs.writeFileSync(shaFile, f.sha); got.push(f.name);
+      }
+      for (const old of fs.readdirSync(AG_ONLINE)) if (/\.(csv|json)$/i.test(old) && !got.includes(old)) { fs.rmSync(path.join(AG_ONLINE, old), { force: true }); fs.rmSync(path.join(AG_ONLINE, old + '.sha'), { force: true }); }
+      Object.assign(agSync, { at: new Date().toISOString(), files: got, error: '' });
+    } catch (e) { Object.assign(agSync, { at: new Date().toISOString(), error: /fetch failed|ENOTFOUND|ECONN/.test(e.message + (e.cause?.code || '')) ? 'sem internet, usando a última cópia' : e.message }); }
+    agSync.running = null;
+    return agSync;
+  })();
+  return agSync.running;
+}
+if (!process.env.DESCARGA_SEM_SYNC) { syncAgendas(true); setInterval(() => syncAgendas(), 5 * 60000).unref(); }
+function agendaOf(project) {
+  const out = [...(agendas[project] || [])];
+  for (const dir of [AG_DIR, AG_ONLINE]) for (const ext of ['.csv', '.json']) {
+    const f = path.join(dir, safe(project) + ext);
+    if (fs.existsSync(f)) { try { out.push(...agenda.parse(fs.readFileSync(f, 'utf8'))); } catch {} }
+  }
+  // mesma linha vinda de dois lugares (pasta do app e GitHub) conta uma vez
+  const seen = new Set();
+  return out.filter((e) => { const k = JSON.stringify(e); if (seen.has(k)) return false; seen.add(k); return true; })
+  .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+}
+const saveOffloads = () => jwrite('descargas.json', offloads);
+
+// Nome de quem descarrega: o que for escrito no app, senão o nome do usuário do Mac.
+const defaultOperator = (() => { try { return process.platform === 'darwin' ? require('child_process').execFileSync('id', ['-F'], { encoding: 'utf8' }).trim() : os.userInfo().username; } catch { return os.userInfo().username; } })();
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const safe = (s) => String(s || '').replace(/[\/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
+
+// ---------- Volumes (cartões e HDs) ----------
+function volumeRoots() {
+  if (process.env.DESCARGA_VOLUMES) return process.env.DESCARGA_VOLUMES.split(path.delimiter);
+  if (process.platform === 'darwin') return ['/Volumes'];
+  return [`/media/${os.userInfo().username}`, '/mnt'];
+}
+async function scanMedia(root, depth = 3) {
+  let clips = 0, bytes = 0, first = null, n = 0;
+  async function walk(dir, d) {
+    let ents; try { ents = await fsp.readdir(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (++n > 4000 || e.name.startsWith('.')) continue;
+      const full = path.join(dir, e.name);
+      if (e.isDirectory() && d > 0 && !/^(ascmhl|System Volume Information|\$RECYCLE\.BIN)$/.test(e.name)) await walk(full, d - 1);
+      else if (e.isFile() && VIDEO_EXT.has(path.extname(e.name).toLowerCase())) {
+        clips++; try { bytes += (await fsp.stat(full)).size; } catch {}
+        if (!first || e.name < first) first = e.name;
+      }
+    }
+  }
+  await walk(root, depth);
+  return { clips, bytes, first };
+}
+async function listVolumes() {
+  const out = [];
+  for (const r of volumeRoots()) {
+    let ents; try { ents = await fsp.readdir(r, { withFileTypes: true }); } catch { continue; }
+    for (const e of ents) {
+      const p = path.join(r, e.name);
+      if (e.isSymbolicLink() || !e.isDirectory() || e.name.startsWith('.')) continue;
+      let st = null; try { st = await fsp.statfs(p); } catch {}
+      const m = await scanMedia(p);
+      const bmd = m.first ? parseBmdName(m.first) : {};
+      out.push({ path: p, name: e.name, total: st ? st.blocks * st.bsize : 0, free: st ? st.bavail * st.bsize : 0, clips: m.clips, mediaBytes: m.bytes, reel: bmd.reel || '', camLetter: bmd.camLetter || '', isCard: m.clips > 0 });
+    }
+  }
+  return out;
+}
+
+// ---------- Fila de descargas ----------
+const queue = [];
+let current = null;
+const progress = { phase: 'parado', card: '', file: '', done: 0, total: 0, filesDone: 0, filesTotal: 0, speed: 0, eta: 0, errors: [], notes: [], msg: '' };
+const signal = { cancelled: false };
+
+// Pasta: HD/Projeto/Participante/Dia/CAM_A/A001 (participante vem da agenda; sem participante, o nível some).
+function cardFolder(destRoot, o) {
+  return path.join(destRoot, safe(o.project) || 'Sem projeto', ...(o.participant ? [safe(o.participant)] : []), o.date, `CAM_${o.camLetter || 'X'}`, safe(o.card));
+}
+
+async function freeSpace(p) { try { const s = await fsp.statfs(p); return s.bavail * s.bsize; } catch { return Infinity; } }
+
+// Dois cartões diferentes com o mesmo nome (ex.: duas câmeras com ID "A", ou rolo reiniciado) não podem cair na mesma pasta.
+// Se a pasta A001 já tem um arquivo com o mesmo nome e outro tamanho, ou com o mesmo tamanho e outro xxHash, usa A001_2, A001_3…
+async function pickCardFolder(o, dests, source) {
+  const base = o.card;
+  const prevHash = (card, rel) => {
+    for (const x of offloads) if (x !== o && x.project === o.project && x.date === o.date && x.camLetter === o.camLetter && x.card === card) { const g = x.files.find((f) => f.rel === rel); if (g?.xxh64) return g; }
+    return null;
+  };
+  async function collides(card) {
+    let checked = 0;
+    for (const f of o.files) {
+      const sizes = dests.map((root) => { try { return fs.statSync(path.join(cardFolder(root, { ...o, card }), f.rel)).size; } catch { return null; } }).filter((x) => x != null);
+      const prev = prevHash(card, f.rel);
+      if (sizes.some((sz) => sz !== f.size) || (prev && prev.size !== f.size)) return `“${f.rel}” já existe lá com outro tamanho`;
+      // mesmo nome e mesmo tamanho: confere os bits de alguns arquivos pelo xxHash antes de decidir
+      if ((sizes.length || prev) && prev && checked < 3) {
+        checked++;
+        progress.file = `conferindo se ${f.rel} é o mesmo arquivo…`;
+        const h = await hashFile(path.join(source, f.rel), null, signal);
+        if (h !== prev.xxh64) return `“${f.rel}” tem o mesmo nome e tamanho, mas o conteúdo é outro (xxHash ${h} ≠ ${prev.xxh64})`;
+      }
+    }
+    return null;
+  }
+  let why0 = '';
+  for (let n = 1; n < 100; n++) {
+    const card = n === 1 ? base : `${base}_${n}`;
+    const why = await collides(card);
+    if (!why) { if (n > 1) { o.card = card; progress.notes.push(`${base}: já existe outro cartão com esse nome (${why0}). Este foi para a pasta ${card}.`); } return; }
+    if (n === 1) why0 = why;
+  }
+}
+
+// Um HD/SSD/cartão some no meio da cópia (desplugado): o caminho raiz deixa de existir.
+// Também confere o "dev" (o disco): no Mac, se o HD sai, /Volumes/HD vira uma pasta comum no disco interno
+// caso alguém crie algo ali; nunca gravar nesse lugar.
+const devs = new Map();
+const markDev = (p) => { try { devs.set(p, fs.statSync(p).dev); } catch {} };
+const gone = (p) => { try { const d = fs.statSync(p).dev; return devs.has(p) && devs.get(p) !== d; } catch { return true; } };
+const isDiskErr = (e) => /EIO|ENXIO|ENOENT|ENODEV|EROFS|ENOTCONN|ESTALE|EBADF|ECANCELED/.test(e?.code || e?.message || '');
+const RETRIES = 3;
+// Este app já gravou esse arquivo nessa pasta antes (outra descarga do mesmo cartão)? Então é cópia nossa e pode ser refeita.
+const wroteBefore = (o, folder, rel) => offloads.some((x) => x !== o && x.files.some((g) => g.rel === rel && g.copies?.[folder] !== undefined));
+
+// job: { kind: 'card', source, dests[], project, date, camLetter, card }
+//    | { kind: 'backup', offloadId, dests[] }        cópia extra a partir de uma cópia conferida
+//    | { kind: 'refazer', offloadId }                 refaz só o que não passou (HD desplugado, arquivo corrompido)
+async function runJob(job) {
+  signal.cancelled = false;
+  progress.notes = []; progress.errors = []; progress.filesDone = 0; progress.filesTotal = 0; progress.done = 0; progress.card = job.card || path.basename(job.source || '');
+  const missing = (job.dests || []).filter((d) => !fs.existsSync(d));
+  if (missing.length) throw new Error(`Destino desconectado: ${missing.join(', ')}`);
+  let o, dests;
+  if (job.kind === 'card') {
+    const files = await listFiles(job.source);
+    if (!files.length) throw new Error('O cartão está vazio.');
+    const firstClip = files.map((f) => path.basename(f.rel)).filter((n) => VIDEO_EXT.has(path.extname(n).toLowerCase())).sort()[0];
+    const bmd = firstClip ? parseBmdName(firstClip) : {};
+    const camLetter = (job.camLetter || bmd.camLetter || 'X').toUpperCase();
+    const card = job.card || bmd.reel || path.basename(job.source);
+    o = { id: `${Date.now()}`, kind: 'card', project: job.project || '', date: job.date || today(), operator: job.operator || config.operator || defaultOperator, camLetter, card, volume: path.basename(job.source), source: job.source,
+      started: new Date().toISOString(), finished: null, status: 'copiando', dests: [], files: files.map((f) => ({ ...f, xxh64: null, copies: {} })) };
+    // Participante pela agenda: o que mais aparece na hora de cada clip do cartão
+    const clipTimes = o.files.filter((f) => VIDEO_EXT.has(path.extname(f.rel).toLowerCase())).map((f) => new Date(f.mtime));
+    if (typeof job.participant === 'string') { o.participant = job.participant.trim(); o.participantManual = true; }
+    else o.participant = agenda.participantOf(agendaOf(o.project), o.date, clipTimes);
+    if (o.participant) progress.notes.push(`Participante ${o.participantManual ? 'escolhido' : 'pela agenda'}: ${o.participant}`);
+    offloads.push(o);
+    job.o = o;
+    await pickCardFolder(o, job.dests, job.source);
+    dests = job.dests;
+  } else {
+    o = offloads.find((x) => x.id === job.offloadId);
+    if (!o) throw new Error('Descarga não encontrada');
+    job.o = o;
+    dests = job.kind === 'backup' ? job.dests : o.dests.filter((d) => o.files.some((f) => f.copies[d.folder] !== 'ok')).map((d) => d.root);
+    if (!dests.length) return o;
+    const off = dests.filter(gone);
+    if (off.length) throw new Error(`Conecte ${off.join(', ')} e tente de novo.`);
+  }
+  dests.forEach(markDev); if (o.source) markDev(o.source);
+  const targets = dests.map((root) => {
+    const prev = o.dests.find((d) => d.root === root);
+    return { root, folder: prev?.folder || cardFolder(root, o), gone: false };
+  });
+  for (const t of targets) {
+    if (o.source && (path.resolve(t.folder).startsWith(path.resolve(o.source) + path.sep) || path.resolve(t.root) === path.resolve(o.source))) throw new Error(`O destino ${t.root} está dentro do cartão.`);
+  }
+  // Só o que falta: cada arquivo vai para os destinos onde ainda não está conferido.
+  const plan = o.files.map((f) => ({ f, tg: targets.filter((t) => f.copies[t.folder] !== 'ok') })).filter((x) => x.tg.length);
+  for (const t of targets) {
+    const need = plan.filter((x) => x.tg.includes(t)).reduce((s, x) => s + x.f.size, 0);
+    const free = await freeSpace(t.root);
+    if (free < need * 1.01) throw new Error(`Sem espaço em ${t.root}: precisa de ${report.gb(need)}, tem ${report.gb(free)} livres.`);
+  }
+  const phase0 = { card: 'copiando', backup: 'backup', refazer: 'refazendo' }[job.kind];
+  Object.assign(progress, { phase: phase0, card: o.card, done: 0, total: plan.reduce((s, x) => s + x.f.size * (1 + x.tg.length), 0), filesDone: 0, filesTotal: plan.length, msg: '' });
+  const t0 = Date.now();
+  const tick = (n) => { progress.done += n; const s = (Date.now() - t0) / 1000; progress.speed = s > 0 ? progress.done / s : 0; progress.eta = progress.speed ? Math.max(0, progress.total - progress.done) / progress.speed : 0; };
+
+  // De onde ler cada arquivo: o cartão (se ainda estiver ligado e for o mesmo arquivo) ou uma cópia já conferida.
+  const sourceOf = (f) => {
+    if (o.source && job.kind !== 'backup') { const p = path.join(o.source, f.rel); try { if (fs.statSync(p).size === f.size) return { file: p, card: true }; } catch {} }
+    for (const d of o.dests) if (f.copies[d.folder] === 'ok') { const p = path.join(d.folder, f.rel); try { if (fs.statSync(p).size === f.size) return { file: p, card: false }; } catch {} }
+    return null;
+  };
+
+  for (const { f, tg } of plan) {
+    if (signal.cancelled) throw new Error('cancelado');
+    progress.file = f.rel;
+    const src = sourceOf(f);
+    if (!src) {
+      if (o.source && gone(o.source)) throw new Error(`o cartão ${o.volume} foi removido`);
+      for (const t of tg) f.copies[t.folder] = 'pendente';
+      progress.errors.push(`${f.rel}: não achei a origem (coloque o cartão ${o.volume} de novo)`); progress.filesDone++; continue;
+    }
+    for (const t of tg) if (!t.gone && gone(t.root)) { t.gone = true; progress.errors.push(`${t.root} foi desconectado. Reconecte e toque em “Refazer o que falta”.`); }
+    let pending = tg.filter((t) => !t.gone);
+    for (const t of tg) if (t.gone) f.copies[t.folder] = 'pendente';
+    for (let attempt = 1; attempt <= RETRIES && pending.length; attempt++) {
+      if (attempt > 1) progress.notes.push(`${f.rel}: tentativa ${attempt} de ${RETRIES}`);
+      const toWrite = [], existing = [];
+      for (const t of pending) {
+        const file = path.join(t.folder, f.rel);
+        let st = null; try { st = fs.statSync(file); } catch {}
+        // Arquivo já lá: se foi este app que gravou e deu erro, apaga e refaz; se é de outra origem, não mexe.
+        if (st && (f.copies[t.folder] === 'erro' || f.copies[t.folder] === 'pendente' || st.size !== f.size) && f.copies[t.folder] !== undefined) { try { fs.unlinkSync(file); st = null; } catch {} }
+        if (st && st.size !== f.size) { f.copies[t.folder] = 'conflito'; progress.errors.push(`${f.rel}: já existe em ${t.root} um arquivo com o mesmo nome e outro tamanho (não sobrescrevi)`); continue; }
+        (st ? existing : toWrite).push({ t, file });
+      }
+      if (!toWrite.length && !existing.length) break;
+      let srcHash;
+      try {
+        srcHash = toWrite.length ? await copyToMany(src.file, toWrite.map((x) => x.file), tick, signal) : await hashFile(src.file, tick, signal);
+      } catch (e) {
+        if (signal.cancelled) throw e;
+        if (src.card && gone(o.source)) throw new Error(`o cartão ${o.volume} foi removido no meio da cópia`);
+        for (const x of toWrite) if (!x.t.gone && gone(x.t.root)) { x.t.gone = true; f.copies[x.t.folder] = 'pendente'; progress.errors.push(`${x.t.root} foi desconectado. Reconecte e toque em “Refazer o que falta”.`); }
+        pending = pending.filter((t) => !t.gone);
+        if (attempt === RETRIES) { for (const t of pending) f.copies[t.folder] = 'erro'; progress.errors.push(`${f.rel}: ${isDiskErr(e) && src.card ? 'erro de leitura no cartão, o arquivo pode estar danificado no cartão' : e.message}`); }
+        continue;
+      }
+      if (f.xxh64 && f.xxh64 !== srcHash) {
+        // A origem leu diferente do que leu antes: leitor/cartão instável ou cópia de origem corrompida.
+        progress.errors.push(`${f.rel}: a leitura da origem deu outro xxHash (${srcHash} ≠ ${f.xxh64}); ${src.card ? 'o cartão ou o leitor estão instáveis' : 'a cópia usada como origem está corrompida'}`);
+        for (const x of toWrite) { try { fs.unlinkSync(x.file); } catch {} }
+        if (attempt === RETRIES) for (const t of pending) f.copies[t.folder] = 'erro';
+        continue;
+      }
+      f.xxh64 ||= srcHash; f.hashdate ||= new Date().toISOString();
+      progress.phase = 'conferindo';
+      const failed = [];
+      await Promise.all([...toWrite, ...existing].map(async (x) => {
+        let h;
+        try { h = await hashFile(x.file, tick, signal); }
+        catch (e) { if (gone(x.t.root)) { const was = x.t.gone; x.t.gone = true; f.copies[x.t.folder] = 'pendente'; if (!was) progress.errors.push(`${x.t.root} foi desconectado. Reconecte e toque em “Refazer o que falta”.`); return; } h = 'ilegível'; }
+        if (h === f.xxh64) { f.copies[x.t.folder] = 'ok'; return; }
+        if (existing.includes(x) && f.copies[x.t.folder] === undefined && !wroteBefore(o, x.t.folder, f.rel)) { f.copies[x.t.folder] = 'conflito'; progress.errors.push(`${f.rel}: já existia em ${x.t.root} um arquivo com o mesmo nome e tamanho, mas com outro conteúdo (xxHash ${h} ≠ ${f.xxh64}). Não sobrescrevi.`); return; }
+        // Cópia corrompida: apaga e refaz na próxima tentativa.
+        f.copies[x.t.folder] = 'erro'; failed.push(x.t); f.retries = (f.retries || 0) + 1;
+        progress.notes.push(`${f.rel}: a cópia em ${x.t.root} saiu corrompida (xxHash ${h} ≠ ${f.xxh64}); refazendo`);
+        try { fs.unlinkSync(x.file); } catch {}
+      }));
+      progress.phase = phase0;
+      pending = failed.filter((t) => !t.gone);
+      if (pending.length && attempt === RETRIES) progress.errors.push(`${f.rel}: continua corrompido em ${pending.map((t) => t.root).join(', ')} depois de ${RETRIES} tentativas. Verifique esse HD.`);
+    }
+    // Integridade do clip: um .mov/.braw sem cabeçalho é gravação interrompida (bateria, cartão cheio) ou arquivo danificado.
+    if (VIDEO_EXT.has(path.extname(f.rel).toLowerCase()) && (!f.media || job.kind === 'card')) {
+      const m = probe(src.file);
+      f.media = m;
+      f.damaged = !m ? 'sem cabeçalho de vídeo (gravação interrompida ou arquivo danificado no cartão)' : !(m.durationSec > 0) ? 'duração zero' : null;
+      if (f.damaged && job.kind === 'card') progress.errors.push(`${f.rel}: ${f.damaged}. A cópia é idêntica ao cartão, mas o clip pode não abrir.`);
+    }
+    progress.filesDone++;
+    saveOffloads();
+  }
+  progress.phase = 'mhl'; progress.file = '';
+  for (const t of targets) {
+    if (gone(t.root)) t.gone = true;
+    const verified = o.files.filter((f) => f.copies[t.folder] === 'ok').length;
+    const d = { root: t.root, folder: t.folder, ok: verified === o.files.length, verified, pending: o.files.length - verified, gone: t.gone, at: new Date().toISOString() };
+    if (!t.gone) { try { d.mhl = writeMhl(t.folder, o.files.filter((f) => f.copies[t.folder] === 'ok'), { version: VERSION }); } catch (e) { progress.errors.push(`MHL em ${t.root}: ${e.message}`); } }
+    o.dests = o.dests.filter((x) => x.folder !== t.folder).concat(d);
+  }
+  o.finished = new Date().toISOString();
+  o.status = o.dests.every((d) => d.ok) ? 'ok' : o.dests.some((d) => d.gone || o.files.some((f) => f.copies[d.folder] === 'pendente')) ? 'incompleto' : 'com erros';
+  saveOffloads();
+  for (const d of o.dests.filter((x) => x.gone)) progress.notes.push(`${d.root} foi desconectado: ${d.pending} arquivo(s) não passaram para ele. Reconecte e toque em “Refazer o que falta”.`);
+  // Duplicados deste cartão contra todos os cartões do projeto
+  const mine = new Set(o.files.map((f) => `${o.project}|${o.camLetter}|${o.card}|${f.rel}`));
+  for (const g of dups.findDuplicates(dups.itemsFromOffloads(offloads.filter((x) => x.project === o.project)))) {
+    if (!g.items.some((it) => mine.has(it.key))) continue;
+    progress.notes.push(g.kind === 'idêntico'
+      ? `Duplicado idêntico (mesmo xxHash): ${g.items.map((it) => `${it.card}/${it.rel}`).join(' = ')}`
+      : `Mesmo nome, conteúdo diferente: ${g.items.map((it) => `${it.card}/${it.rel} (${report.gb(it.size)}, ${it.xxh64 || '?'})`).join(' ≠ ')}`);
+  }
+  return o;
+}
+
+async function pump() {
+  if (current || !queue.length) return;
+  current = queue.shift();
+  try {
+    const o = await runJob(current);
+    const pend = o.dests.reduce((s, d) => s + (d.pending || 0), 0);
+    progress.msg = o.status === 'ok' ? `${o.card}: ${o.files.length} arquivos copiados e conferidos em ${o.dests.length} destino(s).`
+      : o.status === 'incompleto' ? `${o.card}: faltam ${pend} cópia(s). Reconecte o que foi desligado e toque em “Refazer o que falta”.`
+      : `${o.card}: terminou com ${progress.errors.length} erro(s).`;
+    progress.lastStatus = o.status; progress.lastId = o.id;
+  } catch (e) {
+    const o = current.o;
+    progress.msg = `${current.card || o?.card || current.source || ''}: ${e.message === 'cancelado' ? 'cancelado' : 'parou: ' + e.message}` + (o ? '. O que já foi conferido está salvo; toque em “Refazer o que falta” para continuar.' : '');
+    progress.lastStatus = 'erro'; progress.lastId = o?.id;
+    if (o) {
+      for (const f of o.files) for (const d of dests0(o, current)) if (f.copies[d] === undefined) f.copies[d] = 'pendente';
+      if (current.kind === 'card' && !o.dests.length) o.dests = (current.dests || []).map((root) => ({ root, folder: cardFolder(root, o), ok: false, pending: o.files.length }));
+      for (const d of o.dests) { d.verified = o.files.filter((f) => f.copies[d.folder] === 'ok').length; d.pending = o.files.length - d.verified; d.ok = d.pending === 0; }
+      o.status = e.message === 'cancelado' ? 'cancelado' : 'incompleto'; o.finished = new Date().toISOString(); saveOffloads();
+    }
+  }
+  progress.phase = 'parado'; progress.file = ''; current = null;
+  pump();
+}
+const dests0 = (o, job) => (job.dests || o.dests.map((d) => d.root)).map((root) => (o.dests.find((d) => d.root === root)?.folder) || cardFolder(root, o));
+
+// ---------- Logger do dia ----------
+// Nomes ligados ao projeto: o próprio projeto e cada participante (da agenda ou escolhido à mão).
+// No CineLink cada pessoa tem a sua aba ("Projeto / pessoa"), então o REC dela fica na aba com o nome dela.
+function namesOf(project) {
+  if (!project) return [];
+  const n = new Set([project, ...agendaOf(project).map((e) => e.participant).filter(Boolean), ...offloads.filter((o) => o.project === project && o.participant).map((o) => o.participant)]);
+  return [...n];
+}
+async function loadRegistry(project, warnings) {
+  const all = new Map();
+  for (const e of reg.fromPonteDir(PONTE_REG)) all.set(e.id, e);
+  for (const e of imported) all.set(e.id, e);
+  if (config.sheetUrl) {
+    const wanted = namesOf(project);
+    const pick = (tabs) => tabs.filter((t) => !/^Log de cartões/i.test(t) && (!project || wanted.includes(t)));
+    try {
+      const tabs = pick(await reg.listSheets(config.sheetUrl, config.sheetKey));
+      if (project && !tabs.length) warnings.push(`Google Planilhas: nenhuma aba com o nome do projeto ou dos participantes (${wanted.join(', ')}).`);
+      for (const t of tabs) {
+        const rows = await reg.fromSheet(config.sheetUrl, t, config.sheetKey);
+        sheetCache[t] = { at: new Date().toISOString(), rows }; rows.forEach((e) => all.set(e.id, e));
+      }
+      jwrite('registro-planilha.json', sheetCache);
+    } catch (e) {
+      // Sem internet no set: usa a última cópia baixada da planilha.
+      const cached = pick(Object.keys(sheetCache));
+      cached.forEach((t) => sheetCache[t].rows.forEach((x) => all.has(x.id) || all.set(x.id, x)));
+      const why = /fetch failed|ENOTFOUND|ECONN|ETIMEDOUT/.test(e.message + (e.cause?.code || '')) ? 'sem conexão com o Google' : e.message;
+      warnings.push(`Google Planilhas: ${why}.` + (cached.length ? ` Usei a última cópia baixada (${new Date(sheetCache[cached[0]].at).toLocaleString('pt-BR')}).` : ''));
+    }
+  }
+  return [...all.values()];
+}
+
+async function buildDay(date, project) {
+  const warnings = [];
+  const day = offloads.filter((o) => o.date === date && (!project || o.project === project) && o.status !== 'copiando');
+  // Mesmo cartão descarregado mais de uma vez (backup, repetição): junta os destinos; vale o resultado mais recente de cada pasta.
+  const byCard = new Map();
+  for (const o of day) {
+    const k = `${o.project}|${o.camLetter}|${o.card}`, prev = byCard.get(k);
+    if (!prev) { byCard.set(k, { ...o, dests: [...o.dests], files: o.files.map((f) => ({ ...f, copies: { ...f.copies } })) }); continue; }
+    const dests = new Map(prev.dests.map((d) => [d.folder, d])); o.dests.forEach((d) => dests.set(d.folder, d));
+    const old = new Map(prev.files.map((f) => [f.rel, f]));
+    byCard.set(k, { ...o, dests: [...dests.values()], files: o.files.map((f) => ({ ...old.get(f.rel), ...f, media: f.media || old.get(f.rel)?.media, copies: { ...old.get(f.rel)?.copies, ...f.copies } })) });
+  }
+  const cards = [...byCard.values()];
+  for (const c of cards) c.status = c.dests.length && c.dests.every((d) => d.ok) ? 'ok' : 'com erros';
+  const rows = [];
+  for (const o of cards) {
+    const missingFiles = o.files.filter((f) => !o.dests.length || o.dests.some((d) => f.copies?.[d.folder] !== 'ok')).length;
+    const cardComplete = missingFiles ? `Não (${missingFiles} de ${o.files.length} com problema)` : 'Sim';
+    for (const f of o.files) {
+      const ext = path.extname(f.rel).slice(1).toUpperCase(), name = path.basename(f.rel), isClip = VIDEO_EXT.has('.' + ext.toLowerCase());
+      const bmd = parseBmdName(name), m = f.media || {};
+      const copies = o.dests.filter((d) => f.copies?.[d.folder] === 'ok').length;
+      const st = o.dests.map((d) => f.copies?.[d.folder] || 'pendente');
+      const status = st.length && st.every((x) => x === 'ok') ? 'OK' : st.includes('erro') ? 'CORROMPIDO' : st.includes('conflito') ? 'CONFLITO' : 'FALTOU';
+      const destsTxt = o.dests.map((d, i) => `${path.basename(d.root)}: ${{ ok: 'ok', erro: 'corrompido', conflito: 'conflito', pendente: 'faltou' }[st[i]] || st[i]}`).join(' | ');
+      rows.push({ id: `${o.id}:${f.rel}`, card: o.card, project: o.project, mtime: f.mtime, reel: bmd.reel || '', camLetter: bmd.camLetter || o.camLetter, name: name.replace(/\.[^.]+$/, ''), ext, rel: f.rel, isClip,
+        size: f.size, sizeTxt: report.gb(f.size), xxh64: f.xxh64 || '', copies, copiesTxt: `${copies}/${o.dests.length}`, status, destsTxt, retries: f.retries || 0, offloadAt: o.finished || o.started, offloadBy: o.operator || '', cardComplete, verified: copies === o.dests.length && copies > 0 ? 'Sim' : 'Não',
+        tcIn: m.tcIn || '', tcOut: m.tcOut || '', duration: fmtDur(m.durationSec), durationSec: m.durationSec || 0, fps: m.fps || '', codec: m.codec || '',
+        res: m.width ? `${m.width}x${m.height}` : '', damaged: f.damaged || '', nameTime: bmd.hour != null ? { hour: bmd.hour, minute: bmd.minute } : null, startGuess: bmd.hour != null ? new Date(+o.date.slice(0, 4), bmd.month - 1, bmd.day, bmd.hour, bmd.minute).getTime() : null, date: o.date });
+    }
+  }
+  const names = namesOf(project);
+  const recs = (await loadRegistry(project, warnings)).filter((x) => (!x.dateIso || x.dateIso === date) && (!project || !x.project || names.includes(x.project) || names.includes(x._tab)));
+  const clips = rows.filter((r) => r.isClip);
+  const { byClip, orphanRecs } = reg.match(clips, recs);
+  for (const r of clips) {
+    const m = byClip.get(r.id); if (!m) continue;
+    const x = m.rec;
+    Object.defineProperty(r, 'rec', { value: x, enumerable: false });
+    Object.assign(r, { matchHow: x.conn === 'Arquivo' ? 'gerado do arquivo' : m.how, scene: x.scene, take: x.take, shot: x.shot, good: x.goodTake, recStart: x.start, iso: x.iso, shutter: x.shutter, wb: x.wb, iris: x.iris, onAir: x.onAir, operator: x.operator, note: x.note, recCodec: x.codec });
+  }
+  // Agenda: local e pessoas de cada clip (pela hora de início do clip = hora do arquivo − duração)
+  for (const r of rows) {
+    const o = cards.find((c) => c.card === r.card);
+    const entries = agendaOf(o?.project ?? project);
+    let ag = agenda.forClip(entries, date, r.mtime ? new Date(new Date(r.mtime).getTime() - (r.durationSec || 0) * 1000) : null);
+    // Gravação adiantada/atrasada: escolhido à mão um participante que não está na agenda deste dia → usa os dados dele na agenda
+    if (o?.participantManual && o.participant && !(ag?.participant || '').includes(o.participant)) {
+      const his = entries.filter((e) => e.participant === o.participant);
+      ag = his.length ? { participant: o.participant, place: [...new Set(his.map((e) => e.place))].join(' / '), people: [...new Set(his.map((e) => e.people))].join(' / '), note: 'fora da data da agenda' } : { participant: o.participant };
+    }
+    if (ag) Object.assign(r, { place: ag.place || '', people: ag.people || '', agNote: ag.note || '' });
+    r.participant = o?.participant || ag?.participant || '';
+  }
+  const dayAgenda = [...new Set(cards.map((c) => c.project).concat(project ? [project] : []))].flatMap((p) => agendaOf(p).filter((e) => e.date === date));
+  const dur = clips.reduce((s, r) => s + r.durationSec, 0);
+  const totals = { clips: clips.length, files: rows.length, bytes: rows.reduce((s, r) => s + r.size, 0), duration: dur, durationTxt: fmtDur(dur), verified: rows.filter((r) => r.verified === 'Sim').length, matched: clips.filter((r) => r.matchHow).length, generated: clips.filter((r) => r.matchHow === 'gerado do arquivo').length, damaged: clips.filter((r) => r.damaged).length, notOk: rows.filter((r) => r.status !== 'OK').length, retried: rows.filter((r) => r.retries).length, recs: recs.length };
+  const cardsOut = cards.map((o) => ({ id: o.id, card: o.card, participant: o.participant || '', operator: o.operator || '', camLetter: o.camLetter, files: o.files.length, bytes: o.files.reduce((s, f) => s + f.size, 0), status: o.status, dests: o.dests.map((d) => ({ folder: d.folder, ok: d.ok, root: d.root })) }));
+  const dupGroups = dups.findDuplicates(dups.itemsFromOffloads(offloads.filter((o) => !project || o.project === project)))
+    .map((g) => ({ ...g, items: g.items.map((it) => ({ card: it.card, rel: it.rel, size: it.size, xxh64: it.xxh64 })) }));
+  totals.duplicates = dupGroups.length;
+  const [y, mo, d] = date.split('-');
+  return { project, date, dupGroups, dayAgenda, dateBr: `${d}/${mo}/${y}`, host: os.hostname(), cards: cardsOut, rows, orphanRecs, totals, warnings };
+}
+
+async function makeReport(date, project) {
+  const log = await buildDay(date, project);
+  const base = `Descarga_${safe(project || 'Projeto').replace(/ /g, '_')}_${date}`;
+  const pdf = path.join(REPORTS, base + '.pdf'), csv = path.join(REPORTS, base + '.csv');
+  fs.writeFileSync(csv, report.toCsv(log));
+  await report.toPdf(log, pdf);
+  const copiedTo = [];
+  const roots = new Set(log.cards.flatMap((c) => c.dests.map((d) => path.join(d.root, safe(project) || 'Sem projeto', date))));
+  for (const r of roots) {
+    try {
+      if (!fs.existsSync(r)) continue;
+      const dir = path.join(r, '_RELATORIOS'); fs.mkdirSync(dir, { recursive: true });
+      fs.copyFileSync(pdf, path.join(dir, base + '.pdf')); fs.copyFileSync(csv, path.join(dir, base + '.csv'));
+      copiedTo.push(dir);
+    } catch (e) { log.warnings.push(`Não salvei o relatório em ${r}: ${e.message}`); }
+  }
+  return { pdf: '/relatorios/' + encodeURIComponent(base + '.pdf'), csv: '/relatorios/' + encodeURIComponent(base + '.csv'), copiedTo, warnings: log.warnings };
+}
+
+// Linhas de REC criadas a partir dos arquivos (dia gravado sem o CineLink).
+function genRecs(missing, date, project) {
+  const p2 = (n) => String(n).padStart(2, '0'), hms = (d) => `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+  return missing.slice().sort((a, b) => a.name.localeCompare(b.name)).map((r) => {
+    // O Mac guarda a hora em que a câmera fechou o arquivo (fim do REC); início = fim − duração.
+    const end = new Date(r.mtime), start = new Date(end.getTime() - Math.round(r.durationSec || 0) * 1000);
+    return { id: `arq-${r.name}`, camLabel: r.camLetter, camera: r.camLetter, clip: r.name, prefix: r.reel, tcIn: r.tcIn, tcOut: r.tcOut, duration: r.duration,
+      date: `${p2(start.getDate())}/${p2(start.getMonth() + 1)}/${start.getFullYear()}`, start: hms(start), end: hms(end), reel: r.reel,
+      fps: r.fps, codec: r.codec, res: r.res, note: 'Gerado dos arquivos do cartão (gravado sem o CineLink)', dateIso: date, startIso: start.toISOString(),
+      participant: r.participant || '', project: r.participant || r.project || project, conn: 'Arquivo' };
+  });
+}
+// Colunas de descarga acrescentadas na linha de cada REC (no fim da aba do projeto).
+const REC_DESC_COLS = [['descStatus', 'Descarga'], ['descCopies', 'Cópias conferidas'], ['descDests', 'Destinos'], ['descXxh', 'xxHash64'], ['descSize', 'Tamanho do arquivo'], ['descDamaged', 'Arquivo danificado'], ['descAt', 'Descarregado em']];
+// Aba "Log de cartões <projeto>": uma linha por arquivo descarregado, de todos os dias do projeto.
+const LOG_COLS = [['date', 'Dia de filmagem'], ['participant', 'Participante'], ['camLabel', 'Câmera'], ['card', 'Cartão'], ['cardComplete', 'Cartão completo'], ['file', 'Arquivo'], ['ext', 'Tipo'], ['status', 'Status'],
+  ['copies', 'Cópias conferidas'], ['dests', 'Destinos'], ['retries', 'Cópias refeitas'], ['damaged', 'Danificado'], ['operator', 'Descarregado por'], ['at', 'Descarregado em'],
+  ['place', 'Local'], ['people', 'Pessoas'], ['scene', 'Cena'], ['take', 'Take'], ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['codec', 'Codec'], ['res', 'Resolução'], ['fps', 'FPS'],
+  ['sizeTxt', 'Tamanho'], ['size', 'Bytes'], ['xxh64', 'xxHash64'], ['matchHow', 'Cruzado com REC por'],
+  ['id', 'ID'], ['dateIso', 'Data ISO'], ['project', 'Projeto'], ['rel', 'Caminho no cartão']];
+const brTime = (iso) => iso ? new Date(iso).toLocaleString('pt-BR') : '';
+const descFields = (r) => ({ descStatus: r.status === 'OK' ? 'OK' : r.status, descCopies: r.copiesTxt, descDests: r.destsTxt, descXxh: r.xxh64, descSize: r.sizeTxt, descDamaged: r.damaged || '', descAt: brTime(r.offloadAt) });
+
+// ---------- Mac: escolher pasta, ejetar, não dormir ----------
+function chooseFolder() {
+  return new Promise((resolve, reject) => {
+    if (process.platform !== 'darwin') return reject(new Error('Escolher pasta só funciona no Mac. Digite o caminho.'));
+    execFile('osascript', ['-e', 'POSIX path of (choose folder with prompt "Escolha a pasta de destino da descarga")'], (err, out) => err ? reject(new Error('nenhuma pasta escolhida')) : resolve(out.trim().replace(/\/$/, '')));
+  });
+}
+function eject(p) {
+  return new Promise((resolve, reject) => {
+    if (process.platform !== 'darwin') return reject(new Error('Ejetar só no Mac'));
+    execFile('diskutil', ['eject', p], (err, out, se) => err ? reject(new Error(se || err.message)) : resolve(out.trim()));
+  });
+}
+if (process.platform === 'darwin') { try { spawn('caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore', detached: true }).unref(); } catch {} }
+
+// ---------- Pré-visualização ----------
+// Só arquivos dentro dos discos montados (ou de uma pasta escolhida como cartão).
+const crypto = require('crypto');
+const THUMBS = path.join(DATA, 'miniaturas');
+fs.mkdirSync(THUMBS, { recursive: true });
+function allowed(p) {
+  const r = path.resolve(String(p || ''));
+  return [...volumeRoots(), ...(config.extraRoots || [])].some((root) => r.startsWith(path.resolve(root) + path.sep));
+}
+async function listClips(card) {
+  if (!allowed(card) && !allowed(path.join(card, 'x'))) throw new Error('pasta não permitida');
+  const files = await listFiles(card);
+  return files.filter((f) => VIDEO_EXT.has(path.extname(f.rel).toLowerCase())).map((f) => {
+    const full = path.join(card, f.rel), m = probe(full) || null;
+    return { path: full, rel: f.rel, name: path.basename(f.rel), size: f.size, mtime: f.mtime, ext: path.extname(f.rel).slice(1).toLowerCase(),
+      tcIn: m?.tcIn || '', tcOut: m?.tcOut || '', duration: fmtDur(m?.durationSec), fps: m?.fps || '', codec: m?.codec || '', res: m?.width ? `${m.width}x${m.height}` : '',
+      fourcc: m?.fourcc || '', damaged: !m ? 'sem cabeçalho de vídeo' : !(m.durationSec > 0) ? 'duração zero' : '' };
+  });
+}
+// Miniatura: Quick Look do Mac (ProRes/H.264 sempre; BRAW quando o Blackmagic RAW está instalado). Fora do Mac, ffmpeg.
+let thumbRunning = 0; const thumbWait = [];
+async function thumb(file) {
+  const st = fs.statSync(file);
+  const id = crypto.createHash('sha1').update(file + st.size + st.mtimeMs).digest('hex').slice(0, 20);
+  const out = path.join(THUMBS, id + '.png');
+  if (fs.existsSync(out)) return out;
+  if (fs.existsSync(out + '.falhou')) return null;
+  if (thumbRunning >= 2) await new Promise((r) => thumbWait.push(r));
+  thumbRunning++;
+  try {
+    const dir = path.join(THUMBS, id + '.tmp'); fs.mkdirSync(dir, { recursive: true });
+    const run = (cmd, args) => new Promise((resolve) => execFile(cmd, args, { timeout: 20000 }, (err) => resolve(!err)));
+    if (process.platform === 'darwin') {
+      await run('qlmanage', ['-t', '-s', '640', '-o', dir, file]);
+      const png = fs.readdirSync(dir).find((x) => x.endsWith('.png'));
+      if (png) fs.renameSync(path.join(dir, png), out);
+    }
+    if (!fs.existsSync(out) && !/\.braw$/i.test(file)) await run('ffmpeg', ['-loglevel', 'error', '-y', '-ss', '1', '-i', file, '-frames:v', '1', '-vf', 'scale=640:-2', out]);
+    fs.rmSync(dir, { recursive: true, force: true });
+    if (!fs.existsSync(out)) { fs.writeFileSync(out + '.falhou', ''); return null; }
+    return out;
+  } finally { thumbRunning--; thumbWait.shift()?.(); }
+}
+function streamFile(req, res, file, type) {
+  const size = fs.statSync(file).size;
+  const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+  if (m) {
+    const start = m[1] ? +m[1] : size - +m[2], end = m[1] && m[2] ? Math.min(+m[2], size - 1) : size - 1;
+    res.writeHead(206, { 'Content-Type': type, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1 });
+    fs.createReadStream(file, { start, end }).pipe(res);
+  } else {
+    res.writeHead(200, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size });
+    fs.createReadStream(file).pipe(res);
+  }
+}
+
+// ---------- HTTP ----------
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.pdf': 'application/pdf', '.csv': 'text/csv; charset=utf-8' };
+const send = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+const body = (req) => new Promise((resolve) => { let b = ''; req.on('data', (c) => { b += c; if (b.length > 50e6) req.destroy(); }); req.on('end', () => resolve(b)); });
+
+const routes = {
+  'GET /api/info': async () => ({ version: VERSION, defaultOperator, platform: process.platform, host: os.hostname(), today: today(), config, ponteReg: fs.existsSync(PONTE_REG), imported: imported.length }),
+  'GET /api/volumes': async () => ({ volumes: await listVolumes() }),
+  'POST /api/config': async (b) => { config = { ...config, ...b }; jwrite('config.json', config); return { config }; },
+  'POST /api/escolher-pasta': async () => ({ path: await chooseFolder() }),
+  'POST /api/clips': async (b) => ({ clips: await listClips(b.card) }),
+  // Abre o clip no Mac: Quick Look (barra de espaço do Finder) ou o app padrão (QuickTime / Blackmagic RAW Player).
+  'POST /api/abrir': async (b) => {
+    if (!allowed(b.path)) throw new Error('arquivo não permitido');
+    if (process.platform !== 'darwin') throw new Error('Abrir no player só no Mac');
+    if (b.como === 'quicklook') spawn('qlmanage', ['-p', b.path], { stdio: 'ignore', detached: true }).unref();
+    else await new Promise((resolve, reject) => execFile('open', [b.path], (err, o, e) => err ? reject(new Error(/no application/i.test(e) ? 'nenhum app abre este arquivo (instale o Blackmagic RAW Player para .braw)' : e || err.message)) : resolve()));
+    return {};
+  },
+  'POST /api/ejetar': async (b) => ({ out: await eject(b.path) }),
+  'POST /api/descarregar': async (b) => {
+    if (b.operator) { config.operator = b.operator; jwrite('config.json', config); }
+    if (!b.cards?.length) throw new Error('Escolha pelo menos um cartão.');
+    if (!b.dests?.length) throw new Error('Escolha pelo menos um destino.');
+    for (const d of b.dests) if (!fs.existsSync(d)) throw new Error(`Destino não encontrado: ${d}`);
+    for (const c of b.cards) queue.push({ kind: 'card', source: c.path, camLetter: c.camLetter, card: c.card, participant: c.participant, dests: b.dests, project: b.project, date: b.date, operator: b.operator });
+    pump(); return { queued: b.cards.length };
+  },
+  // Antes de copiar: nomes repetidos entre os cartões escolhidos e contra o que já foi descarregado no projeto.
+  'POST /api/checar': async (b) => {
+    const items = [];
+    for (const c of b.cards || []) for (const f of await listFiles(c.path)) items.push({ src: path.basename(c.path), rel: f.rel, name: path.basename(f.rel), size: f.size });
+    const prev = dups.itemsFromOffloads(offloads.filter((o) => !b.project || o.project === b.project));
+    const out = [];
+    const byName = new Map(); for (const it of items) { const k = it.name.toUpperCase(); byName.set(k, [...(byName.get(k) || []), it]); }
+    for (const g of byName.values()) if (g.length > 1 && g[0].size > 0) out.push({ level: g.some((x) => x.size !== g[0].size) ? 'alerta' : 'aviso', text: `${g[0].name} aparece em ${g.map((x) => x.src).join(' e ')}${g.some((x) => x.size !== g[0].size) ? ' com tamanhos diferentes: são arquivos diferentes' : ' com o mesmo tamanho: confiro pelo xxHash na cópia'}` });
+    for (const it of items) {
+      const p = prev.filter((x) => x.name.toUpperCase() === it.name.toUpperCase());
+      if (!p.length || it.size === 0) continue;
+      const diff = p.filter((x) => x.size !== it.size);
+      if (diff.length) out.push({ level: 'alerta', text: `${it.name} (${it.src}) tem o mesmo nome de ${diff[0].card}/${diff[0].rel}, mas outro tamanho: são arquivos diferentes. Vai para uma pasta separada.` });
+      else out.push({ level: 'aviso', text: `${it.name} (${it.src}) já foi descarregado em ${p[0].card} com o mesmo tamanho. Confiro pelo xxHash se é o mesmo.` });
+    }
+    return { items: items.length, warnings: out.slice(0, 200), more: Math.max(0, out.length - 200) };
+  },
+  'POST /api/backup': async (b) => {
+    if (!b.dests?.length) throw new Error('Escolha o HD do backup.');
+    for (const id of b.ids || []) queue.push({ kind: 'backup', offloadId: id, dests: b.dests, card: offloads.find((o) => o.id === id)?.card });
+    pump(); return { queued: (b.ids || []).length };
+  },
+  'POST /api/refazer': async (b) => {
+    for (const id of b.ids || []) { const o = offloads.find((x) => x.id === id); if (o) queue.push({ kind: 'refazer', offloadId: id, card: o.card }); }
+    pump(); return { queued: (b.ids || []).length };
+  },
+  'POST /api/cancelar': async () => { queue.length = 0; signal.cancelled = true; return {}; },
+  'GET /api/estado': async () => ({ progress, current: current && { card: current.card || path.basename(current.source || '') }, queue: queue.map((j) => j.card || path.basename(j.source || '')) }),
+  'GET /api/descargas': async () => ({ offloads: offloads.slice().reverse().map((o) => ({ id: o.id, project: o.project, date: o.date, card: o.card, camLetter: o.camLetter, volume: o.volume, status: o.status, started: o.started, finished: o.finished, files: o.files.length, bytes: o.files.reduce((s, f) => s + f.size, 0), damaged: o.files.filter((f) => f.damaged).length, dests: o.dests })) }),
+  'POST /api/abas': async () => ({ abas: config.sheetUrl ? await reg.listSheets(config.sheetUrl, config.sheetKey) : [] }),
+  // Dia gravado sem o CineLink: cria o registro a partir dos próprios arquivos (do primeiro ao último REC)
+  // e grava na aba do projeto, para bater depois com o que foi descarregado.
+  'POST /api/gerar-registro': async (b) => {
+    const date = b.date || today(), project = b.project || '';
+    const day = await buildDay(date, project);
+    const missing = day.rows.filter((r) => r.isClip && !r.matchHow);
+    if (!missing.length) return { created: 0, sent: 0, errors: [] };
+    const recs = genRecs(missing, date, project);
+    const m = new Map(imported.map((e) => [e.id, e])); recs.forEach((e) => m.set(e.id, e));
+    imported = [...m.values()]; jwrite('registro-importado.json', imported);
+    let sent = 0, errors = [];
+    if (config.sheetUrl && b.enviar !== false) {
+      const bySheet = new Map(); recs.forEach((e) => { const k = e.project || 'REC'; bySheet.set(k, [...(bySheet.get(k) || []), e]); });
+      for (const [sh, rows] of bySheet) {
+        const r = await reg.sendRows(config.sheetUrl, sh, rows, (d, t) => { genProgress = { done: sent + d, total: recs.length }; });
+        sent += r.sent; errors = errors.concat(r.errors);
+      }
+      genProgress = null;
+    }
+    return { created: recs.length, sent, errors, sheet: !!config.sheetUrl };
+  },
+  // Log da descarga na planilha: status de descarga na linha de cada REC + aba "Descarga <projeto>" com todos os arquivos.
+  'POST /api/enviar-log': async (b) => {
+    if (!config.sheetUrl) throw new Error('Configure a planilha na aba Registro do CineLink.');
+    const project = b.project || '';
+    const dates = [...new Set(offloads.filter((o) => (!project || o.project === project) && o.status !== 'copiando').map((o) => o.date))].sort();
+    if (!dates.length) throw new Error('Nenhuma descarga neste projeto ainda.');
+    const out = { recs: 0, files: 0, errors: [], warnings: [], days: dates.length };
+    const progress2 = (d, t) => { genProgress = { done: d, total: t }; };
+    const all = [];
+    for (const date of dates) {
+      const day = await buildDay(date, project);
+      out.warnings.push(...day.warnings.filter((w) => !out.warnings.includes(w)));
+      for (const r of day.rows) all.push({ r, date });
+      if (b.marcarRec) {
+        const bySheet = new Map();
+        for (const r of day.rows.filter((x) => x.isClip && x.rec && x.rec.conn !== 'Arquivo')) { const sh = r.rec._tab || r.rec.project || r.participant || project || 'REC'; bySheet.set(sh, [...(bySheet.get(sh) || []), { ...r.rec, participant: r.rec.participant || r.participant || '', ...descFields(r) }]); }
+        for (const [sh, rows] of bySheet) { const x = await reg.sendRows(config.sheetUrl, sh, rows, progress2, [...reg.SHEET_COLS, ...REC_DESC_COLS]); out.recs += x.sent; out.errors.push(...x.errors); }
+      }
+    }
+    // Aba única de log do projeto: todos os arquivos de todos os dias (o ID inclui o dia, então reenviar só atualiza).
+    const logSheet = `Log de cartões ${project || 'geral'}`.slice(0, 90);
+    const p2 = (n) => String(n).padStart(2, '0');
+    const logRows = all.map(({ r, date }) => ({ date: `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`, participant: r.participant || '', camLabel: r.camLetter, card: r.card, cardComplete: r.cardComplete, file: path.basename(r.rel), ext: r.ext,
+      status: r.status, copies: r.copiesTxt, dests: r.destsTxt, retries: r.retries || '', damaged: r.damaged, operator: r.offloadBy, at: brTime(r.offloadAt),
+      place: r.place || '', people: r.people || '', scene: r.scene || '', take: r.take || '', tcIn: r.tcIn, tcOut: r.tcOut, duration: r.duration, codec: r.codec, res: r.res, fps: r.fps, sizeTxt: r.sizeTxt, size: r.size,
+      xxh64: r.xxh64, matchHow: r.matchHow || '', id: `${date}|${r.project}|${r.card}|${r.rel}`, dateIso: date, project: r.project, rel: r.rel }));
+    logRows.sort((a, b) => String(a.camLabel).localeCompare(String(b.camLabel), 'pt', { numeric: true }) || a.id.localeCompare(b.id));
+    const r2 = await reg.sendRows(config.sheetUrl, logSheet, logRows, progress2, LOG_COLS);
+    out.files = r2.sent; out.errors.push(...r2.errors); out.logSheet = logSheet; out.batch = r2.batch;
+    genProgress = null;
+    return out;
+  },
+  'GET /api/gerar-progresso': async () => ({ progress: genProgress }),
+  'POST /api/agenda': async (b) => {
+    if (b.sync) await syncAgendas(!!b.forcar);
+    const online = fs.readdirSync(AG_ONLINE).filter((f) => /\.(csv|json)$/i.test(f)).map((f) => f.replace(/\.(csv|json)$/i, ''));
+    return { entries: agendaOf(b.project || ''), imported: (agendas[b.project || ''] || []).length, sync: { at: agSync.at, error: agSync.error, projects: online } };
+  },
+  'POST /api/agenda/importar': async (b) => {
+    const list = agenda.parse(b.text);
+    if (!list.length) throw new Error('Não achei dias na agenda. Use as colunas Data;Início;Fim;Local;Pessoas;Observação (baixe o modelo).');
+    const p = b.project || '';
+    agendas[p] = b.substituir ? list : [...(agendas[p] || []), ...list];
+    jwrite('agenda.json', agendas); return { added: list.length, total: agendas[p].length };
+  },
+  'POST /api/agenda/limpar': async (b) => { delete agendas[b.project || '']; jwrite('agenda.json', agendas); return {}; },
+  'POST /api/dia': async (b) => buildDay(b.date || today(), b.project || ''),
+  'POST /api/relatorio': async (b) => makeReport(b.date || today(), b.project || ''),
+  'POST /api/registro/importar': async (b) => {
+    const rows = reg.fromCsv(b.csv || '');
+    if (!rows.length) throw new Error('Não achei linhas no CSV.');
+    const m = new Map(imported.map((e) => [e.id, e])); rows.forEach((e) => m.set(e.id, e));
+    imported = [...m.values()]; jwrite('registro-importado.json', imported); return { added: rows.length, total: imported.length };
+  },
+  'POST /api/registro/limpar': async () => { imported = []; jwrite('registro-importado.json', imported); return {}; },
+};
+
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  const key = `${req.method} ${url.pathname}`;
+  if (routes[key]) {
+    if (req.headers.origin && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.origin)) return send(res, 403, { error: 'origem não permitida' });
+    try { const b = req.method === 'POST' ? JSON.parse((await body(req)) || '{}') : {}; send(res, 200, await routes[key](b)); }
+    catch (e) { send(res, 400, { error: e.message }); }
+    return;
+  }
+  if (req.method === 'GET' && (url.pathname === '/api/miniatura' || url.pathname === '/api/video')) {
+    const f = url.searchParams.get('f');
+    if (!allowed(f) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    if (url.pathname === '/api/video') return streamFile(req, res, f, /\.mp4$/i.test(f) ? 'video/mp4' : 'video/quicktime');
+    const t = await thumb(f).catch(() => null);
+    if (!t) { res.writeHead(204); return res.end(); }
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' });
+    return fs.createReadStream(t).pipe(res);
+  }
+  if (url.pathname === '/agenda-modelo.csv') { res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="agenda-modelo.csv"' }); return res.end(agenda.TEMPLATE); }
+  let p = decodeURIComponent(url.pathname), dir = PUB;
+  if (p.startsWith('/relatorios/')) { dir = REPORTS; p = p.slice('/relatorios'.length); }
+  if (p === '/') p = '/index.html';
+  const file = path.normalize(path.join(dir, p));
+  if (!file.startsWith(dir + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
+  const h = { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' };
+  if (dir === REPORTS) h['Content-Disposition'] = `attachment; filename="${path.basename(file)}"`;
+  res.writeHead(200, h);
+  fs.createReadStream(file).pipe(res);
+}).listen(PORT, '127.0.0.1', () => console.log(`CineLink Descarga v${VERSION} em http://localhost:${PORT}`));

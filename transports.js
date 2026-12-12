@@ -70,7 +70,7 @@
       this.outputs = O.outputsForModel('');
       // Escrever 0x01 no status liga a câmera e dispara o pareamento (PIN de 6 dígitos na tela dela)
       try { await (await svc.getCharacteristic(P.UUID.status)).writeValue(new Uint8Array([1])); } catch (e) { this.log('!', 'status: ' + e.message); }
-      try { await (await svc.getCharacteristic(P.UUID.deviceName)).writeValue(new TextEncoder().encode('CineLink')); } catch {}
+      try { await (await svc.getCharacteristic(P.UUID.deviceName)).writeValue(new TextEncoder().encode('VMSLink')); } catch {}
       // Modelo da câmera (Device Information 0x180A / 0x2A24) define quais saídas existem
       try {
         const di = await dev.gatt.getPrimaryService(0x180a);
@@ -87,7 +87,7 @@
           if (!(u8[4] === 9 && u8[5] === 0)) this.log('←', this.name + ' ' + P.hex(u8));
           if (u8[4] === 1 && u8[5] === 9) this.diag = Object.assign(this.diag || {}, { fmt: P.hex(u8) });
           if (u8[4] === 10 && u8[5] === 0) this.diag = Object.assign(this.diag || {}, { codec: P.hex(u8) });
-          for (const c of P.parse(u8)) for (const [key, val] of bleToUpdates(c)) { if (key === 'fmt') { this.fmt = val; this.inFmt = val; continue; } if (key === 'codec') this.inCodec = val; this.onUpdate(key, val); }
+          for (const c of P.parse(u8)) for (const [key, val] of bleToUpdates(c)) { if (key === 'fmt') { this.fmt = val; this.inFmt = val; continue; } if (key === 'codec') this.inCodec = val; if (key === 'recording') this.recRep = { on: !!val, t: Date.now() }; this.onUpdate(key, val); }
         });
       } catch (e) { this.log('!', 'notificações: ' + e.message); }
       try {
@@ -137,6 +137,8 @@
     }
     async do(action, ...a) {
       if (action === 'codecSwitch') return this.codecSwitch(...a);
+      if (action === 'mediaList') return this.onUpdate('cards', null);
+      if (action === 'formatCard') return this.onUpdate('formatResult', { ok: false, msg: `Formatar não existe no protocolo ${this.kind === 'ATEM' ? 'da ATEM' : 'Bluetooth'} da Blackmagic. Use a conexão Rede ou o menu da câmera.` });
       const map = {
         focus: () => P.cmd.focus(a[0]), autoFocus: () => P.cmd.autoFocus(), iris: () => P.cmd.irisNorm(a[0]), fstop: () => P.cmd.fstop(a[0]),
         autoIris: () => P.cmd.autoIris(), zoom: () => P.cmd.zoomNorm(a[0]), ois: () => P.cmd.ois(a[0]),
@@ -408,6 +410,23 @@
             this.req('PUT', '/colorCorrection/gain', rgb([1, 1, 1, 1])), this.req('PUT', '/colorCorrection/offset', rgb([0, 0, 0, 0])),
             this.req('PUT', '/colorCorrection/contrast', { pivot: 0.5, adjust: 1 }), this.req('PUT', '/colorCorrection/color', { hue: 0, saturation: 1 }),
           ]);
+        } else if (action === 'mediaList') {
+          const ws = await this.req('GET', '/media/workingset');
+          const list = (ws?.workingset || []).filter((x) => x && x.deviceName).map((x) => ({ dev: x.deviceName, vol: x.volume || '', free: x.remainingSpace, total: x.totalSpace, clips: x.clipCount }));
+          this.onUpdate('cards', list);
+          const fs = await this.req('GET', '/media/devices/doformatSupportedFilesystems').catch(() => null);
+          const arr = Array.isArray(fs) ? fs : fs?.supportedFilesystems || fs?.filesystems;
+          if (Array.isArray(arr) && arr.length) this.onUpdate('fsList', arr.map(String));
+        } else if (action === 'formatCard') {
+          const [dev, volume, filesystem] = a;
+          try {
+            const k = await this.req('GET', `/media/devices/${encodeURIComponent(dev)}/doformat`);
+            if (!k?.key) throw new Error('a câmera não devolveu a chave de formatação');
+            await this.req('PUT', `/media/devices/${encodeURIComponent(dev)}/doformat`, { key: k.key, volume, filesystem });
+            this.log('✓', `${this.name}: ${dev} formatado (${filesystem}, "${volume}")`);
+            this.onUpdate('formatResult', { ok: true, msg: `Cartão ${dev} formatado como "${volume}" (${filesystem}).` });
+          } catch (e) { this.onUpdate('formatResult', { ok: false, msg: 'A câmera recusou: ' + e.message }); }
+          this.do('mediaList');
         } else if (action === 'audio') {
           await this.req('PUT', '/audio/channel/0/level', { normalised: a[0] });
           await this.req('PUT', '/audio/channel/1/level', { normalised: a[1] });
@@ -445,6 +464,8 @@
         iso: () => u('iso', a[0]), gainDb: () => u('gainDb', a[0]), wb: () => { u('wb', a[0]); u('tint', a[1]); },
         fps: () => { u('fps', String(a[0])); u('offSpeed', +a[1] || 0); }, resolution: () => u('res', [a[0], a[1]]), codec: () => u('codec', [a[0], a[1]]), codecSwitch: () => { u('codec', [a[0], a[1]]); u('res', [a[2], a[3]]); }, sharpening: () => u('sharp', a[0]), displayLut: () => u('dlut', { sel: a[0], on: !!a[1] }), dynamicRange: () => u('dr', a[0]),
         shutterAngle: () => u('shutter', a[0] + '°'), shutterSpeed: () => u('shutter', '1/' + a[0]),
+        mediaList: () => u('cards', [{ dev: 'sd1', vol: 'DEMO_SD', free: 40e9, total: 128e9 }, { dev: 'usb1', vol: 'SSD_T7', free: 900e9, total: 1000e9 }]),
+        formatCard: () => setTimeout(() => u('formatResult', { ok: true, msg: `Cartão ${a[0]} formatado como "${a[1]}" (${a[2]}). (demonstração)` }), 1200),
       }[action] || (() => {}))();
     }
   }
@@ -485,5 +506,21 @@
     }
   }
 
-  root.CamTransports = { BleCam, RestCam, DemoCam, AtemCam, atemBus };
+
+  // ---------------- Remoto (câmera ligada em outro aparelho, via ponte) ----------------
+  // Ex.: notebook com a câmera no Bluetooth; o celular na mesma rede controla por ele.
+  const remoteBus = { send: () => false };
+  class RemoteCam {
+    constructor(log, info) {
+      this.kind = 'Remoto'; this.log = log; this.rid = info.id; this.name = info.name; this.via = info.kind; this.model = info.model || '';
+      this.outputs = info.outputs || Object.keys(O.OUTPUTS); this.mon = {}; this.onUpdate = () => {}; this.onClose = () => {}; this.init = info.state || {};
+    }
+    async open() { setTimeout(() => { for (const [k, v] of Object.entries(this.init)) this.onUpdate(k, v); }, 30); }
+    close() { this.closed = true; this.onClose(); }
+    async do(action, ...args) {
+      if (!remoteBus.send({ type: 'rcmd', id: this.rid, action, args })) this.log('!', `${this.name}: ponte desconectada, comando não enviado`);
+    }
+  }
+
+  root.CamTransports = { BleCam, RestCam, DemoCam, AtemCam, atemBus, RemoteCam, remoteBus };
 })(typeof window !== 'undefined' ? window : globalThis);

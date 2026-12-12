@@ -1,4 +1,4 @@
-// Ações, feedbacks, variáveis e botões prontos do módulo CineLink para o Companion.
+// Ações, feedbacks, variáveis e botões prontos do módulo VMSLink para o Companion.
 import { getJson } from './client.js'
 export const MAX_CAMS = 8
 
@@ -149,7 +149,7 @@ export function actionDefs(self) {
 			callback: async ({ options: o }) => send(o.cam, 'zoom', ...stepOrSet(o, 'passo', 'pos', 0.01)),
 		},
 		preset: {
-			name: 'Aplicar preset do CineLink',
+			name: 'Aplicar preset do VMSLink',
 			options: [
 				camOpt('todas'),
 				{ type: 'textinput', id: 'nome', label: 'Nome do preset (ou número na lista)', default: '1', useVariables: true },
@@ -315,7 +315,7 @@ export function feedbackDefs(self) {
 		},
 		appOk: {
 			type: 'boolean',
-			name: 'CineLink aberto e ligado à ponte',
+			name: 'VMSLink aberto e ligado à ponte',
 			defaultStyle: { bgcolor: NAVY, color: WHITE },
 			options: [],
 			callback: () => !!self.cine?.appOk,
@@ -373,7 +373,7 @@ const CAM_FIELDS = {
 export function variableDefs() {
 	const v = {
 		ponte: { name: 'Ponte: ok / offline' },
-		app: { name: 'CineLink aberto: sim / não' },
+		app: { name: 'VMSLink aberto: sim / não' },
 		cameras: { name: 'Quantas câmeras conectadas' },
 		projeto: { name: 'Projeto ativo' },
 		atem: { name: 'ATEM: modelo ou offline' },
@@ -476,14 +476,14 @@ export function presetDefs() {
 
 	// Gravação
 	const rec = [
-		btn('rec_all', 'REC todas', '● REC\\nTODAS\\n$(cinelink:gravando) gravando', [a('rec', { cam: 'todas', modo: 'toggle' })], {
+		btn('rec_all', 'REC todas', '● REC\\nTODAS\\n$(vmslink:gravando) gravando', [a('rec', { cam: 'todas', modo: 'toggle' })], {
 			size: '14',
 			feedbacks: [{ feedbackId: 'rec', options: { cam: 'todas' }, style: { bgcolor: RED, color: WHITE } }],
 		}),
 	]
 	for (let i = 1; i <= 4; i++) {
 		rec.push(
-			btn(`rec_${i}`, `REC câmera ${i}`, `● $(cinelink:cam${i}_nome)\\n$(cinelink:cam${i}_tc)`, [a('rec', { cam: String(i), modo: 'toggle' })], {
+			btn(`rec_${i}`, `REC câmera ${i}`, `● $(vmslink:cam${i}_nome)\\n$(vmslink:cam${i}_tc)`, [a('rec', { cam: String(i), modo: 'toggle' })], {
 				size: '14',
 				feedbacks: [
 					{ feedbackId: 'tally', options: { cam: String(i), tipo: 'pvw' }, style: { bgcolor: GREEN, color: WHITE } },
@@ -499,7 +499,7 @@ export function presetDefs() {
 	const sel = []
 	for (let i = 1; i <= MAX_CAMS; i++)
 		sel.push(
-			btn(`sel_${i}`, `Selecionar câmera ${i}`, `CAM ${i}\\n$(cinelink:cam${i}_nome)\\n$(cinelink:cam${i}_iris)`, [a('select', { cam: String(i) })], {
+			btn(`sel_${i}`, `Selecionar câmera ${i}`, `CAM ${i}\\n$(vmslink:cam${i}_nome)\\n$(vmslink:cam${i}_iris)`, [a('select', { cam: String(i) })], {
 				size: '14',
 				feedbacks: [
 					{ feedbackId: 'selected', options: { cam: String(i) }, style: { bgcolor: TEAL, color: BLACK } },
@@ -512,9 +512,9 @@ export function presetDefs() {
 
 	// Exposição na câmera selecionada (+ / − e giro do Stream Deck+)
 	const pair = (key, label, varName, action, stepOpts, extraSet = []) => [
-		btn(`${key}_minus`, `${label} −`, `${label} −\\n$(cinelink:sel_${varName})`, [a(action, { cam: 'selecionada', op: '-', ...stepOpts })], { size: '14' }),
-		btn(`${key}_plus`, `${label} +`, `${label} +\\n$(cinelink:sel_${varName})`, [a(action, { cam: 'selecionada', op: '+', ...stepOpts })], { size: '14' }),
-		btn(`${key}_knob`, `${label} (botão giratório)`, `${label}\\n$(cinelink:sel_${varName})`, extraSet, {
+		btn(`${key}_minus`, `${label} −`, `${label} −\\n$(vmslink:sel_${varName})`, [a(action, { cam: 'selecionada', op: '-', ...stepOpts })], { size: '14' }),
+		btn(`${key}_plus`, `${label} +`, `${label} +\\n$(vmslink:sel_${varName})`, [a(action, { cam: 'selecionada', op: '+', ...stepOpts })], { size: '14' }),
+		btn(`${key}_knob`, `${label} (botão giratório)`, `${label}\\n$(vmslink:sel_${varName})`, extraSet, {
 			size: '14',
 			rotate: { rotate_left: [a(action, { cam: 'selecionada', op: '-', ...stepOpts })], rotate_right: [a(action, { cam: 'selecionada', op: '+', ...stepOpts })] },
 		}),
@@ -536,7 +536,7 @@ export function presetDefs() {
 
 	// Claquete e registro
 	const slate = [
-		btn('scene_show', 'Cena / take', 'CENA $(cinelink:sel_cena)\\nTAKE $(cinelink:sel_take) $(cinelink:sel_bom)', [], { size: '14' }),
+		btn('scene_show', 'Cena / take', 'CENA $(vmslink:sel_cena)\\nTAKE $(vmslink:sel_take) $(vmslink:sel_bom)', [], { size: '14' }),
 		btn('take_minus', 'Take −', 'TAKE −', [a('take', { cam: 'todas', op: '-', passos: 1, take: 1 })]),
 		btn('take_plus', 'Take +', 'TAKE +', [a('take', { cam: 'todas', op: '+', passos: 1, take: 1 })]),
 		btn('take_reset', 'Take 1', 'TAKE 1', [a('take', { cam: 'todas', op: 'set', passos: 1, take: 1 })]),
@@ -550,11 +550,11 @@ export function presetDefs() {
 	// Presets do app
 	const ps = []
 	for (let i = 1; i <= 4; i++) ps.push(btn(`preset_${i}`, `Preset ${i}`, `PRESET\\n${i}`, [a('preset', { cam: 'todas', nome: String(i) })]))
-	sections.push({ id: 'presets', name: 'Presets do CineLink', description: 'Aplica o preset salvo no app (pela ordem da lista ou pelo nome)', definitions: ps })
+	sections.push({ id: 'presets', name: 'Presets do VMSLink', description: 'Aplica o preset salvo no app (pela ordem da lista ou pelo nome)', definitions: ps })
 
 	// Descarga
 	const desc = [
-		btn('desc_status', 'Descarga: andamento', 'DESCARGA\\n$(cinelink:desc_cartao)\\n$(cinelink:desc_pct) $(cinelink:desc_restante)', [], {
+		btn('desc_status', 'Descarga: andamento', 'DESCARGA\\n$(vmslink:desc_cartao)\\n$(vmslink:desc_pct) $(vmslink:desc_restante)', [], {
 			size: '14',
 			feedbacks: [
 				{ feedbackId: 'descStatus', options: { status: 'ok' }, style: { bgcolor: GREEN, color: WHITE } },
@@ -564,7 +564,7 @@ export function presetDefs() {
 			],
 		}),
 		btn('desc_start', 'Descarregar cartões conectados', '⇩ DESCAR-\\nREGAR', [a('descStart', { again: false })], { size: '14' }),
-		btn('desc_queue', 'Fila e erros', 'FILA $(cinelink:desc_fila)\\nERROS $(cinelink:desc_erros)', [], { size: '14' }),
+		btn('desc_queue', 'Fila e erros', 'FILA $(vmslink:desc_fila)\\nERROS $(vmslink:desc_erros)', [], { size: '14' }),
 		btn('desc_eject', 'Ejetar cartões prontos', '⏏ EJETAR\\nPRONTOS', [a('descEject', {})], { size: '14' }),
 		btn('desc_cancel', 'Cancelar descarga', '✕ CANCELAR\\nDESCARGA', [a('descCancel', {})], { size: '14', bg: 0x5a0000 }),
 	]

@@ -1,9 +1,9 @@
-## CineLink
+## VMSLink
 
-Controla as câmeras Blackmagic pelo **CineLink** e acompanha o app de **descarga**, direto do Stream Deck.
+Controla as câmeras Blackmagic pelo **VMSLink** e acompanha o app de **descarga**, direto do Stream Deck.
 
 ### Como ligar
-1. Abra a **ponte** do CineLink (Iniciar Ponte) e o app em `http://localhost:9911`.
+1. Abra a **ponte** do VMSLink (Iniciar Ponte) e o app em `http://localhost:9911`.
 2. Conecte as câmeras no app (Bluetooth, rede ou ATEM), como sempre.
 3. Aqui no Companion, deixe *Computador da ponte* = `127.0.0.1` e porta `9911`.
    Se o Companion roda em outro computador, use o IP do computador da ponte.
@@ -23,7 +23,7 @@ Gravar/parar, íris (+ fecha, − abre), ISO, ganho em dB, obturador, WB, tint, 
 Descarga: descarregar os cartões conectados (usa os destinos e o projeto da última descarga, pula os HDs de destino e os cartões já descarregados hoje), cancelar a fila e ejetar os cartões já descarregados.
 
 ### Variáveis
-`$(cinelink:cam1_iris)`, `cam1_iso`, `cam1_obturador`, `cam1_wb`, `cam1_tc`, `cam1_rec`, `cam1_cena`, `cam1_take`, `cam1_tally`… (de 1 a 8) e as mesmas com `sel_` para a câmera selecionada.
+`$(vmslink:cam1_iris)`, `cam1_iso`, `cam1_obturador`, `cam1_wb`, `cam1_tc`, `cam1_rec`, `cam1_cena`, `cam1_take`, `cam1_tally`… (de 1 a 8) e as mesmas com `sel_` para a câmera selecionada.
 Descarga: `desc_fase`, `desc_cartao`, `desc_pct`, `desc_restante`, `desc_velocidade`, `desc_fila`, `desc_erros`, `desc_status`.
 
 ### Junto com o módulo ATEM

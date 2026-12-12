@@ -1,4 +1,4 @@
-// CineLink Ponte — conecta na ATEM (UDP 9910), lê programa/preview e repassa ao CineLink por WebSocket.
+// VMSLink Ponte — conecta na ATEM (UDP 9910), lê programa/preview e repassa ao VMSLink por WebSocket.
 // Também serve o app em http://localhost:9911 (Bluetooth + rede + ATEM juntos no mesmo navegador).
 // Uso: node ponte.js [ip-da-atem]
 const http = require('http');
@@ -94,23 +94,50 @@ function saveRecLog(csv, count) {
   catch (e) { console.error('[REC] não consegui salvar (arquivo aberto no Excel?):', e.message); }
 }
 
+// Câmeras compartilhadas: um aparelho (ex.: notebook com Bluetooth) publica as câmeras dele;
+// os outros (ex.: celular) recebem a lista, o estado e mandam comandos de volta.
+let lastCtx = null;
+const shares = new Map(); // ws -> { cams: [...], state: { id: { chave: valor } } }
+function remoteListFor(ws) {
+  const cams = [];
+  for (const [o, s] of shares) if (o !== ws) for (const c of s.cams) cams.push({ ...c, state: s.state[c.id] || {} });
+  return JSON.stringify({ type: 'remote', cams });
+}
+function broadcastRemote() { for (const c of wss.clients) if (c.readyState === 1) c.send(remoteListFor(c)); }
+function others(ws, msg) { const s = JSON.stringify(msg); for (const c of wss.clients) if (c !== ws && c.readyState === 1) c.send(s); }
+
 wss.on('connection', (ws) => {
   ws.send(JSON.stringify(tally));
-  ws.on('close', () => { if (appMain === ws) appMain = null; });
+  ws.send(remoteListFor(ws));
+  if (lastCtx) ws.send(JSON.stringify(lastCtx));
+  ws.on('close', () => { if (shares.delete(ws)) broadcastRemote(); if (appMain === ws) appMain = null; });
   ws.on('message', (raw) => {
     try {
       const m = JSON.parse(raw);
       if (m.type === 'appState') onAppState(ws, m);
-      if (m.type === 'remoteResult' && m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+      if (m.type === 'companionResult' && m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
       if (m.type === 'connect') connectAtem(String(m.ip || '').trim());
       if (m.type === 'recLog' && typeof m.csv === 'string') saveRecLog(m.csv, m.count);
       if (m.type === 'ccmd') sendCameraControl(m, ws);
+      if (m.type === 'share' && Array.isArray(m.cams)) {
+        const old = shares.get(ws); const state = old?.state || {};
+        shares.set(ws, { cams: m.cams.map((c) => ({ id: String(c.id), name: String(c.name), kind: String(c.kind || ''), model: c.model || '', outputs: c.outputs || [] })), state });
+        broadcastRemote();
+      }
+      if (m.type === 'upd' && shares.has(ws)) {
+        const st = shares.get(ws).state; (st[m.id] = st[m.id] || {})[m.k] = m.v;
+        others(ws, { type: 'rupd', id: m.id, k: m.k, v: m.v });
+      }
+      if (m.type === 'rcmd') {
+        for (const [o, s] of shares) if (s.cams.some((c) => c.id === String(m.id)) && o.readyState === 1) { o.send(JSON.stringify(m)); console.log(`[REMOTO] ${m.action} → ${m.id}`); }
+      }
+      if (m.type === 'ctx') { lastCtx = m; others(ws, m); }
     } catch {}
   });
 });
 
-// ---------- Controle remoto (Bitfocus Companion / Stream Deck) ----------
-// O Companion fala com a ponte por HTTP. A ponte repassa ao CineLink aberto no navegador,
+// ---------- Stream Deck (Bitfocus Companion) ----------
+// O Companion fala com a ponte por HTTP. A ponte repassa ao VMSLink aberto no navegador,
 // que executa na câmera pelo caminho que já usa (Bluetooth, rede ou ATEM) e devolve o estado.
 //   GET  /api/estado                         estado das câmeras, do tally e dos apps conectados
 //   POST /api/comando  {cam, acao, valor, modo}   (também aceita GET /api/comando?cam=1&acao=record&valor=toggle)
@@ -119,24 +146,25 @@ const pending = new Map();
 let seq = 0;
 function onAppState(ws, m) {
   ws.isApp = true;
-  // o app com câmeras conectadas é o principal; sem nenhum com câmeras, vale o último que falou
-  if (m.cams?.length || !appMain || appMain.readyState !== 1 || !(appState?.cams?.length)) { appMain = ws; appState = m; appSeen = Date.now(); }
-  else if (ws === appMain) { appState = m; appSeen = Date.now(); }
+  // Principal = o app com mais câmeras próprias (Bluetooth/rede/ATEM). Celular que só vê câmeras
+  // compartilhadas ("Remoto") só vale quando não há outro; em empate fica o atual.
+  const own = +m.own || 0, cur = appMain?.readyState === 1 ? +appState?.own || 0 : -1;
+  if (ws === appMain || own > cur || (own === cur && !(appState?.cams?.length) && m.cams?.length)) { appMain = ws; appState = m; appSeen = Date.now(); }
 }
 function appClients() { return [...wss.clients].filter((c) => c.readyState === 1 && c.isApp); }
 function estado() {
   const apps = appClients().length;
   return {
-    ponte: 'CineLink Ponte', apps, appOk: apps > 0 && !!appState && appMain?.readyState === 1,
+    ponte: 'VMSLink Ponte', apps, appOk: apps > 0 && !!appState && appMain?.readyState === 1,
     atem: { connected: tally.connected, model: tally.model, ip: tally.atemIp, program: tally.program, preview: tally.preview },
     project: appState?.project || '', selected: appState?.selected ?? 'all', cams: apps ? appState?.cams || [] : [], updated: appSeen,
   };
 }
 function sendRemote(cmd) {
   const target = appMain?.readyState === 1 ? appMain : appClients()[0];
-  if (!target) return Promise.resolve({ ok: false, erro: 'O CineLink não está aberto e ligado à ponte (abra http://localhost:' + PORT + ').' });
+  if (!target) return Promise.resolve({ ok: false, erro: 'O VMSLink não está aberto e ligado à ponte (abra http://localhost:' + PORT + ').' });
   const id = String(++seq);
-  target.send(JSON.stringify({ type: 'remote', id, ...cmd }));
+  target.send(JSON.stringify({ type: 'companion', id, ...cmd }));
   return new Promise((resolve) => {
     pending.set(id, resolve);
     setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ ok: true, aviso: 'sem resposta do app em 1,5 s' }); } }, 1500);
@@ -164,8 +192,8 @@ function api(req, res) {
 
 server.listen(PORT, () => {
   const nets = Object.values(require('os').networkInterfaces()).flat().filter((n) => n && n.family === 'IPv4' && !n.internal);
-  console.log('CineLink Ponte rodando.');
-  console.log(`  Companion / Stream Deck: módulo CineLink apontando para este computador, porta ${PORT}`);
+  console.log('VMSLink Ponte rodando.');
+  console.log(`  Stream Deck (Companion): módulo VMSLink apontando para este computador, porta ${PORT}`);
   console.log(`  Neste computador: http://localhost:${PORT}  (Bluetooth + rede + ATEM)`);
   for (const n of nets) console.log(`  Outros aparelhos:  http://${n.address}:${PORT}  (rede + ATEM, sem Bluetooth)`);
   if (cfg.atemIp) connectAtem(cfg.atemIp); else console.log('Informe o IP da ATEM no app (aba ATEM) ou rode: node ponte.js 192.168.10.240');

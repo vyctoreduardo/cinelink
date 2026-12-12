@@ -4,7 +4,7 @@ import { actionDefs, feedbackDefs, variableDefs, presetDefs, camVariables, descV
 
 export const UpgradeScripts = []
 
-export default class CineLinkInstance extends InstanceBase {
+export default class VMSLinkInstance extends InstanceBase {
 	cine = undefined // último /api/estado da ponte (undefined = ainda não consultou)
 	desc = undefined // último /api/estado da descarga
 	cineErr = ''
@@ -18,7 +18,7 @@ export default class CineLinkInstance extends InstanceBase {
 		this.setVariableDefinitions(variableDefs())
 		const [structure, presets] = presetDefs()
 		this.setPresetDefinitions(structure, presets)
-		this.updateStatus(InstanceStatus.Connecting, 'procurando a ponte do CineLink…')
+		this.updateStatus(InstanceStatus.Connecting, 'procurando a ponte do VMSLink…')
 		this.start()
 	}
 
@@ -40,7 +40,7 @@ export default class CineLinkInstance extends InstanceBase {
 				width: 12,
 				label: 'Como funciona',
 				value:
-					'Abra a ponte do CineLink (Iniciar Ponte) e o app em http://localhost:9911 com as câmeras conectadas. ' +
+					'Abra a ponte do VMSLink (Iniciar Ponte) e o app em http://localhost:9911 com as câmeras conectadas. ' +
 					'Os botões do Stream Deck vão para o app, que manda para a câmera por Bluetooth, rede ou ATEM.',
 			},
 			{ type: 'textinput', id: 'host', label: 'Computador da ponte', width: 8, default: '127.0.0.1', regex: Regex.HOSTNAME },
@@ -115,8 +115,8 @@ export default class CineLinkInstance extends InstanceBase {
 	refreshStatus() {
 		let s, msg
 		if (!this.cine) [s, msg] = [InstanceStatus.ConnectionFailure, `ponte não encontrada em ${this.cineUrl} (${this.cineErr})`]
-		else if (!this.cine.appOk) [s, msg] = [InstanceStatus.UnknownWarning, 'ponte ok, mas o CineLink não está aberto nela']
-		else if (!this.cine.cams?.length) [s, msg] = [InstanceStatus.UnknownWarning, 'CineLink aberto, nenhuma câmera conectada']
+		else if (!this.cine.appOk) [s, msg] = [InstanceStatus.UnknownWarning, 'ponte ok, mas o VMSLink não está aberto nela']
+		else if (!this.cine.cams?.length) [s, msg] = [InstanceStatus.UnknownWarning, 'VMSLink aberto, nenhuma câmera conectada']
 		else [s, msg] = [InstanceStatus.Ok, `${this.cine.cams.length} câmera(s)`]
 		if (s !== this.lastStatus || msg !== this.lastMsg) {
 			this.lastStatus = s
@@ -139,10 +139,10 @@ export default class CineLinkInstance extends InstanceBase {
 		try {
 			const r = await postJson(this.cineUrl + '/api/comando', { cam, acao, valor, modo, ...extra })
 			if (r.ok === false) throw new Error(r.erro || r.msg)
-			if (r.aviso) this.log('warn', `CineLink: ${r.aviso}`)
+			if (r.aviso) this.log('warn', `VMSLink: ${r.aviso}`)
 			setTimeout(() => this.pollCine().catch(() => {}), 80)
 		} catch (e) {
-			this.log('error', `CineLink: ${acao} falhou: ${e.message}`)
+			this.log('error', `VMSLink: ${acao} falhou: ${e.message}`)
 		}
 	}
 

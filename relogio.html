@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>VMSLink · Relógio</title>
+<style>
+  html,body{margin:0;background:#000;color:#fff;font-family:system-ui,sans-serif;height:100%;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+  /* área rolável invisível: o aro do Galaxy Watch Classic chega como rolagem */
+  #roll{position:fixed;inset:0;overflow-y:scroll;scrollbar-width:none;z-index:0}
+  #roll::-webkit-scrollbar{display:none}
+  #roll div{height:400000px}
+  #ui{position:fixed;inset:0;z-index:1;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.2vmin;padding:9vmin 11vmin;box-sizing:border-box}
+  #ui button,#ui .tap{pointer-events:auto}
+  #cam{font-size:6vmin;font-weight:700;color:#2f7dff;border:0;background:none;padding:0}
+  #tc{font-size:4.6vmin;color:#8aa;font-variant-numeric:tabular-nums;margin-top:-1vmin}
+  #alert{font-size:5vmin;font-weight:900;color:#ff4d5a;min-height:0}
+  .val{display:flex;align-items:center;gap:3vmin}
+  .val button{width:13vmin;height:13vmin;border-radius:50%;border:0;background:#18305a;color:#fff;font-size:8vmin;font-weight:700;line-height:1}
+  #big{min-width:38vmin;text-align:center}
+  #big small{display:block;font-size:4.4vmin;color:#9ab;letter-spacing:1px}
+  #big b{display:block;font-size:14vmin;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.05}
+  .modes{display:flex;gap:2vmin}
+  .modes button{border:0;border-radius:6vmin;padding:2.6vmin 3.6vmin;font-size:4.6vmin;font-weight:800;background:#0f1d38;color:#9ab}
+  .modes button.sel{background:#2f7dff;color:#fff}
+  #rec{width:52vmin;border:0;border-radius:10vmin;padding:3.4vmin 0;font-size:7vmin;font-weight:900;background:#3a1418;color:#ff4d5a}
+  body.recon #rec{background:#ff4d5a;color:#fff}
+  body.bad #ui{animation:pis .8s infinite alternate}
+  @keyframes pis{to{background:#4a0c12}}
+  #st{position:fixed;bottom:3vmin;left:0;right:0;text-align:center;font-size:3.4vmin;color:#567;z-index:2;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="roll"><div></div></div>
+<div id="ui">
+  <button id="cam" class="tap">—</button>
+  <div id="tc"></div>
+  <div id="alert"></div>
+  <div class="val"><button id="minus">−</button><div id="big"><small id="lbl">ISO</small><b id="v">—</b></div><button id="plus">+</button></div>
+  <div class="modes"><button data-m="iso" class="sel">ISO</button><button data-m="iris">ÍRIS</button><button data-m="shut">OBT</button></div>
+  <button id="rec">● REC</button>
+</div>
+<div id="st">conectando…</div>
+<script>
+  // VMSLink para relógio (Galaxy Watch Classic): aro giratório muda ISO / íris / obturador da câmera escolhida.
+  // Fala com a ponte (mesma rede do notebook que tem a câmera no Bluetooth).
+  const ISO = [100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 12800, 16000, 20000, 25600];
+  const FST = [1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.5, 2.8, 3.2, 3.5, 4, 4.5, 5, 5.6, 6.3, 7.1, 8, 9, 10, 11, 13, 14, 16, 18, 20, 22];
+  const ANG = [11.25, 15, 22.5, 30, 45, 60, 72, 90, 120, 144, 172.8, 180, 216, 270, 324, 360];
+  const MODES = {
+    iso: { lbl: 'ISO', list: ISO, cur: (s) => +s.iso || 800, fmt: (x) => String(x), send: (x) => ['iso', [x]] },
+    iris: { lbl: 'ÍRIS', list: FST, cur: (s) => +s.fstop || 2.8, fmt: (x) => 'f/' + (+x).toFixed(1).replace(/\.0$/, '.0'), send: (x) => ['fstop', [x]] },
+    shut: { lbl: 'OBTURADOR', list: ANG, cur: (s) => parseFloat(String(s.shutter || '180')) || 180, fmt: (x) => (x % 1 ? x : Math.round(x)) + '°', send: (x) => ['shutterAngle', [x]] },
+  };
+  const cams = new Map(); let ws = null, camId = localStorage.getItem('wCam') || '', mode = localStorage.getItem('wMode') || 'iso', pend = null;
+  const $ = (id) => document.getElementById(id);
+  const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+  const send = (m) => { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(m)); return true; } return false; };
+  const cam = () => cams.get(camId) || cams.values().next().value;
+  const near = (list, x) => list.reduce((b, v, i) => (Math.abs(v - x) < Math.abs(list[b] - x) ? i : b), 0);
+
+  function draw() {
+    const c = cam(), s = c?.state || {}, M = MODES[mode];
+    $('cam').textContent = c ? c.name + (cams.size > 1 ? ' ▾' : '') : 'sem câmera';
+    $('tc').textContent = s.timecode || '';
+    $('lbl').textContent = M.lbl;
+    $('v').textContent = c ? M.fmt(pend && pend.mode === mode ? pend.x : M.cur(s)) : '—';
+    document.querySelectorAll('.modes button').forEach((b) => b.classList.toggle('sel', b.dataset.m === mode));
+    const rec = !!s.recording, bad = s.recFail || s.link === 'reconectando';
+    document.body.classList.toggle('recon', rec); document.body.classList.toggle('bad', !!bad);
+    $('rec').textContent = rec ? '■ STOP' : '● REC';
+    $('alert').textContent = s.link === 'reconectando' ? 'SEM CONEXÃO' : s.recFail ? 'NÃO GRAVOU!' : '';
+  }
+  // Um passo para cima (+) ou para baixo (−) na lista do modo atual
+  function step(d) {
+    const c = cam(); if (!c) return;
+    const M = MODES[mode], s = c.state || {};
+    const base = pend && pend.mode === mode ? pend.x : M.cur(s);
+    const i = Math.max(0, Math.min(M.list.length - 1, near(M.list, base) + d)), x = M.list[i];
+    if (x === base) { buzz(60); return; }
+    pend = { mode, x, t: Date.now() }; draw(); buzz(12);
+    clearTimeout(step.t); step.t = setTimeout(() => { const [a, args] = M.send(x); send({ type: 'rcmd', id: c.id, action: a, args }); s[a === 'fstop' ? 'fstop' : a === 'iso' ? 'iso' : 'shutter'] = a === 'shutterAngle' ? x + '°' : x; setTimeout(() => { pend = null; draw(); }, 1500); }, 90);
+  }
+  $('plus').onclick = () => step(1); $('minus').onclick = () => step(-1);
+  document.querySelectorAll('.modes button').forEach((b) => b.onclick = () => { mode = b.dataset.m; localStorage.setItem('wMode', mode); pend = null; draw(); buzz(15); });
+  $('cam').onclick = () => { const ids = [...cams.keys()]; if (ids.length < 2) return; camId = ids[(ids.indexOf(cam().id) + 1) % ids.length]; localStorage.setItem('wCam', camId); pend = null; draw(); buzz(15); };
+  $('rec').onclick = () => { const c = cam(); if (!c) return; send({ type: 'rcmd', id: c.id, action: 'record', args: [!c.state?.recording] }); buzz(50); };
+
+  // Aro giratório: no navegador do Wear OS chega como rolagem (scroll) ou roda (wheel). Sentido horário = +.
+  const roll = $('roll'); let last = 0, acc = 0;
+  const center = () => { roll.scrollTop = 200000; };
+  center();
+  roll.addEventListener('scroll', () => {
+    const d = roll.scrollTop - 200000; if (!d) return;
+    acc += d; center();
+    if (Math.abs(acc) >= 24 && Date.now() - last > 70) { step(acc > 0 ? 1 : -1); acc = 0; last = Date.now(); }
+  }, { passive: true });
+  window.addEventListener('wheel', (e) => { e.preventDefault(); if (Date.now() - last < 70) return; last = Date.now(); step(e.deltaY > 0 ? 1 : -1); }, { passive: false });
+  // Tizen (relógios Galaxy antigos)
+  document.addEventListener('rotarydetent', (e) => step(e.detail?.direction === 'CW' ? 1 : -1));
+
+  function connect() {
+    ws = new WebSocket(`ws://${location.host}/atem`);
+    ws.onopen = () => { $('st').textContent = ''; };
+    ws.onclose = () => { $('st').textContent = 'sem ponte, tentando…'; buzz([300, 100, 300]); setTimeout(connect, 3000); };
+    ws.onmessage = (e) => {
+      let d; try { d = JSON.parse(e.data); } catch (x) { return; }
+      if (d.type === 'remote') { cams.clear(); for (const c of d.cams || []) cams.set(c.id, c); if (!cams.has(camId)) camId = cams.keys().next().value || ''; draw(); }
+      if (d.type === 'rupd' && cams.has(d.id)) {
+        const c = cams.get(d.id), s = c.state = c.state || {};
+        if (d.k === 'recFail' && d.v && !s.recFail) buzz([400, 100, 400, 100, 400]);
+        if (d.k === 'link' && d.v === 'reconectando' && s.link !== 'reconectando') buzz([600, 150, 600]);
+        if (d.k === 'recording' && d.v) s.recFail = false;
+        s[d.k] = d.v;
+        if (d.k !== 'timecode' || !draw.t || Date.now() - draw.t > 900) { draw.t = Date.now(); draw(); }
+      }
+    };
+  }
+  draw(); connect();
+</script>
+</body>
+</html>

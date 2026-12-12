@@ -1,4 +1,4 @@
-// Conversa com a ponte do CineLink (porta 9911) e com o app de descarga (porta 9922) por HTTP local.
+// Conversa com a ponte do VMSLink (porta 9911) e com o app de descarga (porta 9922) por HTTP local.
 export async function getJson(url, ms = 1500) {
 	const r = await fetch(url, { signal: AbortSignal.timeout(ms), headers: { 'Cache-Control': 'no-store' } })
 	const j = await r.json().catch(() => ({}))

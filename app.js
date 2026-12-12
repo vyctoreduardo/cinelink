@@ -26,7 +26,31 @@
 
   // ---------- Envio para a(s) câmera(s) selecionada(s) ----------
   function targets() { return state.target === 'all' ? state.cams : state.cams.filter((c) => c === state.target); }
+  // Últimos ajustes por câmera: a câmera perde cor/imagem ao desligar; o app guarda o que foi mandado para reaplicar
+  const MEM_KEYS = ['wb', 'iso', 'gainDb', 'shutterAngle', 'shutterSpeed', 'fstop', 'lift', 'gamma', 'gain', 'offset', 'contrast', 'hueSat', 'lumaMix', 'sharpening', 'dynamicRange', 'displayLut', 'overlays33', 'brightness', 'zebraLevel', 'peakingLevel', 'focusAssistMode', 'tcSource', 'audio', 'headphones', 'speaker'];
+  const COLOR_KEYS = ['lift', 'gamma', 'gain', 'offset', 'contrast', 'hueSat', 'lumaMix'];
+  const camMem = JSON.parse(localStorage.getItem('camMem') || '{}');
+  let memTimer = null;
+  function remember1(c, action, args) {
+    const m = camMem[c.name] || (camMem[c.name] = {});
+    if (action === 'resetColor') COLOR_KEYS.forEach((k) => delete m[k]);
+    else if (action === 'shutterAngle') { delete m.shutterSpeed; m[action] = args; }
+    else if (action === 'shutterSpeed') { delete m.shutterAngle; m[action] = args; }
+    else if (action === 'iso') { delete m.gainDb; m[action] = args; }
+    else if (action === 'gainDb') { delete m.iso; m[action] = args; }
+    else if (MEM_KEYS.includes(action)) m[action] = args; else return;
+    m._t = Date.now();
+    clearTimeout(memTimer); memTimer = setTimeout(() => localStorage.setItem('camMem', JSON.stringify(camMem)), 300);
+  }
+  async function restoreCam(c) {
+    const m = camMem[c.name]; if (!m) { toast('Nenhum ajuste guardado para ' + c.name, true); return; }
+    const keys = MEM_KEYS.filter((k) => m[k]);
+    for (const k of keys) { await c.do(k, ...m[k]); await new Promise((r) => setTimeout(r, 60)); }
+    log('✓', `${c.name}: ${keys.length} ajuste(s) reaplicado(s)`); toast(`${c.name}: ajustes reaplicados (${keys.length})`);
+    c.needRestore = false; drawCardAlert();
+  }
   function act(action, ...args) {
+    for (const c of targets()) remember1(c, action, args);
     for (const c of targets()) {
       const r = c.kind === 'ATEM' ? 'direct' : atemRouteOf(c);
       if (r !== 'atem') c.do(action, ...args);
@@ -83,7 +107,12 @@
     cam.onUpdate = (k, v) => {
       if (k === 'mon') { cam.mon = cam.mon || {}; (cam.mon[v.out] = cam.mon[v.out] || {})[v.key] = v.on; if (cam === viewCam()) drawMonitor(); return; }
       if (k === 'slate') { Object.assign(slateOf(cam), Object.fromEntries(Object.entries(v).filter(([, x]) => x != null && x !== ''))); saveSlates(); if (cam === viewCam()) fillSlate(); return; }
-      if (k === 'link') { cam.reconnecting = v === 'reconectando'; drawCams(); return; }
+      if (k === 'link') {
+        const was = cam.reconnecting; cam.reconnecting = v === 'reconectando';
+        if (cam.reconnecting && !was) connAlarm(cam, 'perdeu a conexão');
+        if (!cam.reconnecting && was) { cam.needRestore = !!camMem[cam.name]; if (cam.needRestore && localStorage.getItem('autoRestore') === '1') restoreCam(cam); }
+        drawCams(); return;
+      }
       cam.state = cam.state || {};
       if (k === 'recording' && !!v !== !!cam.state.recording) recTransition(cam, !!v);
       cam.state[k] = v;
@@ -93,12 +122,12 @@
       if (k === 'recording' && v && (cam.kind !== 'Bluetooth' || cam.recRep?.on)) cam.recFail = false;
       if (cam === viewCam()) applyUpdate(k, v); drawCams();
     };
-    cam.onClose = () => { state.cams = state.cams.filter((c) => c !== cam); if (state.target === cam) state.target = 'all'; drawCams(); fillSlate(); log('!', cam.name + ' desconectada'); };
+    cam.onClose = () => { if (!cam.closed && cam.kind === 'Bluetooth') connAlarm(cam, 'desconectou de vez. Toque para reconectar'); state.cams = state.cams.filter((c) => c !== cam); if (state.target === cam) state.target = 'all'; drawCams(); fillSlate(); log('!', cam.name + ' desconectada'); };
     try {
       $('camName').textContent = 'conectando…';
       await cam.open();
       state.pending = state.pending.filter((p) => p !== opt.entry);
-      state.cams.push(cam); remember(cam); drawCams(); fillSlate(); log('✓', cam.name + ' conectada por ' + cam.kind);
+      state.cams.push(cam); remember(cam); cam.needRestore = !!camMem[cam.name] && cam.kind !== 'Demo'; if (cam.needRestore && localStorage.getItem('autoRestore') === '1') setTimeout(() => restoreCam(cam), 1500); drawCams(); fillSlate(); log('✓', cam.name + ' conectada por ' + cam.kind);
       if ($('addDlg').open) $('addDlg').close();
     } catch (e) {
       log('!', (cam.name || '') + ' ' + e.message);
@@ -232,10 +261,24 @@
       [0, 0.25, 0.5].forEach((t) => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; g.gain.value = 0.25; o.connect(g); g.connect(actx.destination); o.start(actx.currentTime + t); o.stop(actx.currentTime + t + 0.15); });
     } catch {}
   }
+  function connAlarm(c, what) {
+    recBeep(); navigator.vibrate?.([300, 100, 300]);
+    const nm = slateOf(c).camera ? 'Câmera ' + slateOf(c).camera : c.name;
+    try { const u = new SpeechSynthesisUtterance(`Atenção. ${nm} ${what}.`); u.lang = 'pt-BR'; setTimeout(() => speechSynthesis.speak(u), 800); } catch {}
+    toast(`${c.name} ${what}`, true); log('!', `${c.name} ${what}`);
+  }
+  function drawRestore() {
+    const rs = state.cams.filter((c) => c.needRestore);
+    $('restoreBar').hidden = !rs.length;
+    $('restoreBar').innerHTML = rs.map((c, i) => `<div class="row"><span style="flex:1">↺ <b>${c.name}</b> reconectou. A câmera pode ter voltado ao padrão.</span><button class="pri" data-rs="${i}">Reaplicar ajustes</button><button data-rsx="${i}">✕</button></div>`).join('');
+    $('restoreBar').querySelectorAll('[data-rs]').forEach((b) => b.onclick = () => restoreCam(rs[+b.dataset.rs]));
+    $('restoreBar').querySelectorAll('[data-rsx]').forEach((b) => b.onclick = () => { rs[+b.dataset.rsx].needRestore = false; drawRestore(); });
+  }
   function drawCardAlert() {
-    const bad = state.cams.filter((c) => c.noCard || c.recFail);
+    drawRestore();
+    const bad = state.cams.filter((c) => c.noCard || c.recFail || c.reconnecting);
     $('cardAlert').hidden = !bad.length;
-    $('cardAlert').innerHTML = bad.map((c) => c.noCard ? `⚠ SEM CARTÃO · ${c.name}` : `🚨 NÃO ESTÁ GRAVANDO 🚨<br><small>${c.name} · confira o cartão</small>`).join('<br>');
+    $('cardAlert').innerHTML = bad.map((c) => c.reconnecting ? `🔌 SEM CONEXÃO 🔌<br><small>${c.name} · tentando reconectar…</small>` : c.noCard ? `⚠ SEM CARTÃO · ${c.name}` : `🚨 NÃO ESTÁ GRAVANDO 🚨<br><small>${c.name} · confira o cartão</small>`).join('<br>');
   }
 
   // ---------- Lente ----------
@@ -797,6 +840,17 @@
     if (!g.children.length) g.innerHTML = '<p class="hint" style="margin:0;grid-column:1/-1">A câmera ainda não informou os cartões.</p>';
   }
   drawMedia(null);
+
+  // ---------- Últimos ajustes ----------
+  $('autoRestore').checked = localStorage.getItem('autoRestore') === '1';
+  $('autoRestore').onchange = () => localStorage.setItem('autoRestore', $('autoRestore').checked ? '1' : '0');
+  function drawMem() {
+    const c = viewCam(), m = c && camMem[c.name];
+    $('memInfo').textContent = !c ? 'Conecte uma câmera.' : m ? `${c.name}: ${MEM_KEYS.filter((k) => m[k]).length} ajuste(s) guardado(s), último às ${new Date(m._t).toLocaleTimeString('pt-BR')}.` : `${c.name}: nada guardado ainda.`;
+  }
+  $('memApply').onclick = () => { const c = viewCam(); if (state.target === 'all') state.cams.forEach(restoreCam); else if (c) restoreCam(c); };
+  $('memClear').onclick = () => { const c = viewCam(); if (!c || !confirm('Esquecer os ajustes guardados de ' + c.name + '?')) return; delete camMem[c.name]; localStorage.setItem('camMem', JSON.stringify(camMem)); drawMem(); };
+  setInterval(drawMem, 3000); drawMem();
 
   // ---------- Presets ----------
   let presets = JSON.parse(localStorage.getItem('presets') || '[]');

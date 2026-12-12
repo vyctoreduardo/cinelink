@@ -273,12 +273,13 @@
 button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.danger:disabled{opacity:.35}
 #fmtDevs button small{display:block;opacity:.7;font-size:11px}
 #cardAlert{background:var(--rec);color:#fff;font-weight:900;font-size:17px;letter-spacing:1px;text-align:center;padding:12px 8px;box-shadow:0 0 0 3px #fff3,0 0 24px var(--rec);border-radius:10px;margin-bottom:8px;animation:recGlow 1.2s infinite alternate}
+#restoreBar{background:var(--tile);border:1px solid var(--acc);border-radius:10px;padding:6px 10px;margin-bottom:8px;font-size:13px}#restoreBar .row{margin:4px 0}
 </style>
 </head>
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v60</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v61</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -338,6 +339,7 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
   <section id="t-main" class="act">
     <div class="card">
       <div id="cardAlert" hidden></div>
+      <div id="restoreBar" hidden></div>
       <div id="tally"></div>
       <div class="tcgrid">
         <div class="tcbox main"><small>TC DE GRAVAÇÃO (CÂMERA)</small><b id="tc">--:--:--:--</b></div>
@@ -592,6 +594,13 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
   <!-- PRESETS -->
   <section id="t-presets">
     <div class="card">
+      <h2>Últimos ajustes da câmera</h2>
+      <p class="hint">O app guarda sozinho os últimos ajustes que você mandou para cada câmera (cor, WB, ISO, obturador, íris, nitidez, monitor, áudio). Se a câmera desligar e voltar ao padrão, reaplique tudo com um toque.</p>
+      <div class="row"><button class="pri" id="memApply">Reaplicar na câmera escolhida</button><button id="memClear">Esquecer</button></div>
+      <div class="swgrid"><label class="sw"><small>Reaplicar sozinho ao reconectar</small><input type="checkbox" id="autoRestore"><i></i></label></div>
+      <p class="hint" id="memInfo"></p>
+    </div>
+    <div class="card">
       <h2>Salvar preset</h2>
       <p class="hint">Guarda as configurações atuais da câmera escolhida (FPS, obturador, íris, ISO/ganho, WB, tint, codec e faixa dinâmica) para aplicar depois em uma ou em todas as câmeras.</p>
       <div class="row"><input id="psName" placeholder="Nome (ex.: Entrevista 24p)" style="flex:1"><button class="pri" id="psSave">Salvar</button></div>
@@ -772,9 +781,9 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=60"></script>
-<script src="outputs.js?v=60"></script>
-<script src="transports.js?v=60"></script>
-<script src="app.js?v=60"></script>
+<script src="protocol.js?v=61"></script>
+<script src="outputs.js?v=61"></script>
+<script src="transports.js?v=61"></script>
+<script src="app.js?v=61"></script>
 </body>
 </html>

@@ -82,6 +82,7 @@
         const inc = await svc.getCharacteristic(P.UUID.incoming);
         await inc.startNotifications();
         inc.addEventListener('characteristicvaluechanged', (ev) => {
+          this.lastRx = Date.now();
           const u8 = new Uint8Array(ev.target.value.buffer);
           // Bateria (9.0) chega a cada segundo: não polui o log. Guarda o primeiro estado de formato/codec para diagnóstico.
           if (!(u8[4] === 9 && u8[5] === 0)) this.log('←', this.name + ' ' + P.hex(u8));
@@ -94,6 +95,7 @@
         const tc = await svc.getCharacteristic(P.UUID.timecode);
         await tc.startNotifications();
         tc.addEventListener('characteristicvaluechanged', (ev) => {
+          this.lastRx = Date.now();
           const dv = ev.target.value; if (dv.byteLength < 4) return;
           const n = dv.getUint32(dv.byteLength - 4, true), b = (x) => ((x >> 4) & 0xf) * 10 + (x & 0xf);
           this.onUpdate('timecode', [24, 16, 8, 0].map((s) => String(b((n >> s) & 0xff)).padStart(2, '0')).join(':'));
@@ -292,6 +294,7 @@
           '/transports/0/record', '/transports/0/timecode', '/slates/nextClip', '/lens/focus', '/lens/iris', '/lens/zoom', '/video/iso', '/video/gain', '/video/whiteBalance',
           '/video/whiteBalanceTint', '/video/shutter', '/colorCorrection/lift', '/colorCorrection/gamma', '/colorCorrection/gain', '/colorCorrection/offset', '/system/format'] } }));
         ws.onmessage = (ev) => {
+          this.lastRx = Date.now();
           try {
             const m = JSON.parse(ev.data);
             if (m.type === 'event' && m.data?.action === 'propertyValueChanged') this.handle(m.data.property, m.data.value);
@@ -410,6 +413,8 @@
             this.req('PUT', '/colorCorrection/gain', rgb([1, 1, 1, 1])), this.req('PUT', '/colorCorrection/offset', rgb([0, 0, 0, 0])),
             this.req('PUT', '/colorCorrection/contrast', { pivot: 0.5, adjust: 1 }), this.req('PUT', '/colorCorrection/color', { hue: 0, saturation: 1 }),
           ]);
+        } else if (action === 'recPoll') {
+          const d = await this.req('GET', '/transports/0/record'); this.lastRx = Date.now(); this.handle('/transports/0/record', d);
         } else if (action === 'mediaList') {
           const ws = await this.req('GET', '/media/workingset');
           const list = (ws?.workingset || []).filter((x) => x && x.deviceName).map((x) => ({ dev: x.deviceName, vol: x.volume || '', free: x.remainingSpace, total: x.totalSpace, clips: x.clipCount }));

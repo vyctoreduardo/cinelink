@@ -69,7 +69,7 @@
     const rec = !!s.recording, bad = s.recFail || s.link === 'reconectando';
     document.body.classList.toggle('recon', rec); document.body.classList.toggle('bad', !!bad);
     $('rec').textContent = rec ? '■ STOP' : '● REC';
-    $('alert').textContent = s.link === 'reconectando' ? 'SEM CONEXÃO' : s.recFail ? 'NÃO GRAVOU!' : '';
+    $('alert').textContent = s.link === 'reconectando' ? 'SEM CONEXÃO' : s.alarm ? s.alarm : s.recFail ? 'NÃO GRAVOU!' : '';
   }
   // Um passo para cima (+) ou para baixo (−) na lista do modo atual
   function step(d) {
@@ -110,7 +110,8 @@
         const c = cams.get(d.id), s = c.state = c.state || {};
         if (d.k === 'recFail' && d.v && !s.recFail) buzz([400, 100, 400, 100, 400]);
         if (d.k === 'link' && d.v === 'reconectando' && s.link !== 'reconectando') buzz([600, 150, 600]);
-        if (d.k === 'recording' && d.v) s.recFail = false;
+        if (d.k === 'alarm' && d.v && s.alarm !== d.v) buzz([700, 150, 700, 150, 700]);
+        if (d.k === 'recording' && d.v) { s.recFail = false; s.alarm = ''; }
         s[d.k] = d.v;
         if (d.k !== 'timecode' || !draw.t || Date.now() - draw.t > 900) { draw.t = Date.now(); draw(); }
       }

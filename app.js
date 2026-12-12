@@ -130,6 +130,7 @@
     cam.onUpdate = (k, v) => {
       if (k === 'mon') { cam.mon = cam.mon || {}; (cam.mon[v.out] = cam.mon[v.out] || {})[v.key] = v.on; if (cam === viewCam()) drawMonitor(); return; }
       if (k === 'slate') { Object.assign(slateOf(cam), Object.fromEntries(Object.entries(v).filter(([, x]) => x != null && x !== ''))); saveSlates(); if (cam === viewCam()) fillSlate(); return; }
+      if (k === 'alarm') { cam.alarm = v || ''; drawCams(); return; }
       if (k === 'recFail') { cam.recFail = !!v; if (v) { if (!state.cams.some((x) => x.state?.recording)) setRec(false); recBeep(); navigator.vibrate?.([200, 80, 200]); notify(`${cam.name} NÃO está gravando!`); toast(`${cam.name} NÃO está gravando`, true); } drawCams(); return; }
       if (k === 'link') {
         const was = cam.reconnecting; cam.reconnecting = v === 'reconectando';
@@ -139,13 +140,17 @@
         drawCams(); return;
       }
       cam.state = cam.state || {};
-      if (k === 'recording' && !!v !== !!cam.state.recording) recTransition(cam, !!v);
+      const wasRec = !!cam.state.recording;
+      if (k === 'recording' && !!v !== wasRec) recTransition(cam, !!v);
       cam.state[k] = v;
       if (cam.kind !== 'Remoto' && cam.kind !== 'Demo') bridgeSend({ type: 'upd', id: shareId(cam), k, v });
       // 10.1 (Bluetooth): o bit de cartão ativo não é confiável na 6K Pro 8.1, então não decide nada sozinho
       if (k === 'cards' && Array.isArray(v)) cam.noCard = v.length === 0;
       if (k === 'recording' && cam.kind !== 'Bluetooth' && cam.kind !== 'ATEM') cam.recRep = { on: !!v, t: Date.now() };
-      if (k === 'recording' && v && (cam.kind !== 'Bluetooth' || cam.recRep?.on)) cam.recFail = false;
+      if (k === 'recording' && v && (cam.kind !== 'Bluetooth' || cam.recRep?.on)) { cam.recFail = false; cam.alarm = ''; cam.recPress = 0; cam.recSince = Date.now(); cam.tcSeen = null; }
+      if (k === 'recording' && !v && wasRec && cam.kind !== 'Remoto' && cam.kind !== 'Demo' && !(cam.userStop && Date.now() - cam.userStop < 6000) && !cam.recPress)
+        setTimeout(() => recAlarm(cam, 'PAROU DE GRAVAR', 'parou de gravar sozinha. Confira a câmera e o cartão', false), 0);
+      if (k === 'timecode' && cam.state.recording) { if (!cam.tcSeen || cam.tcSeen.v !== v) cam.tcSeen = { v, t: Date.now(), n: (cam.tcSeen?.n || 0) + 1 }; }
       if (cam === viewCam()) applyUpdate(k, v); drawCams(); publishSoon();
     };
     cam.onClose = () => { if (!cam.closed && cam.kind === 'Bluetooth') connAlarm(cam, 'desconectou de vez. Toque para reconectar'); state.cams = state.cams.filter((c) => c !== cam); if (state.target === cam) state.target = 'all'; if (cam.kind !== 'Remoto') shareCams(); drawCams(); fillSlate(); publishSoon(); log('!', cam.name + ' desconectada'); };
@@ -264,7 +269,7 @@
       const t0 = Date.now();
       targets().forEach((c) => watchRec(c, t0));
     }
-    else targets().forEach((c) => { c.recFail = false; c.recPress = 0; });
+    else targets().forEach((c) => { c.recFail = false; c.recPress = 0; c.userStop = Date.now(); c.alarm = ''; });
     act('record', on); setRec(on); drawCardAlert();
   };
   // Bipe de alerta (3 bipes) quando a câmera não confirma a gravação
@@ -287,7 +292,7 @@
     toast(`${c.name} ${what}`, true); log('!', `${c.name} ${what}`);
   }
   function watchRec(c, t0) {
-    c.recFail = false; c.recPress = t0; if (c.kind === 'ATEM' || c.kind === 'Remoto') return;
+    c.alarm = ''; c.alarmRepeat = false; c.recFail = false; c.recPress = t0; if (c.kind === 'ATEM' || c.kind === 'Remoto') return;
     setTimeout(() => {
         if (c.closed || !state.cams.includes(c) || c.recPress !== t0) return;
         const r = c.recRep;
@@ -302,6 +307,33 @@
         log('!', `${c.name}: REC enviado mas a câmera não confirmou a gravação`); notify(`${c.name} NÃO está gravando!`);
     }, 1000);
   }
+  // Alarme durante a gravação: a câmera parou sozinha, o timecode congelou ou ela parou de responder
+  function recAlarm(c, short, what, repeat) {
+    if (c.alarm === short) return;
+    c.alarm = short; c.recFail = true; c.alarmRepeat = !!repeat; c.alarmAt = Date.now();
+    if (!targets().some((x) => x.state?.recording)) setRec(false);
+    drawCams(); recBeep(); navigator.vibrate?.([500, 150, 500, 150, 500]);
+    const nm = slateOf(c).camera ? 'Câmera ' + slateOf(c).camera : c.name;
+    try { const u = new SpeechSynthesisUtterance(`Atenção! ${nm} ${what}.`); u.lang = 'pt-BR'; setTimeout(() => speechSynthesis.speak(u), 700); } catch {}
+    toast(`${c.name}: ${short}`, true); notify(`${c.name}: ${short}`); log('!', `${c.name}: ${short} (${what})`);
+    bridgeSend({ type: 'upd', id: shareId(c), k: 'recFail', v: true }); bridgeSend({ type: 'upd', id: shareId(c), k: 'alarm', v: short });
+  }
+  setInterval(() => {
+    const now = Date.now();
+    for (const c of state.cams) {
+      if (c.kind === 'Remoto' || c.kind === 'Demo' || c.kind === 'ATEM') continue;
+      const rec = !!c.state?.recording;
+      if (rec && c.kind === 'Rede' && (!c.lastPoll || now - c.lastPoll > 3000)) { c.lastPoll = now; c.do('recPoll'); }
+      if (!rec || c.recPress || !c.recSince || now - c.recSince < 4000) continue;
+      // 1) a câmera parou de mandar qualquer dado (Bluetooth manda bateria a cada segundo)
+      if (c.lastRx && now - c.lastRx > 5000 && !c.reconnecting) recAlarm(c, 'CÂMERA NÃO RESPONDE', 'parou de responder durante a gravação. Confira se ainda está gravando', true);
+      // 2) o timecode estava andando e congelou
+      else if (c.tcSeen && c.tcSeen.n >= 3 && now - c.tcSeen.t > 2500) recAlarm(c, 'TIMECODE PAROU', 'está com o timecode parado. A gravação pode ter travado', true);
+    }
+    // repete o som enquanto o alarme não for visto
+    for (const c of state.cams) if (c.alarm && c.alarmRepeat && now - (c.alarmBeep || 0) > 4000 && now - c.alarmAt > 3000) { c.alarmBeep = now; recBeep(); navigator.vibrate?.([300, 100, 300]); }
+  }, 500);
+  $('cardAlert').onclick = () => { for (const c of state.cams) if (c.alarm) { c.alarmRepeat = false; } toast('Alarme silenciado. Confira a câmera.'); };
   function drawRestore() {
     const rs = state.cams.filter((c) => c.needRestore);
     $('restoreBar').hidden = !rs.length;
@@ -313,7 +345,7 @@
     drawRestore();
     const bad = state.cams.filter((c) => c.noCard || c.recFail || c.reconnecting);
     $('cardAlert').hidden = !bad.length;
-    $('cardAlert').innerHTML = bad.map((c) => c.reconnecting ? `🔌 SEM CONEXÃO 🔌<br><small>${c.name} · tentando reconectar…</small>` : c.noCard ? `⚠ SEM CARTÃO · ${c.name}` : `🚨 NÃO ESTÁ GRAVANDO 🚨<br><small>${c.name} · confira o cartão</small>`).join('<br>');
+    $('cardAlert').innerHTML = bad.map((c) => c.reconnecting ? `🔌 SEM CONEXÃO 🔌<br><small>${c.name} · tentando reconectar…</small>` : c.alarm ? `🚨 ${c.alarm} 🚨<br><small>${c.name} · toque para silenciar</small>` : c.noCard ? `⚠ SEM CARTÃO · ${c.name}` : `🚨 NÃO ESTÁ GRAVANDO 🚨<br><small>${c.name} · confira o cartão</small>`).join('<br>');
   }
 
   // ---------- Lente ----------

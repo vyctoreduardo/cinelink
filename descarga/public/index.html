@@ -3,51 +3,56 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CineLink Descarga</title>
+<title>VMSLink Descarga</title>
 <style>
-  :root{--bg:#081022;--card:#0f1d38;--line:#1f3459;--fg:#e9f1fb;--mut:#86a0c4;--acc:#3ee0cf;--accTx:#03201d;--tile:#18305a;--rec:#ff4d5a;--ok:#2fbf71;--warn:#f5a524;--ease:cubic-bezier(.2,.8,.2,1)}
+  /* Tema VMSLink: escuro = preto, claro = azul. Segue o sistema; dá para fixar no botão ◐ (localStorage 'theme'). */
+  :root{--bg:#000;--card:#0e0e10;--line:#26262b;--fg:#f2f4f8;--mut:#9aa3b2;--acc:#2f7dff;--accTx:#fff;--tile:#17171b;--tileSel:#10264d;--in:#0a0a0c;--btn:#1c1c21;--btnHi:#2a2a31;--hover:#141418;--head:rgba(0,0,0,.92);--headFg:#f2f4f8;--brand:#2f7dff;--navSel:#2f7dff;--navSelTx:#fff;--errTx:#ff9aa2;--rec:#ff4d5a;--ok:#2fbf71;--warn:#f5a524;--ease:cubic-bezier(.2,.8,.2,1)}
+  @media (prefers-color-scheme: light){:root:not([data-theme=dark]){--bg:#eef4ff;--card:#fff;--line:#d4def0;--fg:#0d1b33;--mut:#5b6b85;--acc:#1462ff;--accTx:#fff;--tile:#e8efff;--tileSel:#d6e4ff;--in:#fff;--btn:#e3ecff;--btnHi:#d2e0ff;--hover:#f1f6ff;--head:#1462ff;--headFg:#fff;--brand:#bcd3ff;--navSel:#fff;--navSelTx:#1462ff;--errTx:#c0262f;--ok:#12864d;--warn:#b86e00}}
+  :root[data-theme=light]{--bg:#eef4ff;--card:#fff;--line:#d4def0;--fg:#0d1b33;--mut:#5b6b85;--acc:#1462ff;--accTx:#fff;--tile:#e8efff;--tileSel:#d6e4ff;--in:#fff;--btn:#e3ecff;--btnHi:#d2e0ff;--hover:#f1f6ff;--head:#1462ff;--headFg:#fff;--brand:#bcd3ff;--navSel:#fff;--navSelTx:#1462ff;--errTx:#c0262f;--ok:#12864d;--warn:#b86e00}
   *{box-sizing:border-box}
-  body{margin:0;color:var(--fg);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:radial-gradient(1200px 600px at 50% -10%,#14305a 0%,#081022 60%) fixed;min-height:100vh}
-  header{position:sticky;top:0;z-index:5;background:rgba(8,16,34,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:10px 18px;display:flex;align-items:center;gap:14px}
+  body{margin:0;color:var(--fg);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);min-height:100vh}
+  header{position:sticky;top:0;z-index:5;background:var(--head);color:var(--headFg);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:10px 18px;display:flex;align-items:center;gap:14px}
   header h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.3px}
-  header h1 span{color:var(--acc)}
-  header .ver{color:var(--mut);font-size:12px}
+  header h1 span{color:var(--brand)}
+  header .ver{color:var(--headFg);opacity:.7;font-size:12px}
+  header nav button{color:var(--headFg)}
+  #theme{background:transparent;border-color:transparent;color:var(--headFg)}
   nav{display:flex;gap:4px;margin-left:auto}
   nav button{border-color:transparent;background:transparent}
-  nav button.sel{background:var(--acc);color:var(--accTx);font-weight:600}
+  nav button.sel{background:var(--navSel);color:var(--navSelTx);font-weight:600}
   main{max-width:1440px;margin:0 auto;padding:16px}
   section{display:none}section.on{display:block}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:14px}
   .card h2{font-size:12px;text-transform:uppercase;letter-spacing:1.2px;color:var(--mut);margin:0 0 10px;font-weight:600}
   .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
   label{color:var(--mut);font-size:13px}
-  input.txt,input[type=date],input[type=text]{font:inherit;color:var(--fg);background:#0a1630;border:1px solid var(--line);border-radius:9px;padding:8px 10px;min-width:220px}
+  input.txt,input[type=date],input[type=text]{font:inherit;color:var(--fg);background:var(--in);border:1px solid var(--line);border-radius:9px;padding:8px 10px;min-width:220px}
   input.small{min-width:0;width:52px;text-align:center;text-transform:uppercase}
-  button{font:inherit;color:var(--fg);background:#18284a;border:1px solid var(--line);border-radius:10px;padding:8px 13px;cursor:pointer;transition:background .18s var(--ease),transform .12s var(--ease)}
-  button:hover:not(:disabled){background:#22396a}
+  button{font:inherit;color:var(--fg);background:var(--btn);border:1px solid var(--line);border-radius:10px;padding:8px 13px;cursor:pointer;transition:background .18s var(--ease),transform .12s var(--ease)}
+  button:hover:not(:disabled){background:var(--btnHi)}
   button:active{transform:scale(.96)}
   button:disabled{opacity:.4;cursor:default}
-  button.pri{background:var(--acc);color:var(--accTx);border-color:var(--acc);font-weight:700;box-shadow:0 2px 12px rgba(62,224,207,.25)}
+  button.pri{background:var(--acc);color:var(--accTx);border-color:var(--acc);font-weight:700;box-shadow:0 2px 12px rgba(47,125,255,.3)}
   button.big{font-size:16px;padding:12px 20px}
-  button.danger{border-color:var(--rec);color:#ffb3b8}
+  button.danger{border-color:var(--rec);color:var(--errTx)}
   .hint{color:var(--mut);font-size:12.5px;margin:6px 0}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
   .vol{background:var(--tile);border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer;position:relative;transition:box-shadow .15s var(--ease)}
-  .vol.sel{box-shadow:inset 0 0 0 2px var(--acc);background:#16385f}
+  .vol.sel{box-shadow:inset 0 0 0 2px var(--acc);background:var(--tileSel)}
   .vol .nm{font-weight:700;font-size:15px;display:flex;gap:8px;align-items:center}
   .vol .meta{color:var(--mut);font-size:12px;margin-top:2px}
   .vol .badge{font-size:10px;font-weight:700;border-radius:6px;padding:1px 6px;background:var(--acc);color:var(--accTx)}
-  .vol .badge.hd{background:#2c5a8c;color:#fff}
+  .vol .badge.hd{background:var(--btnHi);color:var(--fg)}
   .vol .num{position:absolute;top:8px;right:10px;width:22px;height:22px;border-radius:50%;background:var(--acc);color:var(--accTx);display:none;align-items:center;justify-content:center;font-weight:800;font-size:12px}
   .vol.sel .num{display:flex}
-  .bar{height:6px;border-radius:4px;background:#0a1630;overflow:hidden;margin-top:7px}
+  .bar{height:6px;border-radius:4px;background:var(--in);overflow:hidden;margin-top:7px}
   .bar i{display:block;height:100%;background:var(--acc)}
   .bar.full i{background:var(--warn)}
-  .pbar{height:14px;border-radius:8px;background:#0a1630;overflow:hidden;border:1px solid var(--line)}
-  .pbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#1fb5a6,var(--acc));transition:width .4s var(--ease)}
+  .pbar{height:14px;border-radius:8px;background:var(--in);overflow:hidden;border:1px solid var(--line)}
+  .pbar i{display:block;height:100%;width:0;background:var(--acc);transition:width .4s var(--ease)}
   .stats{display:flex;gap:18px;flex-wrap:wrap;color:var(--mut);font-size:13px;margin-top:8px}
   .stats b{color:var(--fg)}
-  .err{color:#ffb3b8;font-size:12.5px;margin:2px 0}
+  .err{color:var(--errTx);font-size:12.5px;margin:2px 0}
   .okmsg{color:var(--ok);font-weight:600}
   .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
   .tile{background:var(--tile);border-radius:10px;padding:9px 12px}
@@ -55,29 +60,29 @@
   .tile b{font-size:19px}
   table{border-collapse:collapse;width:100%;font-size:12.5px}
   th{text-align:left;color:var(--mut);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.6px;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;background:var(--card)}
-  td{padding:6px 8px;border-bottom:1px solid #16294a;white-space:nowrap}
-  tr:hover td{background:#132a50}
+  td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+  tr:hover td{background:var(--hover)}
   .mono{font-family:ui-monospace,Menlo,monospace;font-size:11.5px}
-  .g{color:var(--ok)}.r{color:#ff8a92}.y{color:var(--warn)}
+  .g{color:var(--ok)}.r{color:var(--errTx)}.y{color:var(--warn)}
   .scroll{overflow:auto;max-height:60vh}
   .path{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--acc);word-break:break-all}
-  .pill{display:inline-block;border-radius:20px;padding:1px 9px;font-size:11.5px;font-weight:600;background:#203a66}
-  .pill.ok{background:rgba(47,191,113,.18);color:var(--ok)}.pill.bad{background:rgba(255,77,90,.18);color:#ff8a92}
+  .pill{display:inline-block;border-radius:20px;padding:1px 9px;font-size:11.5px;font-weight:600;background:var(--btn)}
+  .pill.ok{background:rgba(47,191,113,.18);color:var(--ok)}.pill.bad{background:rgba(255,77,90,.18);color:var(--errTx)}
   .vol .see{font-size:12px;padding:4px 9px;margin-top:8px}
-  select.txt{font:inherit;color:var(--fg);background:#0a1630;border:1px solid var(--line);border-radius:9px;padding:7px 9px}
-  .modal{position:fixed;inset:0;background:rgba(3,8,20,.82);z-index:30;display:none;overflow:auto;padding:24px}
+  select.txt{font:inherit;color:var(--fg);background:var(--in);border:1px solid var(--line);border-radius:9px;padding:7px 9px}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:30;display:none;overflow:auto;padding:24px}
   .modal.on{display:block}
   .modal .box{max-width:1300px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
   .clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:10px}
   .clip{background:var(--tile);border-radius:12px;overflow:hidden;cursor:pointer;border:1px solid var(--line)}
   .clip:hover{box-shadow:0 0 0 2px var(--acc)}
-  .clip .th{aspect-ratio:16/9;background:#050b18 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:12px;position:relative}
+  .clip .th{aspect-ratio:16/9;background:#000 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:12px;position:relative}
   .clip .th .dur{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.7);border-radius:5px;padding:1px 6px;font-size:11px;color:#fff}
   .clip .inf{padding:7px 9px;font-size:12px}
   .clip .inf b{display:block;font-size:12.5px;word-break:break-all}
   .clip .inf span{color:var(--mut)}
   #player video{width:100%;max-height:70vh;background:#000;border-radius:10px}
-  #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#0b1a33;border:1px solid var(--acc);border-radius:12px;padding:10px 16px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:20}
+  #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--acc);border-radius:12px;padding:10px 16px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:20}
   #toast.on{opacity:1}
   .steps{display:grid;grid-template-columns:1fr 1fr;gap:14px}
   @media (max-width:860px){.steps{grid-template-columns:1fr}}
@@ -85,13 +90,14 @@
 </head>
 <body>
 <header>
-  <h1>Cine<span>Link</span> Descarga</h1><span class="ver" id="ver"></span>
+  <h1>VMS<span>Link</span> Descarga</h1><span class="ver" id="ver"></span>
   <nav>
     <button data-tab="desc" class="sel">Descarregar</button>
     <button data-tab="dia">Logger do dia</button>
     <button data-tab="hist">Histórico e backup</button>
     <button data-tab="ag">Agenda</button>
-    <button data-tab="reg">Registro do CineLink</button>
+    <button data-tab="reg">Registro do VMSLink</button>
+    <button id="theme" title="Tema claro/escuro">◐</button>
   </nav>
 </header>
 <main>
@@ -99,7 +105,7 @@
   <section id="t-desc" class="on">
     <div class="card">
       <div class="row">
-        <label>Projeto</label><input id="proj" class="txt" list="projList" placeholder="Nome do projeto (igual ao do CineLink)"><datalist id="projList"></datalist>
+        <label>Projeto</label><input id="proj" class="txt" list="projList" placeholder="Nome do projeto (igual ao do VMSLink)"><datalist id="projList"></datalist>
         <label>Dia de filmagem</label><input id="date" type="date">
         <label>Quem descarrega</label><input id="oper" class="txt" style="min-width:160px">
         <button id="refresh">↻ Atualizar cartões e HDs</button>
@@ -143,13 +149,13 @@
         <button class="pri" id="dReport">Gerar relatório (PDF + CSV)</button>
       </div>
       <div class="row"><button id="dSend">Enviar log de cartões do projeto para a planilha</button><span class="toggle"><input type="checkbox" id="dMark"> <label for="dMark">também marcar a descarga nas linhas de REC</label></span><span class="hint" id="dSendSt"></span></div>
-      <div class="row" id="dGenRow" style="display:none"><button id="dGen"></button><span class="hint" id="dGenSt">Gravou sem o CineLink? Cria uma linha na planilha para cada clip sem registro, com câmera, prefixo, TC, duração e a hora de início tirada do arquivo.</span></div>
+      <div class="row" id="dGenRow" style="display:none"><button id="dGen"></button><span class="hint" id="dGenSt">Gravou sem o VMSLink? Cria uma linha na planilha para cada clip sem registro, com câmera, prefixo, TC, duração e a hora de início tirada do arquivo.</span></div>
       <div class="row" id="dLinks"></div>
       <div id="dWarn"></div>
     </div>
     <div class="card"><div class="tiles" id="dTiles"></div></div>
     <div class="card"><h2>Clips do dia</h2><div class="scroll"><table id="dTable"></table></div>
-      <p class="hint">“Cruzado por” mostra como o arquivo foi ligado ao REC do CineLink: pelo nome do clip (mais seguro), pelo timecode (até 2 s de diferença) ou pela hora de início (até 1 min).</p></div>
+      <p class="hint">“Cruzado por” mostra como o arquivo foi ligado ao REC do VMSLink: pelo nome do clip (mais seguro), pelo timecode (até 2 s de diferença) ou pela hora de início (até 1 min).</p></div>
     <div class="card" id="dOrph"></div>
   </section>
 
@@ -182,12 +188,12 @@
     <div class="card">
       <h2>De onde vem o registro de REC</h2>
       <p class="hint">O logger junta as três fontes abaixo e cruza com os arquivos dos cartões.</p>
-      <p><b>1. Ponte do CineLink neste Mac</b> · <span id="rPonte"></span></p>
-      <p><b>2. Google Planilhas</b> · o mesmo endereço do Apps Script que está no CineLink. A aba lida é a do projeto.</p>
+      <p><b>1. Ponte do VMSLink neste Mac</b> · <span id="rPonte"></span></p>
+      <p><b>2. Google Planilhas</b> · o mesmo endereço do Apps Script que está no VMSLink. A aba lida é a do projeto.</p>
       <div class="row"><input id="rSheet" class="txt" style="flex:1" placeholder="https://script.google.com/macros/s/.../exec"></div>
-      <div class="row"><label>Chave</label><input id="rKey" class="txt mono" maxlength="40" placeholder="cole a chave do CineLink"><button class="pri" id="rSheetSave">Salvar e testar</button><span id="rSheetSt" class="hint"></span></div>
-      <p class="hint">No CineLink (v44 ou mais novo), aba <b>Registro REC</b>: toque em <b>Copiar chave</b> e cole aqui. O script do Google precisa estar com o código novo, publicado como <b>nova versão</b>.</p>
-      <p><b>3. Arquivo CSV</b> baixado do CineLink (botão “Baixar planilha”).</p>
+      <div class="row"><label>Chave</label><input id="rKey" class="txt mono" maxlength="40" placeholder="cole a chave do VMSLink"><button class="pri" id="rSheetSave">Salvar e testar</button><span id="rSheetSt" class="hint"></span></div>
+      <p class="hint">No VMSLink (v44 ou mais novo), aba <b>Registro REC</b>: toque em <b>Copiar chave</b> e cole aqui. O script do Google precisa estar com o código novo, publicado como <b>nova versão</b>.</p>
+      <p><b>3. Arquivo CSV</b> baixado do VMSLink (botão “Baixar planilha”).</p>
       <div class="row"><input type="file" id="rFile" accept=".csv,.tsv,.txt" multiple><button id="rClear">Esquecer CSVs importados</button><span class="hint" id="rImp"></span></div>
     </div>
   </section>

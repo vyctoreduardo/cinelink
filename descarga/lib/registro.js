@@ -1,9 +1,9 @@
-// Lê o registro de REC do CineLink (CSV da ponte, CSV baixado do app ou Google Planilhas)
+// Lê o registro de REC do VMSLink (CSV da ponte, CSV baixado do app ou Google Planilhas)
 // e cruza cada arquivo do cartão com a linha de REC correspondente.
 const fs = require('fs');
 const path = require('path');
 
-// Cabeçalhos do CineLink → chaves internas (mesma lista COLS do app.js).
+// Cabeçalhos do VMSLink → chaves internas (mesma lista COLS do app.js).
 const HEAD = {
   id: 'id', ID: 'id', 'Prefixo do arquivo': 'prefix', 'Prefixo': 'prefix', 'Data': 'date', 'Início': 'start', 'Fim': 'end', 'Duração': 'duration', 'TC entrada': 'tcIn', 'TC saída': 'tcOut',
   'Câmera': 'camLabel', 'Câmera (Bluetooth)': 'camName', 'Participante': 'participant', 'Modelo': 'model', 'Conexão': 'conn', 'Projeto': 'project', 'Câmera ID': 'camera', 'Operador': 'operator',
@@ -13,7 +13,7 @@ const HEAD = {
   'Data ISO': 'dateIso', 'FPS': 'fps', 'Codec': 'codec', 'Resolução': 'res', 'Início ISO': 'startIso',
 };
 
-// Colunas na ordem do CineLink v43+ (para gravar linhas novas na mesma aba).
+// Colunas na ordem do VMSLink v43+ (para gravar linhas novas na mesma aba).
 const SHEET_COLS = [
   ['camLabel', 'Câmera'], ['participant', 'Participante'], ['clip', 'Clip'], ['prefix', 'Prefixo do arquivo'], ['scene', 'Cena'], ['take', 'Take'], ['goodTake', 'Bom take'],
   ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['date', 'Data'], ['start', 'Início'], ['end', 'Fim'],
@@ -22,7 +22,7 @@ const SHEET_COLS = [
   ['onAir', 'No ar (ATEM)'], ['operator', 'Operador'], ['director', 'Diretor'], ['note', 'Observação'],
   ['id', 'ID'], ['dateIso', 'Data ISO'], ['startIso', 'Início ISO'], ['project', 'Projeto'], ['camera', 'Câmera ID'], ['camName', 'Câmera (Bluetooth)'], ['model', 'Modelo'], ['conn', 'Conexão'],
 ];
-// Grava uma linha pelo doPost do script do CineLink (o mesmo caminho dos RECs; atualiza se o ID já existe).
+// Grava uma linha pelo doPost do script do VMSLink (o mesmo caminho dos RECs; atualiza se o ID já existe).
 async function post(url, body) {
   const r = await fetch(String(url).trim(), { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) });
   const t = (await r.text()).trim();
@@ -78,7 +78,7 @@ function normalize(e) {
 
 const fromCsv = (text) => fromTable(parseCsv(text)).map(normalize);
 
-// Google Planilhas: o Apps Script do CineLink (v44+) devolve a aba como JSON.
+// Google Planilhas: o Apps Script do VMSLink (v44+) devolve a aba como JSON.
 // GET /exec?ler=<aba>&chave=<CHAVE> → {"linhas":[[cabeçalho...],...]}; ?abas=1&chave= → {"abas":[...]}
 async function sheetGet(url, params) {
   const u = new URL(String(url).trim());
@@ -86,8 +86,8 @@ async function sheetGet(url, params) {
   const r = await fetch(u, { redirect: 'follow' });
   const t = await r.text();
   let j;
-  try { j = JSON.parse(t); } catch { throw new Error('O Apps Script não devolveu os dados. No CineLink (v44 ou mais novo), copie o código novo do script e publique como nova versão.'); }
-  if (j.erro) throw new Error(j.erro === 'chave inválida' ? 'chave inválida: copie a chave no CineLink (aba Registro REC → Copiar chave)' : j.erro);
+  try { j = JSON.parse(t); } catch { throw new Error('O Apps Script não devolveu os dados. No VMSLink (v44 ou mais novo), copie o código novo do script e publique como nova versão.'); }
+  if (j.erro) throw new Error(j.erro === 'chave inválida' ? 'chave inválida: copie a chave no VMSLink (aba Registro REC → Copiar chave)' : j.erro);
   return j;
 }
 async function fromSheet(url, sheet, chave) {
@@ -96,7 +96,7 @@ async function fromSheet(url, sheet, chave) {
 }
 async function listSheets(url, chave) { return (await sheetGet(url, { abas: '1', chave })).abas || []; }
 
-// CSVs salvos pela ponte do CineLink (ponte/registros/REC-AAAA-MM-DD.csv).
+// CSVs salvos pela ponte do VMSLink (ponte/registros/REC-AAAA-MM-DD.csv).
 function fromPonteDir(dir) {
   if (!fs.existsSync(dir)) return [];
   const all = new Map();

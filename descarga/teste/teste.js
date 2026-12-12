@@ -127,7 +127,7 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     assert.strictEqual(d.totals.verified, d.totals.files);
     console.log('✓ logger cruzou', d.totals, d.warnings);
 
-    // Gravou sem o CineLink: cria o registro a partir do arquivo e grava na planilha
+    // Gravou sem o VMSLink: cria o registro a partir do arquivo e grava na planilha
     const g = await api('gerar-registro', { date: '2026-12-11', project: 'Teste' });
     assert.strictEqual(g.created, 1); assert.strictEqual(g.sent, 1, g.errors.join());
     const row = posted[0].row;

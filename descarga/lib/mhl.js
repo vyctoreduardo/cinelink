@@ -22,7 +22,7 @@ function c4(buf) {
 }
 
 // files: [{ rel, size, mtime, xxh64, hashdate }]; folder = pasta do cartão no destino.
-function writeMhl(folder, files, { process = 'transfer', tool = 'CineLink Descarga', version = '1.0' } = {}) {
+function writeMhl(folder, files, { process = 'transfer', tool = 'VMSLink Descarga', version = '1.0' } = {}) {
   const dir = path.join(folder, 'ascmhl');
   fs.mkdirSync(dir, { recursive: true });
   const chainFile = path.join(dir, 'ascmhl_chain.xml');

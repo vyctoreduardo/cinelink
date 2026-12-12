@@ -6,7 +6,7 @@ const path = require('path');
 // Cabeçalhos do CineLink → chaves internas (mesma lista COLS do app.js).
 const HEAD = {
   id: 'id', ID: 'id', 'Prefixo do arquivo': 'prefix', 'Prefixo': 'prefix', 'Data': 'date', 'Início': 'start', 'Fim': 'end', 'Duração': 'duration', 'TC entrada': 'tcIn', 'TC saída': 'tcOut',
-  'Câmera': 'camLabel', 'Câmera (Bluetooth)': 'camName', 'Modelo': 'model', 'Conexão': 'conn', 'Projeto': 'project', 'Câmera ID': 'camera', 'Operador': 'operator',
+  'Câmera': 'camLabel', 'Câmera (Bluetooth)': 'camName', 'Participante': 'participant', 'Modelo': 'model', 'Conexão': 'conn', 'Projeto': 'project', 'Câmera ID': 'camera', 'Operador': 'operator',
   'Diretor': 'director', 'Rolo': 'reel', 'Cena': 'scene', 'Take': 'take', 'Plano': 'shot', 'Int/Ext': 'location', 'Dia/Noite': 'time',
   'Tipo de take': 'takeType', 'Bom take': 'goodTake', 'Clip': 'clip', 'ISO': 'iso', 'Obturador': 'shutter', 'WB': 'wb', 'Íris': 'iris',
   'No ar (ATEM)': 'onAir', 'Lente': 'lens', 'Filtro': 'filter', 'Observação': 'note',
@@ -15,7 +15,7 @@ const HEAD = {
 
 // Colunas na ordem do CineLink v43+ (para gravar linhas novas na mesma aba).
 const SHEET_COLS = [
-  ['camLabel', 'Câmera'], ['clip', 'Clip'], ['prefix', 'Prefixo do arquivo'], ['scene', 'Cena'], ['take', 'Take'], ['goodTake', 'Bom take'],
+  ['camLabel', 'Câmera'], ['participant', 'Participante'], ['clip', 'Clip'], ['prefix', 'Prefixo do arquivo'], ['scene', 'Cena'], ['take', 'Take'], ['goodTake', 'Bom take'],
   ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['date', 'Data'], ['start', 'Início'], ['end', 'Fim'],
   ['reel', 'Rolo'], ['shot', 'Plano'], ['location', 'Int/Ext'], ['time', 'Dia/Noite'], ['takeType', 'Tipo de take'], ['lens', 'Lente'], ['filter', 'Filtro'],
   ['iso', 'ISO'], ['shutter', 'Obturador'], ['wb', 'WB'], ['iris', 'Íris'], ['fps', 'FPS'], ['codec', 'Codec'], ['res', 'Resolução'],
@@ -92,7 +92,7 @@ async function sheetGet(url, params) {
 }
 async function fromSheet(url, sheet, chave) {
   const j = await sheetGet(url, { ler: sheet || 'REC', chave });
-  return fromTable(j.linhas || []).map((e) => normalize({ project: sheet, ...e }));
+  return fromTable(j.linhas || []).map((e) => normalize({ project: sheet, ...e, _tab: sheet }));
 }
 async function listSheets(url, chave) { return (await sheetGet(url, { abas: '1', chave })).abas || []; }
 

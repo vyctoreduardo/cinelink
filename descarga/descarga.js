@@ -328,21 +328,31 @@ async function pump() {
 const dests0 = (o, job) => (job.dests || o.dests.map((d) => d.root)).map((root) => (o.dests.find((d) => d.root === root)?.folder) || cardFolder(root, o));
 
 // ---------- Logger do dia ----------
+// Nomes ligados ao projeto: o próprio projeto e cada participante (da agenda ou escolhido à mão).
+// No CineLink cada pessoa tem a sua aba ("Projeto / pessoa"), então o REC dela fica na aba com o nome dela.
+function namesOf(project) {
+  if (!project) return [];
+  const n = new Set([project, ...agendaOf(project).map((e) => e.participant).filter(Boolean), ...offloads.filter((o) => o.project === project && o.participant).map((o) => o.participant)]);
+  return [...n];
+}
 async function loadRegistry(project, warnings) {
   const all = new Map();
   for (const e of reg.fromPonteDir(PONTE_REG)) all.set(e.id, e);
   for (const e of imported) all.set(e.id, e);
   if (config.sheetUrl) {
+    const wanted = namesOf(project);
+    const pick = (tabs) => tabs.filter((t) => !/^Log de cartões/i.test(t) && (!project || wanted.includes(t)));
     try {
-      const tabs = project ? [project] : await reg.listSheets(config.sheetUrl, config.sheetKey);
+      const tabs = pick(await reg.listSheets(config.sheetUrl, config.sheetKey));
+      if (project && !tabs.length) warnings.push(`Google Planilhas: nenhuma aba com o nome do projeto ou dos participantes (${wanted.join(', ')}).`);
       for (const t of tabs) {
-        try { const rows = await reg.fromSheet(config.sheetUrl, t, config.sheetKey); sheetCache[t] = { at: new Date().toISOString(), rows }; jwrite('registro-planilha.json', sheetCache); rows.forEach((e) => all.set(e.id, e)); }
-        catch (e) { if (!/aba não encontrada/.test(e.message)) throw e; warnings.push(`Google Planilhas: não existe a aba "${t}" (o nome do projeto precisa ser igual ao do CineLink).`); }
+        const rows = await reg.fromSheet(config.sheetUrl, t, config.sheetKey);
+        sheetCache[t] = { at: new Date().toISOString(), rows }; rows.forEach((e) => all.set(e.id, e));
       }
+      jwrite('registro-planilha.json', sheetCache);
     } catch (e) {
       // Sem internet no set: usa a última cópia baixada da planilha.
-      const tabs = project ? [project] : Object.keys(sheetCache);
-      const cached = tabs.filter((t) => sheetCache[t]);
+      const cached = pick(Object.keys(sheetCache));
       cached.forEach((t) => sheetCache[t].rows.forEach((x) => all.has(x.id) || all.set(x.id, x)));
       const why = /fetch failed|ENOTFOUND|ECONN|ETIMEDOUT/.test(e.message + (e.cause?.code || '')) ? 'sem conexão com o Google' : e.message;
       warnings.push(`Google Planilhas: ${why}.` + (cached.length ? ` Usei a última cópia baixada (${new Date(sheetCache[cached[0]].at).toLocaleString('pt-BR')}).` : ''));
@@ -382,7 +392,8 @@ async function buildDay(date, project) {
         res: m.width ? `${m.width}x${m.height}` : '', damaged: f.damaged || '', nameTime: bmd.hour != null ? { hour: bmd.hour, minute: bmd.minute } : null, startGuess: bmd.hour != null ? new Date(+o.date.slice(0, 4), bmd.month - 1, bmd.day, bmd.hour, bmd.minute).getTime() : null, date: o.date });
     }
   }
-  const recs = (await loadRegistry(project, warnings)).filter((x) => (!x.dateIso || x.dateIso === date) && (!project || !x.project || x.project === project));
+  const names = namesOf(project);
+  const recs = (await loadRegistry(project, warnings)).filter((x) => (!x.dateIso || x.dateIso === date) && (!project || !x.project || names.includes(x.project) || names.includes(x._tab)));
   const clips = rows.filter((r) => r.isClip);
   const { byClip, orphanRecs } = reg.match(clips, recs);
   for (const r of clips) {
@@ -443,7 +454,7 @@ function genRecs(missing, date, project) {
     return { id: `arq-${r.name}`, camLabel: r.camLetter, camera: r.camLetter, clip: r.name, prefix: r.reel, tcIn: r.tcIn, tcOut: r.tcOut, duration: r.duration,
       date: `${p2(start.getDate())}/${p2(start.getMonth() + 1)}/${start.getFullYear()}`, start: hms(start), end: hms(end), reel: r.reel,
       fps: r.fps, codec: r.codec, res: r.res, note: 'Gerado dos arquivos do cartão (gravado sem o CineLink)', dateIso: date, startIso: start.toISOString(),
-      project: r.project || project, conn: 'Arquivo' };
+      participant: r.participant || '', project: r.participant || r.project || project, conn: 'Arquivo' };
   });
 }
 // Colunas de descarga acrescentadas na linha de cada REC (no fim da aba do projeto).
@@ -622,7 +633,7 @@ const routes = {
       for (const r of day.rows) all.push({ r, date });
       if (b.marcarRec) {
         const bySheet = new Map();
-        for (const r of day.rows.filter((x) => x.isClip && x.rec && x.rec.conn !== 'Arquivo')) { const sh = r.rec.project || project || 'REC'; bySheet.set(sh, [...(bySheet.get(sh) || []), { ...r.rec, ...descFields(r) }]); }
+        for (const r of day.rows.filter((x) => x.isClip && x.rec && x.rec.conn !== 'Arquivo')) { const sh = r.rec._tab || r.rec.project || r.participant || project || 'REC'; bySheet.set(sh, [...(bySheet.get(sh) || []), { ...r.rec, participant: r.rec.participant || r.participant || '', ...descFields(r) }]); }
         for (const [sh, rows] of bySheet) { const x = await reg.sendRows(config.sheetUrl, sh, rows, progress2, [...reg.SHEET_COLS, ...REC_DESC_COLS]); out.recs += x.sent; out.errors.push(...x.errors); }
       }
     }
@@ -633,6 +644,7 @@ const routes = {
       status: r.status, copies: r.copiesTxt, dests: r.destsTxt, retries: r.retries || '', damaged: r.damaged, operator: r.offloadBy, at: brTime(r.offloadAt),
       place: r.place || '', people: r.people || '', scene: r.scene || '', take: r.take || '', tcIn: r.tcIn, tcOut: r.tcOut, duration: r.duration, codec: r.codec, res: r.res, fps: r.fps, sizeTxt: r.sizeTxt, size: r.size,
       xxh64: r.xxh64, matchHow: r.matchHow || '', id: `${date}|${r.project}|${r.card}|${r.rel}`, dateIso: date, project: r.project, rel: r.rel }));
+    logRows.sort((a, b) => String(a.camLabel).localeCompare(String(b.camLabel), 'pt', { numeric: true }) || a.id.localeCompare(b.id));
     const r2 = await reg.sendRows(config.sheetUrl, logSheet, logRows, progress2, LOG_COLS);
     out.files = r2.sent; out.errors.push(...r2.errors); out.logSheet = logSheet; out.batch = r2.batch;
     genProgress = null;

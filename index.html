@@ -270,12 +270,14 @@
 .gsg ol{margin:10px 0;padding-left:20px;line-height:1.55}.gsg li{margin-bottom:6px}
 .gsc{max-height:220px;overflow:auto;font-size:11px;background:#050b18;border:1px solid var(--line);border-radius:8px;padding:10px;white-space:pre}
 #projRecent .px{margin-left:8px;opacity:.55;padding:0 4px;border-radius:4px}#projRecent .px:hover{opacity:1;background:#0004}
+button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.danger:disabled{opacity:.35}
+#fmtDevs button small{display:block;opacity:.7;font-size:11px}
 </style>
 </head>
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v49</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v50</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -291,6 +293,13 @@
 </div>
 <div id="sheet" hidden><div class="sheetBg"></div><div class="sheetIn"><div class="grab"></div><div id="sheetBody"></div>
   <div class="sheetFoot"><button id="sheetTab">Abrir a aba</button><button class="pri" id="sheetOk">Pronto</button></div></div></div>
+<dialog id="fmtDlg">
+  <h3 style="margin:0 0 10px;color:var(--rec)">⚠️ Formatar cartão?</h3>
+  <p id="fmtDlgTxt"></p>
+  <p class="hint">Tudo que está no cartão será apagado e não tem como desfazer. Confira se as imagens já foram descarregadas. Para confirmar, digite <b>FORMATAR</b>:</p>
+  <input id="fmtConfirm" class="txt" autocomplete="off" autocapitalize="characters" style="width:100%">
+  <div class="row" style="margin-top:12px"><button id="fmtCancel">Cancelar</button><span style="flex:1"></span><button class="danger" id="fmtYes" disabled>Apagar tudo e formatar</button></div>
+</dialog>
 <dialog id="addDlg">
   <h3 style="margin:0 0 10px">Adicionar câmera</h3>
   <button class="pri wide" id="addBt">Bluetooth</button>
@@ -520,6 +529,15 @@
       <div class="grid tiles" id="mediaGrid" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
       <p class="hint" id="mediaHint">Mostra os cartões que a câmera informa. Escolher o cartão de gravação, gravar em todos, time-lapse (intervalo), aplicar LUT no arquivo gravado e orientação horizontal/vertical não existem no protocolo de controle da câmera (Bluetooth nem rede): esses ajustes só pelo menu dela.</p>
     </div>
+    <div class="card" id="cFormat">
+      <h2>Formatar cartão</h2>
+      <p class="hint" id="fmtCam"></p>
+      <div class="grid tiles" id="fmtDevs" style="grid-template-columns:repeat(2,minmax(0,1fr))"></div>
+      <div class="row"><label>Nome do cartão</label><input id="fmtVol" class="txt" maxlength="32" placeholder="ex.: A001"></div>
+      <div class="grid tiles g2" id="fmtFs"><button data-fs="ExFAT" class="sel">exFAT (Mac e Windows)</button><button data-fs="HFS+">HFS+ (só Mac)</button></div>
+      <div class="row"><button id="fmtRefresh">Atualizar cartões</button><span style="flex:1"></span><button class="danger" id="fmtGo">Formatar…</button></div>
+      <p class="hint" id="fmtMsg"></p>
+    </div>
     <div class="card">
       <h2>Faixa dinâmica</h2>
       <div class="grid tiles g3"><button data-dr="1">Video</button><button data-dr="2">Extended Video</button><button data-dr="0">Film</button></div>
@@ -748,9 +766,9 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=49"></script>
-<script src="outputs.js?v=49"></script>
-<script src="transports.js?v=49"></script>
-<script src="app.js?v=49"></script>
+<script src="protocol.js?v=50"></script>
+<script src="outputs.js?v=50"></script>
+<script src="transports.js?v=50"></script>
+<script src="app.js?v=50"></script>
 </body>
 </html>

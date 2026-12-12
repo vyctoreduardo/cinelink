@@ -128,7 +128,7 @@
         if (e.target.classList.contains('x')) { if (confirm('Desconectar ' + c.name + '?')) { forget(c); c.close(); } } else selectCam(c);
       }, c);
     });
-    drawTallyBanner(); drawAtemMap(); drawMonitor(); autoExpoMode(); if (typeof drawAud === 'function') drawAud();
+    drawTallyBanner(); drawAtemMap(); drawMonitor(); if (fcard) { const vc = viewCam(); if (vc !== fcard.cam) { fcard.cam = vc; fcard.list = undefined; vc?.do('mediaList'); } drawFmt(); } autoExpoMode(); if (typeof drawAud === 'function') drawAud();
     const anyRec = state.cams.some((c) => c.state?.recording);
     setRec(state.target === 'all' ? anyRec : !!viewCam()?.state?.recording);
   }
@@ -171,6 +171,9 @@
       case 'tcsrc': markSel('tcSrc', String(v)); break;
       case 'dlut': $('dlutSw').checked = !!v.on; state.dlutSel = v.sel; break;
       case 'media': drawMedia(v); break;
+      case 'cards': drawFmt(v); break;
+      case 'fsList': fcard.fsList = v; drawFmt(); break;
+      case 'formatResult': fcard.busy = false; $('fmtMsg').textContent = (v.ok ? '✓ ' : '✕ ') + v.msg; $('fmtMsg').style.color = v.ok ? 'var(--acc)' : 'var(--rec)'; toast(v.msg, !v.ok); drawFmt(); break;
       case 'supported': drawRes(); break;
       case 'dr': document.querySelectorAll('[data-dr]').forEach((x) => x.classList.toggle('sel', +x.dataset.dr === +v)); break;
       case 'offSpeed': showOff(+v || 0); break;
@@ -903,6 +906,50 @@
     state.cams.forEach((c) => { if (c === cam) return; Object.assign(slateOf(c), { project: src.project, director: src.director, reel: src.reel, scene: src.scene }); c.do('slate', slateOf(c)); });
     saveSlates(); log('✓', 'projeto, diretor, rolo e cena copiados para todas as câmeras');
   };
+
+
+  // ---------- Formatar cartão (só pela conexão Rede; Bluetooth/ATEM não têm esse comando) ----------
+  var fcard = { dev: '', fs: 'ExFAT', list: undefined, busy: false, fsList: null };
+  const gb = (b) => (b == null ? '' : (b / 1e9).toFixed(b < 1e10 ? 1 : 0) + ' GB');
+  function drawFmt(list) {
+    const cam = viewCam();
+    if (list !== undefined) fcard.list = list;
+    $('fmtCam').innerHTML = !cam ? 'Conecte uma câmera.' : `Câmera: <b>${cam.name}</b> (${cam.kind})` + (state.target === 'all' && state.cams.length > 1 ? '. Escolha a câmera no topo antes de formatar.' : '');
+    const L = fcard.list;
+    if (L === null) $('fmtDevs').innerHTML = '<p class="hint" style="grid-column:1/-1">O protocolo Bluetooth/ATEM da Blackmagic não tem comando de formatar. Conecte essa câmera também por <b>Rede</b> (firmware com REST API) ou formate pelo menu da câmera.</p>';
+    else if (!L || !L.length) $('fmtDevs').innerHTML = '<p class="hint" style="grid-column:1/-1">Nenhum cartão informado. Toque em Atualizar cartões.</p>';
+    else {
+      if (!L.some((x) => x.dev === fcard.dev)) fcard.dev = '';
+      $('fmtDevs').innerHTML = L.map((x) => `<button data-dev="${x.dev}" class="${x.dev === fcard.dev ? 'sel' : ''}">${x.vol || x.dev}<small>${x.dev}${x.total ? ' · ' + gb(x.free) + ' livres de ' + gb(x.total) : ''}</small></button>`).join('');
+      $('fmtDevs').querySelectorAll('[data-dev]').forEach((b) => b.onclick = () => { fcard.dev = b.dataset.dev; drawFmt(); });
+    }
+    if (fcard.fsList) $('fmtFs').querySelectorAll('[data-fs]').forEach((b) => { b.hidden = !fcard.fsList.some((f) => f.toLowerCase() === b.dataset.fs.toLowerCase()); });
+    $('fmtFs').querySelectorAll('[data-fs]').forEach((b) => b.classList.toggle('sel', b.dataset.fs === fcard.fs));
+    if (!$('fmtVol').value) { const sl = cam ? slateOf(cam) : null; $('fmtVol').placeholder = sl?.camera ? String(sl.camera).toUpperCase() + String(sl.reel || 1).padStart(3, '0') : 'ex.: A001'; }
+    $('fmtGo').disabled = !cam || !fcard.dev || fcard.busy || (state.target === 'all' && state.cams.length > 1);
+    $('fmtGo').textContent = fcard.busy ? 'Formatando…' : 'Formatar…';
+  }
+  $('fmtFs').querySelectorAll('[data-fs]').forEach((b) => b.onclick = () => { fcard.fs = b.dataset.fs; drawFmt(); });
+  $('fmtRefresh').onclick = () => { const c = viewCam(); fcard.list = undefined; $('fmtMsg').textContent = ''; if (c) c.do('mediaList'); drawFmt(); };
+  $('fmtGo').onclick = () => {
+    const cam = viewCam(); if (!cam || !fcard.dev) return;
+    if (cam.state?.recording) { toast('A câmera está gravando. Pare a gravação antes de formatar.', true); return; }
+    const vol = ($('fmtVol').value.trim() || $('fmtVol').placeholder.replace(/^ex\.: /, '')).replace(/[^\w\- ]/g, '').slice(0, 32) || 'CINELINK';
+    const card = (fcard.list || []).find((x) => x.dev === fcard.dev) || {};
+    fcard.pending = { cam, dev: fcard.dev, vol, fs: fcard.fs };
+    $('fmtDlgTxt').innerHTML = `Câmera <b>${cam.name}</b><br>Cartão <b>${card.vol || fcard.dev}</b> (${fcard.dev})<br>Novo nome <b>${vol}</b> · ${fcard.fs}`;
+    $('fmtConfirm').value = ''; $('fmtYes').disabled = true; $('fmtDlg').showModal(); $('fmtConfirm').focus();
+  };
+  $('fmtConfirm').oninput = () => { $('fmtYes').disabled = $('fmtConfirm').value.trim().toUpperCase() !== 'FORMATAR'; };
+  $('fmtCancel').onclick = () => { fcard.pending = null; $('fmtDlg').close(); };
+  $('fmtYes').onclick = () => {
+    const p = fcard.pending; $('fmtDlg').close(); if (!p) return; fcard.pending = null;
+    if (p.cam.state?.recording) { toast('A câmera começou a gravar. Formatação cancelada.', true); return; }
+    fcard.busy = true; $('fmtMsg').style.color = ''; $('fmtMsg').textContent = `Formatando ${p.dev}…`; drawFmt();
+    log('!', `${p.cam.name}: formatando ${p.dev} como "${p.vol}" (${p.fs})`);
+    p.cam.do('formatCard', p.dev, p.vol, p.fs);
+  };
+  drawFmt();
 
   // ---------- Registro de gravações ----------
   // Ordem pensada para leitura; o bloco "Cruzamento" (a partir de ID) é estável para unir com o app de descarga.

@@ -130,7 +130,7 @@
     cam.onUpdate = (k, v) => {
       if (k === 'mon') { cam.mon = cam.mon || {}; (cam.mon[v.out] = cam.mon[v.out] || {})[v.key] = v.on; if (cam === viewCam()) drawMonitor(); return; }
       if (k === 'slate') { Object.assign(slateOf(cam), Object.fromEntries(Object.entries(v).filter(([, x]) => x != null && x !== ''))); saveSlates(); if (cam === viewCam()) fillSlate(); return; }
-      if (k === 'recFail') { cam.recFail = !!v; if (v) { if (!state.cams.some((x) => x.state?.recording)) setRec(false); recBeep(); navigator.vibrate?.([200, 80, 200]); toast(`${cam.name} NÃO está gravando`, true); } drawCams(); return; }
+      if (k === 'recFail') { cam.recFail = !!v; if (v) { if (!state.cams.some((x) => x.state?.recording)) setRec(false); recBeep(); navigator.vibrate?.([200, 80, 200]); notify(`${cam.name} NÃO está gravando!`); toast(`${cam.name} NÃO está gravando`, true); } drawCams(); return; }
       if (k === 'link') {
         const was = cam.reconnecting; cam.reconnecting = v === 'reconectando';
         if (cam.kind !== 'Remoto') bridgeSend({ type: 'upd', id: shareId(cam), k: 'link', v });
@@ -275,7 +275,12 @@
       [0, 0.25, 0.5].forEach((t) => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; g.gain.value = 0.25; o.connect(g); g.connect(actx.destination); o.start(actx.currentTime + t); o.stop(actx.currentTime + t + 0.15); });
     } catch {}
   }
+  // Notificação do sistema: o Galaxy Watch espelha as notificações do celular
+  function notify(txt) {
+    try { if (window.Notification && Notification.permission === 'granted') navigator.serviceWorker?.ready.then((r) => r.showNotification('CineLink', { body: txt, tag: 'cinelink-' + txt.slice(0, 20), renotify: true, requireInteraction: true, vibrate: [400, 100, 400] })).catch(() => new Notification('CineLink', { body: txt })); } catch (e) {}
+  }
   function connAlarm(c, what) {
+    notify(`${c.name} ${what}`);
     recBeep(); navigator.vibrate?.([300, 100, 300]);
     const nm = slateOf(c).camera ? 'Câmera ' + slateOf(c).camera : c.name;
     try { const u = new SpeechSynthesisUtterance(`Atenção. ${nm} ${what}.`); u.lang = 'pt-BR'; setTimeout(() => speechSynthesis.speak(u), 800); } catch {}
@@ -294,7 +299,7 @@
         drawCams(); recBeep();
         try { const u = new SpeechSynthesisUtterance(`Atenção. ${slateOf(c).camera ? 'Câmera ' + slateOf(c).camera : c.name} não está gravando.`); u.lang = 'pt-BR'; u.rate = 1.05; setTimeout(() => speechSynthesis.speak(u), 800); } catch {}
         toast(`${c.name} NÃO está gravando. Sem cartão, cartão cheio ou travado?`, true); navigator.vibrate?.([200, 80, 200]);
-        log('!', `${c.name}: REC enviado mas a câmera não confirmou a gravação`);
+        log('!', `${c.name}: REC enviado mas a câmera não confirmou a gravação`); notify(`${c.name} NÃO está gravando!`);
     }, 1000);
   }
   function drawRestore() {
@@ -995,6 +1000,13 @@
     ws.onclose = () => { if (atem.ws !== ws) return; state.cams.filter((c) => c.kind === 'Remoto').forEach((c) => c.close()); atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
   }
   $('bridgeBtn').onclick = connectBridge;
+  function drawNotif() {
+    const ok = window.Notification && window.isSecureContext;
+    $('notifInfo').textContent = !ok ? 'Este endereço é http: o Chrome só libera notificação em https ou com a ajuda do passo a passo abaixo.' : Notification.permission === 'granted' ? 'Notificações ligadas. O relógio vai vibrar com os alertas.' : 'Notificações desligadas.';
+    $('relLink').textContent = location.port === '9911' ? `http://${location.host}/relogio.html` : 'http://IP-DO-NOTEBOOK:9911/relogio.html';
+  }
+  $('notifBtn').onclick = async () => { try { await Notification.requestPermission(); notify('Teste: notificações do CineLink ligadas'); } catch (e) { toast('Não deu: ' + e.message, true); } drawNotif(); };
+  drawNotif();
   $('atemBtn').onclick = () => { if (atem.ws?.readyState === 1) atem.ws.send(JSON.stringify({ type: 'connect', ip: $('atemIp').value.trim() })); else alert('Conecte primeiro à ponte.'); };
   $('bridgeIn').value = localStorage.getItem('bridge') || (location.port === '9911' ? location.host : '');
   if (location.port === '9911' || localStorage.getItem('bridge')) connectBridge();

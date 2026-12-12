@@ -279,7 +279,7 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v62</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v63</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -771,6 +771,13 @@ function gravar(d) {
       <div class="row"><span class="dot" id="atemDot"></span><span id="atemStatus" class="hint">ponte desconectada</span></div>
     </div>
     <div class="card">
+      <h2>Celular e relógio</h2>
+      <p class="hint">Com a ponte aberta no notebook (onde a câmera está no Bluetooth), abra no celular, na mesma rede Wi‑Fi, o endereço que a ponte mostra (ex.: <code>http://192.168.0.10:9911</code>). As câmeras do notebook aparecem como <b>Remoto</b> e tudo que você mexe no celular vai para elas.</p>
+      <p class="hint">Relógio (Galaxy Watch): abra no navegador do relógio <code id="relLink"></code>. Ele mostra as câmeras, o REC/STOP e vibra nos alertas.</p>
+      <div class="row"><button id="notifBtn">Ativar notificações (alertas no relógio)</button></div>
+      <p class="hint" id="notifInfo"></p>
+    </div>
+    <div class="card">
       <h2>Canal da ATEM de cada câmera</h2>
       <p class="hint">Escolha o canal (entrada) de cada câmera: serve para o tally e para mandar comandos pelo cabo. Em "Comandos", escolha se a câmera recebe pelo Bluetooth/Rede, pela ATEM ou pelos dois.</p>
       <div id="atemMap"><p class="hint">Conecte uma câmera para escolher a entrada dela.</p></div>
@@ -781,9 +788,9 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=62"></script>
-<script src="outputs.js?v=62"></script>
-<script src="transports.js?v=62"></script>
-<script src="app.js?v=62"></script>
+<script src="protocol.js?v=63"></script>
+<script src="outputs.js?v=63"></script>
+<script src="transports.js?v=63"></script>
+<script src="app.js?v=63"></script>
 </body>
 </html>

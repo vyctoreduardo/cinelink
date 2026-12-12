@@ -87,7 +87,7 @@
       cam.state = cam.state || {};
       if (k === 'recording' && !!v !== !!cam.state.recording) recTransition(cam, !!v);
       cam.state[k] = v;
-      if (k === 'media' && v) cam.noCard = !((v.flags || 0) & 96);
+      // 10.1 (Bluetooth): o bit de cartão ativo não é confiável na 6K Pro 8.1, então não decide nada sozinho
       if (k === 'cards' && Array.isArray(v)) cam.noCard = v.length === 0;
       if (k === 'recording' && v) cam.recFail = false;
       if (cam === viewCam()) applyUpdate(k, v); drawCams();
@@ -201,16 +201,7 @@
     const on = !state.recording;
     if (on) {
       const sem = targets().filter((c) => c.noCard);
-      if (sem.length) {
-        toast(`REC bloqueado: ${sem.map((c) => c.name).join(', ')} está SEM CARTÃO. Coloque um cartão.`, true); navigator.vibrate?.([120, 60, 120]);
-        log('!', `REC bloqueado sem cartão: ${sem.map((c) => c.name).join(', ')}`);
-        const ok = targets().filter((c) => !c.noCard);
-        if (!ok.length) { $('rec').classList.add('flash'); setTimeout(() => $('rec').classList.remove('flash'), 600); return; }
-        // grava só nas câmeras que têm cartão
-        ok.forEach((c) => c.do('record', true)); setRec(true);
-        ok.forEach((c) => setTimeout(() => { if (!c.state?.recording && state.cams.includes(c)) { c.recFail = true; drawCardAlert(); toast(`${c.name} NÃO está gravando. Cartão cheio ou travado?`, true); } }, 3000));
-        return;
-      }
+      if (sem.length) toast(`Atenção: ${sem.map((c) => c.name).join(', ')} informou que está sem cartão. Enviando REC mesmo assim.`, true);
       // Confere se a câmera realmente começou a gravar
       targets().forEach((c) => setTimeout(() => {
         if (c.closed || c.state?.recording || !state.cams.includes(c)) return;
@@ -784,8 +775,7 @@
       const act1 = (i === 0 && m.flags & 32) || (i === 1 && m.flags & 64);
       b.innerHTML = `<span>${MEDIA[k] ?? 'Slot ' + (i + 1)}</span>`; b.classList.toggle('sel', !!act1); g.appendChild(b);
     });
-    if (m && !((m.flags || 0) & 96)) g.innerHTML = '<p class="hint" style="margin:0;grid-column:1/-1;color:var(--rec);font-weight:700">⚠ Sem cartão na câmera: ela não vai gravar.</p>';
-    else if (!g.children.length) g.innerHTML = '<p class="hint" style="margin:0;grid-column:1/-1">A câmera ainda não informou os cartões.</p>';
+    if (!g.children.length) g.innerHTML = '<p class="hint" style="margin:0;grid-column:1/-1">A câmera ainda não informou os cartões.</p>';
   }
   drawMedia(null);
 

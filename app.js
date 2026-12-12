@@ -1438,6 +1438,37 @@
   // ---------- Barra de status no estilo da tela da câmera ----------
   function goTab(t) { const b = document.querySelector(`#tabs button[data-t="${t}"]`); if (b) b.click(); }
   document.querySelectorAll('#hud [data-go]:not([data-sheet])').forEach((b) => b.onclick = () => goTab(b.dataset.go));
+  // Status detalhado da câmera selecionada
+  function drawStatus(c) {
+    const box = $('statusOne'); if (!c) { if (box.innerHTML) box.innerHTML = ''; return; }
+    const st = c.state || {}, rec = !!st.recording, now = Date.now(), t = [];
+    const add = (k, v, cls = '', wide = false) => t.push(`<div class="${cls}${wide ? ' wide' : ''}"><small>${k}</small><b>${v}</b></div>`);
+    add('Câmera', `${camLbl(c)} · ${c.kind}${c.model ? ' · ' + c.model : ''}`, '', true);
+    add('Gravação', c.alarm ? '⚠ ' + c.alarm : rec ? '● GRAVANDO' : c.recFail ? '⚠ NÃO GRAVOU' : '■ PARADA', c.alarm || c.recFail ? 'bad' : rec ? 'bad' : '', true);
+    // cartão: REST traz a lista com espaço livre; Bluetooth traz os slots
+    let card = '—', ccls = '';
+    if (Array.isArray(st.cards)) {
+      if (!st.cards.length) { card = 'SEM CARTÃO'; ccls = 'bad'; }
+      else { const k = st.cards[0]; card = `${k.vol || k.dev}${k.free != null ? ' · ' + (k.free / 1e9).toFixed(k.free < 1e10 ? 1 : 0) + ' GB livres' : ''}`; if (k.free != null && k.free < 2e9) ccls = 'warn'; if (st.cards.length > 1) card += ` (+${st.cards.length - 1})`; }
+    } else if (st.media?.slots?.length) {
+      const m = st.media, act1 = m.slots.findIndex((_, i) => (i === 0 && m.flags & 32) || (i === 1 && m.flags & 64));
+      card = act1 >= 0 ? `${MEDIA[m.slots[act1]] ?? 'Slot ' + (act1 + 1)} (slot ${act1 + 1})` : m.slots.map((k, i) => MEDIA[k] ?? 'Slot ' + (i + 1)).join(' / ');
+    }
+    add('Cartão', card, ccls, true);
+    add('Codec', codecTxt(st.codec) || '—');
+    add('Resolução', resTxt(st.res) || '—');
+    add('FPS', st.fps ? st.fps + (st.offSpeed ? ` · off-speed ${st.offSpeed}` : '') : '—');
+    const b = st.battery; add('Bateria', b ? (b.pct != null && b.pct <= 100 ? b.pct + '%' : '') + (b.mv ? ' · ' + (b.mv / 1000).toFixed(1) + ' V' : '') : '—', b && b.pct != null && b.pct <= 15 ? 'bad' : b && b.pct <= 30 ? 'warn' : '');
+    const age = c.lastRx ? Math.round((now - c.lastRx) / 1000) : null;
+    add('Conexão', c.reconnecting ? 'RECONECTANDO…' : age != null && age > 5 ? `sem dados há ${age} s` : 'OK', c.reconnecting || (age != null && age > 5) ? 'bad' : 'ok');
+    const tl = typeof tallyOf === 'function' ? tallyOf(c) : '';
+    add('Tally', tl === 'pgm' ? 'NO AR' : tl === 'pvw' ? 'PREVIEW' : '—', tl === 'pgm' ? 'bad' : tl === 'pvw' ? 'ok' : '');
+    const sl = st.slate || {}; add('Claquete', [sl.reel != null ? 'Rolo ' + sl.reel : '', sl.scene ? 'Cena ' + sl.scene : '', sl.take != null ? 'Take ' + sl.take : ''].filter(Boolean).join(' · ') || '—');
+    add('Clipe', st.clipName || '—');
+    const la = [...atts].reverse().find((a) => a.cam === camLbl(c));
+    add('Último REC', la ? `REC ${la.n} · ${la.t} · ${la.status}${la.dur ? ' · ' + la.dur : ''}` : '—', la && /TRAV|NÃO|PAROU/.test(la.status) ? 'bad' : la ? 'ok' : '', true);
+    const html = t.join(''); if (box.innerHTML !== html) box.innerHTML = html;
+  }
   function syncHud() {
     const c = viewCam(), st = c?.state || {};
     $('hFps').textContent = st.fps || '—';
@@ -1446,11 +1477,13 @@
     $('hTc').textContent = $('tc').textContent;
     // "Todas": cada câmera com o seu timecode, sem o TC único no meio
     const many = state.target === 'all' && state.cams.length > 1;
-    document.querySelector('#hud .tcc').style.display = many ? 'none' : ''; $('tcOne').hidden = many; $('tcAll').hidden = !many;
+    document.querySelector('#hud .tcc').style.display = many ? 'none' : ''; $('tcOne').style.display = many ? 'none' : ''; $('tcAll').style.display = many ? '' : 'none';
     if (many) {
-      const html = state.cams.map((x) => `<div class="${x.state?.recording ? 'rec' : ''}"><small>${x.state?.recording ? '● ' : ''}${camLbl(x).toUpperCase()}</small><span>${x.state?.timecode || '--:--:--:--'}</span></div>`).join('');
+      const html = '<div class="row3 hd"><span>CÂMERA</span><span class="st">REC</span><span>TIMECODE</span></div>' + state.cams.map((x) => { const r = !!x.state?.recording; return `<div class="row3 ${r ? 'rec' : ''}"><small>${camLbl(x).toUpperCase()}</small><span class="st">${r ? '● REC ' + (x.recStart ? hms(Math.floor((Date.now() - x.recStart.t) / 1000)) : '') : x.alarm ? '⚠ ' + x.alarm : '■ parada'}</span><span>${x.state?.timecode || '--:--:--:--'}</span></div>`; }).join('');
       if ($('tcAll').innerHTML !== html) $('tcAll').innerHTML = html;
     }
+    for (const id of ['clipBox', 'statusOne', 'recWho']) $(id).style.display = many ? 'none' : '';
+    if (!many) drawStatus(c);
     $('hIso').textContent = $('sIso').textContent; $('hIsoLbl').textContent = $('sIsoLbl').textContent.toUpperCase();
     $('hWb').textContent = $('sWb').textContent;
     $('hTint').textContent = $('vWbT').textContent;

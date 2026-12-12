@@ -326,13 +326,24 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
   #tcAll div{display:flex;justify-content:space-between;align-items:center;font:700 18px ui-monospace,Menlo,monospace}
   #tcAll div small{font:800 11px system-ui;letter-spacing:1px;color:var(--lbl)}
   #tcAll div.rec small{color:var(--rec)}
+  #tcAll .hd{font:800 10px system-ui;letter-spacing:1px;color:var(--lbl)}
+  #tcAll .st{font:800 13px system-ui;min-width:118px;text-align:center}
+  #tcAll div.rec .st{color:var(--rec)}
+  #tcAll .row3{display:grid;grid-template-columns:minmax(60px,1fr) auto auto;gap:10px;align-items:center;padding:4px 0;border-bottom:1px solid rgba(127,127,127,.18)}
+  #tcAll .row3:last-child{border-bottom:0}
+  .stGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px}
+  .stGrid>div{background:var(--field);border-radius:8px;padding:7px 9px;min-width:0}
+  .stGrid>div.wide{grid-column:1/-1}
+  .stGrid small{display:block;font-size:10px;font-weight:800;letter-spacing:1px;color:var(--lbl);text-transform:uppercase}
+  .stGrid b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stGrid .ok b{color:#2ecc71}.stGrid .bad b{color:var(--rec)}.stGrid .warn b{color:#f5a524}
 </style>
 <script>try{const t=localStorage.getItem("theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v72</small></h1>
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v73</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -369,7 +380,7 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
 </dialog>
 
 <nav id="tabs">
-  <button data-t="main" class="sel">Principal</button>
+  <button data-t="main" class="sel">Status</button>
   <button data-t="lens">Íris</button>
   <button data-t="zoom">Zoom e Foco</button>
   <button data-t="exp">Exposição</button>
@@ -397,8 +408,9 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
         <div class="tcbox main" id="tcOne"><small>TC DE GRAVAÇÃO (CÂMERA)</small><b id="tc">--:--:--:--</b></div>
         <div class="tcbox main" id="tcAll" hidden></div>
         <div class="tcbox"><small>TC HORA DO DIA</small><b id="tod">--:--:--:--</b></div>
-        <div class="tcbox"><small>DURAÇÃO DO CLIPE</small><b id="clipDur">--:--:--</b></div>
+        <div class="tcbox" id="clipBox"><small>TEMPO DE REC</small><b id="clipDur">--:--:--</b></div>
       </div>
+      <div id="statusOne" class="stGrid"></div>
       <div class="row" style="justify-content:center;margin:6px 0"><button id="tcSync">⏱ Sincronizar horário em todas as câmeras</button></div>
       <div id="recWho"></div>
       <button id="rec">● REC</button>
@@ -842,9 +854,9 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=72"></script>
-<script src="outputs.js?v=72"></script>
-<script src="transports.js?v=72"></script>
-<script src="app.js?v=72"></script>
+<script src="protocol.js?v=73"></script>
+<script src="outputs.js?v=73"></script>
+<script src="transports.js?v=73"></script>
+<script src="app.js?v=73"></script>
 </body>
 </html>

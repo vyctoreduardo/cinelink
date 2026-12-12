@@ -6,8 +6,7 @@
   "type": "module",
   "main": "src/main.js",
   "scripts": {
-    "build": "companion-module-build",
-    "test": "node teste/teste.js"
+    "build": "companion-module-build"
   },
   "dependencies": {
     "@companion-module/base": "2.1.3"

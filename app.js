@@ -26,7 +26,22 @@
 
   // ---------- Envio para a(s) câmera(s) selecionada(s) ----------
   function targets() { return state.target === 'all' ? state.cams : state.cams.filter((c) => c === state.target); }
-  function act(action, ...args) { for (const c of targets()) c.do(action, ...args); }
+  function act(action, ...args) {
+    for (const c of targets()) {
+      const r = c.kind === 'ATEM' ? 'direct' : atemRouteOf(c);
+      if (r !== 'atem') c.do(action, ...args);
+      if (r === 'atem' || r === 'both') atemShadow(c)?.do(action, ...args);
+    }
+  }
+  // Câmera Bluetooth/Rede atribuída a um canal da ATEM: os comandos também podem ir pelo cabo (SDI/HDMI)
+  const shadows = {};
+  function atemRouteOf(c) { return (typeof atem !== 'undefined' && atem.route[c.name]) || 'own'; }
+  function atemShadow(c) {
+    const n = +atem.map[c.name]; if (!n) return null;
+    let s = shadows[c.name];
+    if (!s || s.dest !== n) { s?.close?.(); s = shadows[c.name] = new T.AtemCam(log, n); s.name = c.name + ' (ATEM ' + n + ')'; s.onClose = () => {}; s.open(); }
+    return s;
+  }
   const throttles = {};
   function actThrottled(key, action, getArgs, ms = 70) {
     const t = throttles[key] || (throttles[key] = { last: 0, timer: null });
@@ -790,7 +805,7 @@
   drawPresets();
 
   // ---------- ATEM (tally via CineLink Ponte) ----------
-  const atem = { ws: null, data: null, map: JSON.parse(localStorage.getItem('atemMap') || '{}') };
+  const atem = { ws: null, data: null, map: JSON.parse(localStorage.getItem('atemMap') || '{}'), route: JSON.parse(localStorage.getItem('atemRoute') || '{}') };
   function tallyOf(cam) {
     const inp = +atem.map[cam.name]; if (!inp || !atem.data?.connected) return '';
     if (atem.data.program.includes(inp)) return 'pgm';
@@ -814,7 +829,15 @@
       sel.innerHTML = '<option value="">— nenhuma —</option>' + ids.map((id) => `<option value="${id}">${id}${inputs[id] ? ' · ' + inputs[id] : ''}</option>`).join('');
       sel.value = atem.map[c.name] || '';
       sel.onchange = () => { atem.map[c.name] = sel.value; localStorage.setItem('atemMap', JSON.stringify(atem.map)); drawCams(); };
-      row.append(lab, sel); box.appendChild(row);
+      row.append(lab, sel);
+      if (c.kind !== 'ATEM') {
+        const rt = document.createElement('select'); rt.className = 'sel'; rt.title = 'Por onde vão os comandos';
+        rt.innerHTML = `<option value="own">Comandos: ${c.kind}</option><option value="atem">Comandos: ATEM</option><option value="both">Comandos: ${c.kind} + ATEM</option>`;
+        rt.value = atem.route[c.name] || 'own';
+        rt.onchange = () => { atem.route[c.name] = rt.value; localStorage.setItem('atemRoute', JSON.stringify(atem.route)); if (rt.value !== 'own' && !sel.value) toast('Escolha também o canal da ATEM dessa câmera', true); drawCams(); };
+        row.append(rt);
+      }
+      box.appendChild(row);
     });
   }
   let lastTally = {};
@@ -824,6 +847,7 @@
     $('atemStatus').textContent = d.connected ? `${d.model || 'ATEM'} conectada (${d.atemIp}) · PGM ${d.program.join(', ') || '—'} · PVW ${d.preview.join(', ') || '—'}`
       : d.atemIp ? `ponte ok, procurando ATEM em ${d.atemIp}…` : 'ponte ok, informe o IP da ATEM';
     if (d.atemIp && !$('atemIp').value) $('atemIp').value = d.atemIp;
+    drawAtemAdd(); drawAtemMap();
     // avisa quando uma câmera entra no ar
     for (const c of state.cams) { const t = tallyOf(c); if (t === 'pgm' && lastTally[c.name] !== 'pgm') { log('●', c.name + ' no ar'); navigator.vibrate?.(80); } lastTally[c.name] = t; }
     drawCams();
@@ -1094,7 +1118,15 @@
     addCam(cam);
     if (!T.atemBus.ready()) toast('Câmera adicionada. Conecte a ponte e a ATEM na aba ATEM.', true);
   };
-  $('atemCamN').innerHTML = Array.from({ length: 20 }, (_, i) => `<option value="${i + 1}">Câmera ${i + 1}</option>`).join('');
+  function drawAtemAdd() {
+    const d = atem.data, on = !!d?.connected, ins = on ? Object.entries(d.inputs || {}) : [];
+    const keep = $('atemCamN').value;
+    $('atemCamN').innerHTML = (ins.length ? ins : Array.from({ length: 20 }, (_, i) => [String(i + 1), ''])).map(([id, nm]) => `<option value="${id}">Canal ${id}${nm ? ' · ' + nm : ''}</option>`).join('');
+    if (keep) $('atemCamN').value = keep;
+    $('atemCamN').disabled = $('addAtem').disabled = !on;
+    $('atemAddInfo').textContent = on ? `${d.model || 'ATEM'} conectada: escolha o canal da câmera.` : 'Conecte a ponte e a ATEM na aba ATEM para liberar.';
+  }
+  drawAtemAdd();
   if (!navigator.bluetooth) $('nobt').hidden = false;
   if (location.hash === '#demo' && !saved.some((e) => e.kind === 'Demo')) addCam(new T.DemoCam(log, ++demoN));
   restoreCams();

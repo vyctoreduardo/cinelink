@@ -121,7 +121,7 @@
       else if (e.kind === 'Bluetooth') {
         const dev = btDevs.find((d) => d.id === e.id);
         if (dev) addCam(new T.BleCam(log, dev), { silent: true, entry: e });
-        else { state.pending.push(e); drawCams(); if (!canAuto) $('btAuto').hidden = false; }
+        else { state.pending.push(e); drawCams(); if (!canAuto && !state.cams.length) $('btAuto').hidden = false; }
       }
     }
   }
@@ -181,7 +181,7 @@
     const sig = JSON.stringify([state.target === 'all' ? 'all' : state.cams.indexOf(state.target), state.pending.map((p) => p.name || p.host), state.cams.map((c) => [camLbl(c), c.kind, !!c.state?.recording, !!c.reconnecting, typeof tallyOf === 'function' ? tallyOf(c) : ''])]);
     const rebuild = sig !== bar.dataset.sig;
     if (rebuild) { bar.dataset.sig = sig; bar.innerHTML = ''; }
-    if (!state.pending.some((p) => p.kind === 'Bluetooth')) $('btAuto').hidden = true; // some o aviso quando não há câmera BT esperando
+    if (state.cams.length || !state.pending.some((p) => p.kind === 'Bluetooth')) $('btAuto').hidden = true; // some o aviso quando não há câmera BT esperando
     if (rebuild) for (const p of state.pending) {
       const b = document.createElement('button'); b.className = 'chip'; b.innerHTML = `↻ ${p.name || p.host} <small style="opacity:.6">toque para reconectar</small><span class="x">✕</span>`;
       b.onclick = (ev) => {

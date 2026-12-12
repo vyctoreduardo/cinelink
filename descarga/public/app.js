@@ -25,7 +25,21 @@ let bDests = [];
 let extraDests = JSON.parse(localStorage.getItem('extraDests') || '[]');
 let extraCards = [];
 let agDay = [];
-async function loadAgDay() { try { agDay = (await api('agenda', { project: $('proj').value.trim() })).entries; } catch { agDay = []; } drawVols(); }
+let agKnown = null;
+async function loadAgDay() {
+  try {
+    const r = await api('agenda', { project: $('proj').value.trim(), sync: true });
+    agDay = r.entries;
+    // projetos com agenda viram opções no campo Projeto; agenda nova chegando avisa
+    const opts = new Set([...r.sync.projects, ...[...$('projList').options].map((o) => o.value)]);
+    $('projList').innerHTML = [...opts].map((x) => `<option value="${esc(x)}">`).join('');
+    if (agKnown && r.sync.projects.some((p) => !agKnown.includes(p))) toast('Agenda nova chegou: ' + r.sync.projects.filter((p) => !agKnown.includes(p)).join(', '));
+    agKnown = r.sync.projects;
+    if (!$('proj').value && r.sync.projects.length === 1) { $('proj').value = r.sync.projects[0]; $('proj').oninput(); return; }
+  } catch { agDay = []; }
+  drawVols();
+}
+setInterval(loadAgDay, 5 * 60000);
 
 async function init() {
   info = await api('info');
@@ -308,12 +322,14 @@ $('bGo').onclick = async () => {
 };
 
 // ---------- Agenda ----------
-async function loadAgenda() {
-  const r = await api('agenda', { project: $('aProj').value.trim() });
+async function loadAgenda(forcar) {
+  const r = await api('agenda', { project: $('aProj').value.trim(), sync: true, forcar: !!forcar });
+  $('aSync').innerHTML = r.sync.at ? `${r.sync.error ? `<span class="y">⚠ ${esc(r.sync.error)}</span>` : '<span class="g">✓ Agendas do chat sincronizadas</span>'} às ${new Date(r.sync.at).toLocaleTimeString('pt-BR').slice(0, 5)}${r.sync.projects.length ? ` · disponíveis: ${r.sync.projects.map((p) => `<a href="#" data-agp="${esc(p)}">${esc(p)}</a>`).join(', ')}` : ''}` : '';
+  $('aSync').querySelectorAll('[data-agp]').forEach((a) => a.onclick = (e) => { e.preventDefault(); $('aProj').value = a.dataset.agp; loadAgenda(); });
   const fmt = (d) => d.split('-').reverse().join('/');
   $('aTable').innerHTML = '<tr><th>Dia</th><th>Horário</th><th>Participante</th><th>Local</th><th>Pessoas</th><th>Observação</th></tr>' + (r.entries.length ? r.entries.map((e) => `<tr><td>${esc(fmt(e.date))}</td><td>${esc(e.start ? e.start + (e.end ? '–' + e.end : '') : '')}</td><td><b>${esc(e.participant)}</b></td><td>${esc(e.place)}</td><td>${esc(e.people)}</td><td>${esc(e.note)}</td></tr>`).join('') : '<tr><td colspan="6" class="hint">Sem agenda para este projeto.</td></tr>');
 }
-$('aLoad').onclick = loadAgenda;
+$('aLoad').onclick = () => loadAgenda(true);
 $('aFile').onchange = async () => {
   const f = $('aFile').files[0]; if (!f) return;
   try { const r = await api('agenda/importar', { project: $('aProj').value.trim(), text: await f.text(), substituir: $('aRepl').checked }); toast(`${r.added} linha(s) de agenda importadas`); loadAgenda(); }

@@ -56,7 +56,7 @@ const sheet = http.createServer(async (req, res) => {
 }).listen(9933);
 
 const PORT = 9944;
-const srv = spawn(process.execPath, [path.join(__dirname, '..', 'descarga.js')], { env: { ...process.env, DESCARGA_TESTE_LENTO: 40, DESCARGA_TESTE_CORROMPER: 'B001_12111530_C001.mov', PORT, DESCARGA_VOLUMES: VOL, DESCARGA_DADOS: path.join(T, 'dados') }, stdio: 'inherit' });
+const srv = spawn(process.execPath, [path.join(__dirname, '..', 'descarga.js')], { env: { ...process.env, DESCARGA_SEM_SYNC: '1', DESCARGA_TESTE_LENTO: 40, DESCARGA_TESTE_CORROMPER: 'B001_12111530_C001.mov', PORT, DESCARGA_VOLUMES: VOL, DESCARGA_DADOS: path.join(T, 'dados') }, stdio: 'inherit' });
 // (o servidor corrompe uma vez a cópia de B001_12111530_C001.mov para testar a nova tentativa automática)
 fs.mkdirSync(path.join(T, 'dados'), { recursive: true });
 const api = async (p, b) => { const r = await fetch(`http://localhost:${PORT}/api/${p}`, b === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); const j = await r.json(); if (!r.ok) throw new Error(j.error); return j; };

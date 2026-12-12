@@ -169,9 +169,10 @@
     <div class="card">
       <h2>Agenda do projeto (roteiro)</h2>
       <p class="hint">Dia, local e quem é gravado. Cada clip descarregado ganha o local e as pessoas do dia; se o dia tiver horários, vale o trecho em que o clip começou. Aparece no logger, no relatório e no log de cartões da planilha.</p>
-      <div class="row"><label>Projeto</label><input id="aProj" class="txt" list="projList"><button id="aLoad">↻</button></div>
+      <div class="row"><label>Projeto</label><input id="aProj" class="txt" list="projList"><button id="aLoad">↻ Atualizar agora</button></div>
+      <p class="hint" id="aSync"></p>
       <div class="row"><input type="file" id="aFile" accept=".csv,.json,.txt"><span class="toggle"><input type="checkbox" id="aRepl" checked> <label for="aRepl">substituir a agenda atual</label></span><a href="/agenda-modelo.csv"><button>Baixar modelo (CSV)</button></a><button class="danger" id="aClear">Apagar agenda</button></div>
-      <p class="hint">Mande o roteiro de viagem no chat do projeto que eu devolvo o arquivo da agenda pronto para importar aqui.</p>
+      <p class="hint">Mande o roteiro de viagem no chat do projeto: a agenda é publicada e chega aqui sozinha (o app confere ao abrir e a cada 5 minutos). Importar arquivo é só para quando estiver sem internet.</p>
     </div>
     <div class="card"><div class="scroll"><table id="aTable"></table></div></div>
   </section>

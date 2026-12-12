@@ -34,13 +34,48 @@ let genProgress = null;
 // Agenda por projeto: importada pelo app (dados/agenda.json) ou arquivo na pasta agendas/<projeto>.csv|json
 let agendas = jread('agenda.json', {});
 const AG_DIR = path.join(__dirname, 'agendas');
+// Agendas online: quando um roteiro novo chega pelo chat, a agenda é publicada no GitHub (descarga/agendas/)
+// e o app baixa sozinho (ao abrir, a cada 5 min e no botão Atualizar). Sem internet, usa a última cópia.
+const AG_ONLINE = path.join(DATA, 'agendas-online');
+fs.mkdirSync(AG_ONLINE, { recursive: true });
+const agSync = { at: null, files: [], error: '', running: null };
+async function syncAgendas(force) {
+  if (agSync.running) return agSync.running;
+  if (!force && agSync.at && Date.now() - Date.parse(agSync.at) < 5 * 60000) return agSync;
+  const repo = config.agendaRepo || 'vyctoreduardo/cinelink', branch = config.agendaBranch || 'main';
+  agSync.running = (async () => {
+    try {
+      const r = await fetch(`https://api.github.com/repos/${repo}/contents/descarga/agendas?ref=${encodeURIComponent(branch)}`, { headers: { 'User-Agent': 'cinelink-descarga', Accept: 'application/vnd.github+json' } });
+      if (!r.ok) throw new Error(r.status === 404 ? 'pasta de agendas ainda não está no GitHub' : `GitHub respondeu ${r.status}`);
+      const list = (await r.json()).filter((f) => f.type === 'file' && /\.(csv|json)$/i.test(f.name));
+      const got = [];
+      for (const f of list) {
+        const local = path.join(AG_ONLINE, f.name);
+        const shaFile = local + '.sha';
+        if (fs.existsSync(local) && fs.existsSync(shaFile) && fs.readFileSync(shaFile, 'utf8') === f.sha) { got.push(f.name); continue; }
+        const t = await (await fetch(f.download_url, { headers: { 'User-Agent': 'cinelink-descarga' } })).text();
+        agenda.parse(t); // confere se lê antes de guardar
+        fs.writeFileSync(local, t); fs.writeFileSync(shaFile, f.sha); got.push(f.name);
+      }
+      for (const old of fs.readdirSync(AG_ONLINE)) if (/\.(csv|json)$/i.test(old) && !got.includes(old)) { fs.rmSync(path.join(AG_ONLINE, old), { force: true }); fs.rmSync(path.join(AG_ONLINE, old + '.sha'), { force: true }); }
+      Object.assign(agSync, { at: new Date().toISOString(), files: got, error: '' });
+    } catch (e) { Object.assign(agSync, { at: new Date().toISOString(), error: /fetch failed|ENOTFOUND|ECONN/.test(e.message + (e.cause?.code || '')) ? 'sem internet, usando a última cópia' : e.message }); }
+    agSync.running = null;
+    return agSync;
+  })();
+  return agSync.running;
+}
+if (!process.env.DESCARGA_SEM_SYNC) { syncAgendas(true); setInterval(() => syncAgendas(), 5 * 60000).unref(); }
 function agendaOf(project) {
   const out = [...(agendas[project] || [])];
-  for (const ext of ['.csv', '.json']) {
-    const f = path.join(AG_DIR, safe(project) + ext);
+  for (const dir of [AG_DIR, AG_ONLINE]) for (const ext of ['.csv', '.json']) {
+    const f = path.join(dir, safe(project) + ext);
     if (fs.existsSync(f)) { try { out.push(...agenda.parse(fs.readFileSync(f, 'utf8'))); } catch {} }
   }
-  return out.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  // mesma linha vinda de dois lugares (pasta do app e GitHub) conta uma vez
+  const seen = new Set();
+  return out.filter((e) => { const k = JSON.stringify(e); if (seen.has(k)) return false; seen.add(k); return true; })
+  .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
 }
 const saveOffloads = () => jwrite('descargas.json', offloads);
 
@@ -651,7 +686,11 @@ const routes = {
     return out;
   },
   'GET /api/gerar-progresso': async () => ({ progress: genProgress }),
-  'POST /api/agenda': async (b) => ({ entries: agendaOf(b.project || ''), imported: (agendas[b.project || ''] || []).length }),
+  'POST /api/agenda': async (b) => {
+    if (b.sync) await syncAgendas(!!b.forcar);
+    const online = fs.readdirSync(AG_ONLINE).filter((f) => /\.(csv|json)$/i.test(f)).map((f) => f.replace(/\.(csv|json)$/i, ''));
+    return { entries: agendaOf(b.project || ''), imported: (agendas[b.project || ''] || []).length, sync: { at: agSync.at, error: agSync.error, projects: online } };
+  },
   'POST /api/agenda/importar': async (b) => {
     const list = agenda.parse(b.text);
     if (!list.length) throw new Error('Não achei dias na agenda. Use as colunas Data;Início;Fim;Local;Pessoas;Observação (baixe o modelo).');

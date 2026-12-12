@@ -145,11 +145,16 @@
       cam.state[k] = v;
       if (cam.kind !== 'Remoto' && cam.kind !== 'Demo') bridgeSend({ type: 'upd', id: shareId(cam), k, v });
       // 10.1 (Bluetooth): o bit de cartão ativo não é confiável na 6K Pro 8.1, então não decide nada sozinho
-      if (k === 'cards' && Array.isArray(v)) cam.noCard = v.length === 0;
+      if (k === 'cards' && Array.isArray(v)) {
+        cam.noCard = v.length === 0;
+        const low = v.length && v.every((x) => x.free != null && x.free < 2e9);
+        if (low && !cam.lowWarned) { cam.lowWarned = true; recBeep(); toast(`${cam.name}: CARTÃO QUASE CHEIO (menos de 2 GB)`, true); try { const u = new SpeechSynthesisUtterance('Atenção. Cartão quase cheio.'); u.lang = 'pt-BR'; speechSynthesis.speak(u); } catch {} }
+        if (!low) cam.lowWarned = false;
+      }
       if (k === 'recording' && cam.kind !== 'Bluetooth' && cam.kind !== 'ATEM') cam.recRep = { on: !!v, t: Date.now() };
       if (k === 'recording' && v && (cam.kind !== 'Bluetooth' || cam.recRep?.on)) { cam.recFail = false; cam.alarm = ''; cam.recPress = 0; cam.recSince = Date.now(); cam.tcSeen = null; }
       if (k === 'recording' && !v && wasRec && cam.kind !== 'Remoto' && cam.kind !== 'Demo' && !(cam.userStop && Date.now() - cam.userStop < 6000) && !cam.recPress)
-        setTimeout(() => recAlarm(cam, 'PAROU DE GRAVAR', 'parou de gravar sozinha. Confira a câmera e o cartão', false), 0);
+        setTimeout(() => recAlarm(cam, 'PAROU DE GRAVAR', 'parou de gravar sozinha. Confira se o cartão está cheio', false), 0);
       if (k === 'timecode' && cam.state.recording) { if (!cam.tcSeen || cam.tcSeen.v !== v) cam.tcSeen = { v, t: Date.now(), n: (cam.tcSeen?.n || 0) + 1 }; }
       if (cam === viewCam()) applyUpdate(k, v); drawCams(); publishSoon();
     };
@@ -302,7 +307,7 @@
         bridgeSend({ type: 'upd', id: shareId(c), k: 'recFail', v: true }); bridgeSend({ type: 'upd', id: shareId(c), k: 'recording', v: false });
         if (!targets().some((x) => x.state?.recording)) setRec(false);
         drawCams(); recBeep();
-        try { const u = new SpeechSynthesisUtterance(`Atenção. ${slateOf(c).camera ? 'Câmera ' + slateOf(c).camera : c.name} não está gravando.`); u.lang = 'pt-BR'; u.rate = 1.05; setTimeout(() => speechSynthesis.speak(u), 800); } catch {}
+        try { const u = new SpeechSynthesisUtterance(`Atenção. ${slateOf(c).camera ? 'Câmera ' + slateOf(c).camera : c.name} não está gravando. Confira se o cartão está cheio ou travado.`); u.lang = 'pt-BR'; u.rate = 1.05; setTimeout(() => speechSynthesis.speak(u), 800); } catch {}
         toast(`${c.name} NÃO está gravando. Sem cartão, cartão cheio ou travado?`, true); navigator.vibrate?.([200, 80, 200]);
         log('!', `${c.name}: REC enviado mas a câmera não confirmou a gravação`); notify(`${c.name} NÃO está gravando!`);
     }, 1000);
@@ -345,7 +350,14 @@
     drawRestore();
     const bad = state.cams.filter((c) => c.noCard || c.recFail || c.reconnecting);
     $('cardAlert').hidden = !bad.length;
-    $('cardAlert').innerHTML = bad.map((c) => c.reconnecting ? `🔌 SEM CONEXÃO 🔌<br><small>${c.name} · tentando reconectar…</small>` : c.alarm ? `🚨 ${c.alarm} 🚨<br><small>${c.name} · toque para silenciar</small>` : c.noCard ? `⚠ SEM CARTÃO · ${c.name}` : `🚨 NÃO ESTÁ GRAVANDO 🚨<br><small>${c.name} · confira o cartão</small>`).join('<br>');
+    // Cartão com "?" grande, piscando em vermelho
+    const CARD = '<svg class="ic" viewBox="0 0 48 60" aria-hidden="true"><path d="M14 2h28a4 4 0 0 1 4 4v48a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V14z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M16 4v10M23 4v10M30 4v10M37 4v10" stroke="currentColor" stroke-width="3"/><text x="24" y="47" text-anchor="middle" font-size="26" font-weight="900" fill="currentColor" font-family="system-ui">?</text></svg>';
+    const big = (t, sub) => `<div class="al">${CARD}<span class="q">?</span><div><b>${t}</b><small>${sub}</small></div></div>`;
+    $('cardAlert').classList.toggle('big', bad.some((c) => !c.reconnecting));
+    $('cardAlert').innerHTML = bad.map((c) => c.reconnecting ? `🔌 SEM CONEXÃO 🔌<br><small>${c.name} · tentando reconectar…</small>`
+      : c.alarm ? big(c.alarm, `${c.name} · cartão cheio, travado ou sem cartão? · toque para silenciar`)
+      : c.noCard ? big('SEM CARTÃO', c.name)
+      : big('NÃO ESTÁ GRAVANDO', `${c.name} · cartão cheio, travado ou sem cartão?`)).join('');
   }
 
   // ---------- Lente ----------

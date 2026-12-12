@@ -1469,7 +1469,7 @@
   }, 40);
   // Destaque rápido quando um valor da barra muda
   const hudLast = {};
-  setInterval(() => { document.querySelectorAll('#hud b').forEach((b) => { const v = b.textContent; if (hudLast[b.id] !== undefined && hudLast[b.id] !== v) { b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); } hudLast[b.id] = v; }); }, 160);
+  setInterval(() => { document.querySelectorAll('#hud b').forEach((b) => { if (b.id === 'hTc') return; const v = b.textContent; if (hudLast[b.id] !== undefined && hudLast[b.id] !== v) { b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); } hudLast[b.id] = v; }); }, 160);
   // Efeito de toque nos botões
   document.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return;

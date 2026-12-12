@@ -315,13 +315,24 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
   #cardAlert .al b{display:block;font-size:22px;letter-spacing:1px}
   #cardAlert .al small{display:block;font-size:12px;font-weight:600;opacity:.9}
   #cardAlert .al + .al{margin-top:10px;padding-top:10px;border-top:1px solid #fff5}
+  #attList .att{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:var(--field);margin-bottom:4px;font-size:14px}
+  #attList .att b{min-width:62px}
+  #attList .att .st{margin-left:auto;font-weight:800;font-size:12px;padding:3px 8px;border-radius:10px}
+  #attList .ok .st{background:#123f26;color:#4fe08f}
+  #attList .run .st{background:var(--rec);color:#fff}
+  #attList .bad{background:#3a0d12}
+  #attList .bad .st{background:var(--rec);color:#fff}
+  #tcAll{display:grid;gap:4px;text-align:left}
+  #tcAll div{display:flex;justify-content:space-between;align-items:center;font:700 18px ui-monospace,Menlo,monospace}
+  #tcAll div small{font:800 11px system-ui;letter-spacing:1px;color:var(--lbl)}
+  #tcAll div.rec small{color:var(--rec)}
 </style>
 <script>try{const t=localStorage.getItem("theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v69</small></h1>
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v70</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -363,7 +374,6 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
   <button data-t="zoom">Zoom e Foco</button>
   <button data-t="exp">Exposição</button>
   <button data-t="color">Cor</button>
-  <span class="navsep">MENU</span>
   <button data-t="rec">Gravação</button>
   <button data-t="mon">Monitor</button>
   <button data-t="audio">Áudio</button>
@@ -384,10 +394,12 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
       <div id="restoreBar" hidden></div>
       <div id="tally"></div>
       <div class="tcgrid">
-        <div class="tcbox main"><small>TC DE GRAVAÇÃO (CÂMERA)</small><b id="tc">--:--:--:--</b></div>
+        <div class="tcbox main" id="tcOne"><small>TC DE GRAVAÇÃO (CÂMERA)</small><b id="tc">--:--:--:--</b></div>
+        <div class="tcbox main" id="tcAll" hidden></div>
         <div class="tcbox"><small>TC HORA DO DIA</small><b id="tod">--:--:--:--</b></div>
         <div class="tcbox"><small>DURAÇÃO DO CLIPE</small><b id="clipDur">--:--:--</b></div>
       </div>
+      <div class="row" style="justify-content:center;margin:6px 0"><button id="tcSync">⏱ Sincronizar horário em todas as câmeras</button></div>
       <div id="recWho"></div>
       <button id="rec">● REC</button>
     </div>
@@ -400,13 +412,9 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
       </div>
     </div>
     <div class="card">
-      <h2>Rápido</h2>
-      <div class="grid">
-        <button id="qAF">Auto foco</button>
-        <button id="qAI">Auto íris</button>
-        <button id="qAWB">Auto WB</button>
-        <button id="qBars">Barras 5s</button>
-      </div>
+      <h2>Registro de REC <span id="attSum" style="text-transform:none;font-weight:600"></span></h2>
+      <div id="attList"></div>
+      <div hidden><button id="qAF"></button><button id="qAI"></button><button id="qAWB"></button><button id="qBars"></button></div>
     </div>
   </section>
 
@@ -834,9 +842,9 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=69"></script>
-<script src="outputs.js?v=69"></script>
-<script src="transports.js?v=69"></script>
-<script src="app.js?v=69"></script>
+<script src="protocol.js?v=70"></script>
+<script src="outputs.js?v=70"></script>
+<script src="transports.js?v=70"></script>
+<script src="app.js?v=70"></script>
 </body>
 </html>

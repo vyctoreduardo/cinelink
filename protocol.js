@@ -109,6 +109,14 @@
     frameGuideStyle: (v) => packet(3, 1, T.int8, v),
     overlays33: (style, opacity, safe, grids) => packet(3, 3, T.int8, [style, opacity, safe, grids]), // 3.3 (Camera 4.0+)
     brightness: (v) => packet(4, 0, T.fixed16, v), tcSource: (v) => packet(4, 7, T.int8, [v]),
+    // 7.0 relógio da câmera (UTC) em BCD: HHMMSSFF e AAAAMMDD; 7.2 fuso em minutos
+    clock: (d = new Date()) => {
+      const z = (n, l = 2) => String(n).padStart(l, '0');
+      const t = parseInt(z(d.getUTCHours()) + z(d.getUTCMinutes()) + z(d.getUTCSeconds()) + '00', 16);
+      const dt = parseInt(z(d.getUTCFullYear(), 4) + z(d.getUTCMonth() + 1) + z(d.getUTCDate()), 16);
+      return packet(7, 0, T.int32, [t, dt]);
+    },
+    timezone: (min) => packet(7, 2, T.int32, [min]),
     lift: (r, g, b, y) => packet(8, 0, T.fixed16, [r, g, b, y]),
     gamma: (r, g, b, y) => packet(8, 1, T.fixed16, [r, g, b, y]),
     gain: (r, g, b, y) => packet(8, 2, T.fixed16, [r, g, b, y]),

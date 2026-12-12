@@ -70,7 +70,7 @@
       this.outputs = O.outputsForModel('');
       // Escrever 0x01 no status liga a câmera e dispara o pareamento (PIN de 6 dígitos na tela dela)
       try { await (await svc.getCharacteristic(P.UUID.status)).writeValue(new Uint8Array([1])); } catch (e) { this.log('!', 'status: ' + e.message); }
-      try { await (await svc.getCharacteristic(P.UUID.deviceName)).writeValue(new TextEncoder().encode('CineLink')); } catch {}
+      try { await (await svc.getCharacteristic(P.UUID.deviceName)).writeValue(new TextEncoder().encode('VMSLink')); } catch {}
       // Modelo da câmera (Device Information 0x180A / 0x2A24) define quais saídas existem
       try {
         const di = await dev.gatt.getPrimaryService(0x180a);

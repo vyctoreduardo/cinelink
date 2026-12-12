@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>CineLink · Relógio</title>
+<title>VMSLink · Relógio</title>
 <style>
   html,body{margin:0;background:#000;color:#fff;font-family:system-ui,sans-serif;height:100%;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none}
   /* área rolável invisível: o aro do Galaxy Watch Classic chega como rolagem */
@@ -12,7 +12,7 @@
   #roll div{height:400000px}
   #ui{position:fixed;inset:0;z-index:1;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.2vmin;padding:9vmin 11vmin;box-sizing:border-box}
   #ui button,#ui .tap{pointer-events:auto}
-  #cam{font-size:6vmin;font-weight:700;color:#3ee0cf;border:0;background:none;padding:0}
+  #cam{font-size:6vmin;font-weight:700;color:#2f7dff;border:0;background:none;padding:0}
   #tc{font-size:4.6vmin;color:#8aa;font-variant-numeric:tabular-nums;margin-top:-1vmin}
   #alert{font-size:5vmin;font-weight:900;color:#ff4d5a;min-height:0}
   .val{display:flex;align-items:center;gap:3vmin}
@@ -22,7 +22,7 @@
   #big b{display:block;font-size:14vmin;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.05}
   .modes{display:flex;gap:2vmin}
   .modes button{border:0;border-radius:6vmin;padding:2.6vmin 3.6vmin;font-size:4.6vmin;font-weight:800;background:#0f1d38;color:#9ab}
-  .modes button.sel{background:#3ee0cf;color:#03201d}
+  .modes button.sel{background:#2f7dff;color:#fff}
   #rec{width:52vmin;border:0;border-radius:10vmin;padding:3.4vmin 0;font-size:7vmin;font-weight:900;background:#3a1418;color:#ff4d5a}
   body.recon #rec{background:#ff4d5a;color:#fff}
   body.bad #ui{animation:pis .8s infinite alternate}
@@ -42,7 +42,7 @@
 </div>
 <div id="st">conectando…</div>
 <script>
-  // CineLink para relógio (Galaxy Watch Classic): aro giratório muda ISO / íris / obturador da câmera escolhida.
+  // VMSLink para relógio (Galaxy Watch Classic): aro giratório muda ISO / íris / obturador da câmera escolhida.
   // Fala com a ponte (mesma rede do notebook que tem a câmera no Bluetooth).
   const ISO = [100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 12800, 16000, 20000, 25600];
   const FST = [1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.5, 2.8, 3.2, 3.5, 4, 4.5, 5, 5.6, 6.3, 7.1, 8, 9, 10, 11, 13, 14, 16, 18, 20, 22];

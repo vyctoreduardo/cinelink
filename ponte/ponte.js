@@ -1,4 +1,4 @@
-// CineLink Ponte — conecta na ATEM (UDP 9910), lê programa/preview e repassa ao CineLink por WebSocket.
+// VMSLink Ponte — conecta na ATEM (UDP 9910), lê programa/preview e repassa ao VMSLink por WebSocket.
 // Também serve o app em http://localhost:9911 (Bluetooth + rede + ATEM juntos no mesmo navegador).
 // Uso: node ponte.js [ip-da-atem]
 const http = require('http');
@@ -135,7 +135,7 @@ wss.on('connection', (ws) => {
 
 server.listen(PORT, () => {
   const nets = Object.values(require('os').networkInterfaces()).flat().filter((n) => n && n.family === 'IPv4' && !n.internal);
-  console.log('CineLink Ponte rodando.');
+  console.log('VMSLink Ponte rodando.');
   console.log(`  Neste computador: http://localhost:${PORT}  (Bluetooth + rede + ATEM)`);
   for (const n of nets) console.log(`  Outros aparelhos:  http://${n.address}:${PORT}  (rede + ATEM, sem Bluetooth)`);
   if (cfg.atemIp) connectAtem(cfg.atemIp); else console.log('Informe o IP da ATEM no app (aba ATEM) ou rode: node ponte.js 192.168.10.240');

@@ -1,4 +1,4 @@
-// CineLink — interface e conexão Bluetooth
+// VMSLink — interface e conexão Bluetooth
 (() => {
   const P = window.BMProto;
   const $ = (id) => document.getElementById(id);
@@ -277,7 +277,7 @@
   }
   // Notificação do sistema: o Galaxy Watch espelha as notificações do celular
   function notify(txt) {
-    try { if (window.Notification && Notification.permission === 'granted') navigator.serviceWorker?.ready.then((r) => r.showNotification('CineLink', { body: txt, tag: 'cinelink-' + txt.slice(0, 20), renotify: true, requireInteraction: true, vibrate: [400, 100, 400] })).catch(() => new Notification('CineLink', { body: txt })); } catch (e) {}
+    try { if (window.Notification && Notification.permission === 'granted') navigator.serviceWorker?.ready.then((r) => r.showNotification('VMSLink', { body: txt, tag: 'cinelink-' + txt.slice(0, 20), renotify: true, requireInteraction: true, vibrate: [400, 100, 400] })).catch(() => new Notification('VMSLink', { body: txt })); } catch (e) {}
   }
   function connAlarm(c, what) {
     notify(`${c.name} ${what}`);
@@ -939,7 +939,7 @@
   };
   drawPresets();
 
-  // ---------- ATEM (tally via CineLink Ponte) ----------
+  // ---------- ATEM (tally via VMSLink Ponte) ----------
   const atem = { ws: null, data: null, map: JSON.parse(localStorage.getItem('atemMap') || '{}'), route: JSON.parse(localStorage.getItem('atemRoute') || '{}') };
   function tallyOf(cam) {
     const inp = +atem.map[cam.name]; if (!inp || !atem.data?.connected) return '';
@@ -1000,12 +1000,19 @@
     ws.onclose = () => { if (atem.ws !== ws) return; state.cams.filter((c) => c.kind === 'Remoto').forEach((c) => c.close()); atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
   }
   $('bridgeBtn').onclick = connectBridge;
+  function drawTheme() { const t = localStorage.getItem('theme') || 'auto'; document.querySelectorAll('#themeGrid [data-th]').forEach((b) => b.classList.toggle('sel', b.dataset.th === t)); }
+  document.querySelectorAll('#themeGrid [data-th]').forEach((b) => b.onclick = () => {
+    const t = b.dataset.th; localStorage.setItem('theme', t);
+    if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+    drawTheme();
+  });
+  drawTheme();
   function drawNotif() {
     const ok = window.Notification && window.isSecureContext;
     $('notifInfo').textContent = !ok ? 'Este endereço é http: o Chrome só libera notificação em https ou com a ajuda do passo a passo abaixo.' : Notification.permission === 'granted' ? 'Notificações ligadas. O relógio vai vibrar com os alertas.' : 'Notificações desligadas.';
     $('relLink').textContent = location.port === '9911' ? `http://${location.host}/relogio.html` : 'http://IP-DO-NOTEBOOK:9911/relogio.html';
   }
-  $('notifBtn').onclick = async () => { try { await Notification.requestPermission(); notify('Teste: notificações do CineLink ligadas'); } catch (e) { toast('Não deu: ' + e.message, true); } drawNotif(); };
+  $('notifBtn').onclick = async () => { try { await Notification.requestPermission(); notify('Teste: notificações do VMSLink ligadas'); } catch (e) { toast('Não deu: ' + e.message, true); } drawNotif(); };
   drawNotif();
   $('atemBtn').onclick = () => { if (atem.ws?.readyState === 1) atem.ws.send(JSON.stringify({ type: 'connect', ip: $('atemIp').value.trim() })); else alert('Conecte primeiro à ponte.'); };
   $('bridgeIn').value = localStorage.getItem('bridge') || (location.port === '9911' ? location.host : '');
@@ -1302,9 +1309,9 @@
     if (!u) { $('liveStatus').textContent = 'Cole primeiro o URL do app da Web (passo 7).'; $('gsGuide').open = true; return; }
     if (!/^https:\/\/script\.google\.com\/macros\/s\//.test(u)) { $('liveStatus').textContent = 'Esse não é o URL do app da Web. Ele começa com https://script.google.com/macros/s/ (passo 7). Não use o link da planilha.'; $('gsGuide').open = true; return; }
     if (/\/dev\/?$/.test(u) || !/\/exec\/?$/.test(u)) { $('liveStatus').textContent = 'O URL precisa terminar em /exec (não /dev). Copie o "URL do app da Web" da implantação.'; return; }
-    const e = { id: 'teste-' + Date.now(), project: activeProject(), participant: activePart(), date: new Date().toLocaleDateString('pt-BR'), start: hhmmss(new Date()), camName: 'TESTE CineLink', note: 'linha de teste, pode apagar' };
+    const e = { id: 'teste-' + Date.now(), project: activeProject(), participant: activePart(), date: new Date().toLocaleDateString('pt-BR'), start: hhmmss(new Date()), camName: 'TESTE VMSLink', note: 'linha de teste, pode apagar' };
     sendLive(e);
-    $('liveStatus').textContent = 'Linha de teste enviada (sem usar a sua conta Google). Abra a planilha e veja a aba REC: deve ter a linha "TESTE CineLink" na aba ' + sheetName() + '. Se não aparecer, troque o código do Apps Script pelo novo (Copiar código) e faça uma nova implantação.';
+    $('liveStatus').textContent = 'Linha de teste enviada (sem usar a sua conta Google). Abra a planilha e veja a aba REC: deve ter a linha "TESTE VMSLink" na aba ' + sheetName() + '. Se não aparecer, troque o código do Apps Script pelo novo (Copiar código) e faça uma nova implantação.';
   };
   fillSlate(); drawLog();
 

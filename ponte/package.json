@@ -2,7 +2,7 @@
   "name": "cinelink-ponte",
   "version": "1.0.0",
   "private": true,
-  "description": "Ponte entre a ATEM e o CineLink: lê o tally da ATEM e serve o app na rede local",
+  "description": "Ponte entre a ATEM e o VMSLink: lê o tally da ATEM e serve o app na rede local",
   "main": "ponte.js",
   "scripts": { "start": "node ponte.js" },
   "dependencies": { "atem-connection": "^3.11.1", "ws": "^8.18.0" }

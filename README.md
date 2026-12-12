@@ -1,4 +1,4 @@
-# CineLink
+# VMSLink
 
 Controle remoto para câmeras Blackmagic, direto do navegador.
 
@@ -16,7 +16,7 @@ Funções: REC e timecode, foco, auto foco, rack focus (4 pontos), íris, zoom, 
 
 Arquivos: `protocol.js` (pacotes Bluetooth), `transports.js` (Bluetooth, REST e demo), `app.js` (interface).
 
-## Tally da ATEM (CineLink Ponte)
+## Tally da ATEM (VMSLink Ponte)
 
 O navegador não fala direto com a ATEM, então a pasta `ponte` tem um programinha que roda num computador da mesma rede da ATEM:
 
@@ -30,7 +30,7 @@ Endereços:
 - `http://localhost:9911` no computador da ponte: Bluetooth, rede e ATEM juntos.
 - `http://IP-DO-COMPUTADOR:9911` em celulares e tablets da mesma rede: rede e ATEM. O Bluetooth não funciona nesse endereço, porque o navegador só libera Bluetooth em HTTPS ou localhost.
 
-Limite: a documentação da Blackmagic não tem comando, nem por Bluetooth nem pela REST API, para acender a luz de tally da câmera. O tally aparece no CineLink. Na câmera, ele só acende pelo cabo SDI/HDMI ligado na ATEM.
+Limite: a documentação da Blackmagic não tem comando, nem por Bluetooth nem pela REST API, para acender a luz de tally da câmera. O tally aparece no VMSLink. Na câmera, ele só acende pelo cabo SDI/HDMI ligado na ATEM.
 
 ## Claquete e registro de gravações
 
@@ -45,14 +45,14 @@ Exportar:
 - **Tempo real no Google Planilhas**: crie uma planilha e abra Extensões → Apps Script. Cole o código abaixo e use Implantar → Nova implantação → App da Web, com acesso para "Qualquer pessoa". Depois cole a URL `/exec` no campo do app e toque em Testar.
 
 ```javascript
-// CineLink → Google Planilhas
+// VMSLink → Google Planilhas
 // Uma aba por projeto. Linhas agrupadas por câmera (cor por câmera).
 // O bloco "Cruzamento" (ID, Data ISO, Início ISO, Projeto, Câmera ID...) não muda: é o que une com o app de descarga.
 function doPost(e) {
   gravar(JSON.parse(e.postData.contents));
   return ContentService.createTextOutput('ok');
 }
-// Chave de leitura (o app de descarga usa ?ler=NomeDaAba&chave=...). Gerada pelo CineLink.
+// Chave de leitura (o app de descarga usa ?ler=NomeDaAba&chave=...). Gerada pelo VMSLink.
 const CHAVE = '__CHAVE__';
 function json(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function doGet(e) {
@@ -64,9 +64,9 @@ function doGet(e) {
     if (!sh) return json({ erro: 'aba não encontrada' });
     return json({ linhas: sh.getDataRange().getDisplayValues() });
   }
-  if (!e.parameter.d) return ContentService.createTextOutput('CineLink: o script está funcionando. Agora toque em Testar no app.');
+  if (!e.parameter.d) return ContentService.createTextOutput('VMSLink: o script está funcionando. Agora toque em Testar no app.');
   gravar(JSON.parse(e.parameter.d));
-  return ContentService.createTextOutput('CineLink OK: linha gravada. Pode fechar esta aba.');
+  return ContentService.createTextOutput('VMSLink OK: linha gravada. Pode fechar esta aba.');
 }
 const CORES = ['#dbeafe', '#dcfce7', '#fef3c7', '#fce7f3', '#ede9fe', '#ccfbf1', '#ffedd5', '#e2e8f0'];
 function gravar(d) {

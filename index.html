@@ -278,7 +278,7 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v53</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v54</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -633,8 +633,10 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
   <!-- REGISTRO REC -->
   <section id="t-reclog">
     <div class="card">
-      <h2>Projeto / pessoa <span style="text-transform:none;font-weight:400">(cada nome vira uma aba)</span></h2>
-      <div class="row"><input id="projName" class="txt" list="projList" maxlength="60" placeholder="Nome da pessoa ou projeto (ex.: João)"><datalist id="projList"></datalist><button class="pri" id="projSet">Usar este projeto</button><button id="projClear">Limpar</button></div>
+      <h2>Projeto e pessoa</h2>
+      <div class="row"><input id="projName" class="txt" list="projList" maxlength="60" placeholder="Projeto (ex.: Garagem Cristã)"><datalist id="projList"></datalist><button class="pri" id="projSet">Usar este projeto</button><button id="projClear">Limpar</button></div>
+      <div class="row"><input id="partName" class="txt" list="partList" maxlength="60" placeholder="Pessoa gravada (ex.: Jéssica)"><datalist id="partList"></datalist><button class="pri" id="partSet">Usar esta pessoa</button><button id="partClear">Limpar</button></div>
+      <div class="tiles" id="partRecent"></div>
       <p class="hint" id="projInfo"></p>
       <p class="hint" style="margin-bottom:4px">Projetos salvos (toque no ✕ para apagar da lista):</p>
       <div class="tiles" id="projRecent"></div>
@@ -768,9 +770,9 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=53"></script>
-<script src="outputs.js?v=53"></script>
-<script src="transports.js?v=53"></script>
-<script src="app.js?v=53"></script>
+<script src="protocol.js?v=54"></script>
+<script src="outputs.js?v=54"></script>
+<script src="transports.js?v=54"></script>
+<script src="app.js?v=54"></script>
 </body>
 </html>

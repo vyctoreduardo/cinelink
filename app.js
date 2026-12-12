@@ -988,7 +988,7 @@
   // ---------- Registro de gravações ----------
   // Ordem pensada para leitura; o bloco "Cruzamento" (a partir de ID) é estável para unir com o app de descarga.
   const COLS = [
-    ['camLabel', 'Câmera'], ['clip', 'Clip'], ['filePrefix', 'Prefixo do arquivo'], ['scene', 'Cena'], ['take', 'Take'], ['goodTake', 'Bom take'],
+    ['camLabel', 'Câmera'], ['participant', 'Participante'], ['clip', 'Clip'], ['filePrefix', 'Prefixo do arquivo'], ['scene', 'Cena'], ['take', 'Take'], ['goodTake', 'Bom take'],
     ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['date', 'Data'], ['start', 'Início'], ['end', 'Fim'],
     ['reel', 'Rolo'], ['shot', 'Plano'], ['location', 'Int/Ext'], ['time', 'Dia/Noite'], ['takeType', 'Tipo de take'], ['lens', 'Lente'], ['filter', 'Filtro'],
     ['iso', 'ISO'], ['shutter', 'Obturador'], ['wb', 'WB'], ['iris', 'Íris'], ['fps', 'FPS'], ['codec', 'Codec'], ['res', 'Resolução'],
@@ -1011,7 +1011,17 @@
   function drawProj() {
     const p = activeProject();
     $('projName').value = p;
-    $('projInfo').innerHTML = p ? `Projeto ativo: <b>${p.replace(/</g, '&lt;')}</b>. Cada REC entra na aba <b>${p.replace(/</g, '&lt;')}</b> da planilha (ela é criada sozinha se ainda não existir).` : 'Nenhum projeto escolhido: os RECs vão para a aba <b>REC</b>.';
+    const pe = activePart(), tab = sheetName(), esc = (x) => x.replace(/</g, '&lt;');
+    $('projInfo').innerHTML = `Projeto: <b>${p ? esc(p) : '—'}</b> · Pessoa: <b>${pe ? esc(pe) : '—'}</b>. Cada REC entra na aba <b>${esc(tab)}</b> da planilha (criada sozinha), em ordem de câmera A, B…`;
+    $('partName').value = pe;
+    $('partList').innerHTML = partRecent.map((x) => `<option value="${x.replace(/"/g, '&quot;')}">`).join('');
+    $('partRecent').innerHTML = partRecent.map((x, i) => `<button data-part="${i}" class="${x === pe ? 'sel' : ''}">${esc(x)}<span class="px" title="Apagar">✕</span></button>`).join('');
+    $('partRecent').querySelectorAll('[data-part]').forEach((b) => b.onclick = (ev) => {
+      const n = partRecent[+b.dataset.part];
+      if (ev.target.classList.contains('px')) { partRecent = partRecent.filter((x) => x !== n); localStorage.setItem('partRecent', JSON.stringify(partRecent)); if (activePart() === n) setPart(''); else drawProj(); return; }
+      setPart(n);
+    });
+    $('partClear').hidden = !pe;
     $('projList').innerHTML = projRecent.map((x) => `<option value="${x.replace(/"/g, '&quot;')}">`).join('');
     $('projRecent').innerHTML = projRecent.map((x, i) => `<button data-proj="${i}" class="${x === p ? 'sel' : ''}">${x.replace(/</g, '&lt;')}<span class="px" title="Apagar">✕</span></button>`).join('');
     $('projRecent').querySelectorAll('[data-proj]').forEach((b) => b.onclick = (ev) => {
@@ -1025,6 +1035,18 @@
     });
     $('projClear').hidden = !p;
   }
+  let partRecent = JSON.parse(localStorage.getItem('partRecent') || '[]');
+  function activePart() { return localStorage.getItem('activePart') || ''; }
+  function sheetName() { return activePart() || activeProject() || 'REC'; }
+  function setPart(name) {
+    name = String(name || '').replace(/[\[\]*?\/\\:]/g, ' ').replace(/\s+/g, ' ').trim();
+    localStorage.setItem('activePart', name);
+    if (name) { partRecent = [name, ...partRecent.filter((x) => x !== name)].slice(0, 30); localStorage.setItem('partRecent', JSON.stringify(partRecent)); }
+    drawProj(); toast(name ? `Gravando: ${name}` : 'Pessoa limpa');
+  }
+  $('partSet').onclick = () => setPart($('partName').value);
+  $('partClear').onclick = () => setPart('');
+  $('partName').onkeydown = (ev) => { if (ev.key === 'Enter') setPart($('partName').value); };
   function setProject(name) {
     name = String(name || '').replace(/[\[\]*?\/\\:]/g, ' ').replace(/\s+/g, ' ').trim();
     localStorage.setItem('activeProject', name);
@@ -1049,7 +1071,7 @@
     const e = {
       id: `${t1.getTime()}-${cam.name}`, date: s0.t.toLocaleDateString('pt-BR'), start: hhmmss(s0.t), end: hhmmss(t1),
       duration: `${pad(Math.floor(sec / 3600))}:${pad(Math.floor(sec / 60) % 60)}:${pad(sec % 60)}`, tcIn: s0.tc, tcOut: st.timecode || '',
-      camName: cam.name, model: cam.model || '', conn: cam.kind, ...sl, project: activeProject() || sl.project || '', shot: sl.shot === 'None' ? '' : sl.shot, takeType: sl.takeType === 'None' ? '' : sl.takeType, time: sl.time === 'Night' ? 'Noite' : 'Dia', goodTake: sl.goodTake ? 'Sim' : '', clip: st.clipName || '',
+      camName: cam.name, model: cam.model || '', conn: cam.kind, ...sl, project: activeProject() || sl.project || '', participant: activePart(), shot: sl.shot === 'None' ? '' : sl.shot, takeType: sl.takeType === 'None' ? '' : sl.takeType, time: sl.time === 'Night' ? 'Noite' : 'Dia', goodTake: sl.goodTake ? 'Sim' : '', clip: st.clipName || '',
       dateIso: isoDate(s0.t), startIso: s0.t.toISOString(), fps: st.fps || '', codec: codecTxt(st.codec), res: resTxt(st.res),
       iso: st.iso ?? '', shutter: st.shutter ?? '', wb: st.wb ? st.wb + 'K' : '', iris: st.fstop ? 'f/' + (+st.fstop).toFixed(1) : '', onAir: s0.onAir ? 'Sim' : '',
     };
@@ -1096,8 +1118,8 @@
     derive(e);
     sendLiveAll();
     const url = $('sheetUrl').value.trim();
-    if (url) fetch(url, { method: 'POST', mode: 'no-cors', credentials: 'omit', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ sheet: e.project || activeProject() || 'REC', columns: COLS, row: e }) })
-      .then(() => { $('liveStatus').textContent = `Enviado ao Google Planilhas às ${hhmmss(new Date())}. Confira a aba ${e.project || activeProject() || 'REC'} da planilha; se não aparecer, revise o passo 5 (Qualquer pessoa).`; })
+    if (url) fetch(url, { method: 'POST', mode: 'no-cors', credentials: 'omit', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ sheet: e.participant || e.project || 'REC', columns: COLS, row: e }) })
+      .then(() => { $('liveStatus').textContent = `Enviado ao Google Planilhas às ${hhmmss(new Date())}. Confira a aba ${e.participant || e.project || 'REC'} da planilha; se não aparecer, revise o passo 5 (Qualquer pessoa).`; })
       .catch((err) => { $('liveStatus').textContent = 'Falha ao enviar ao Google Planilhas: ' + err.message; });
   }
   function sendLiveAll() {
@@ -1122,9 +1144,9 @@
     if (!u) { $('liveStatus').textContent = 'Cole primeiro o URL do app da Web (passo 7).'; $('gsGuide').open = true; return; }
     if (!/^https:\/\/script\.google\.com\/macros\/s\//.test(u)) { $('liveStatus').textContent = 'Esse não é o URL do app da Web. Ele começa com https://script.google.com/macros/s/ (passo 7). Não use o link da planilha.'; $('gsGuide').open = true; return; }
     if (/\/dev\/?$/.test(u) || !/\/exec\/?$/.test(u)) { $('liveStatus').textContent = 'O URL precisa terminar em /exec (não /dev). Copie o "URL do app da Web" da implantação.'; return; }
-    const e = { id: 'teste-' + Date.now(), project: activeProject(), date: new Date().toLocaleDateString('pt-BR'), start: hhmmss(new Date()), camName: 'TESTE CineLink', note: 'linha de teste, pode apagar' };
+    const e = { id: 'teste-' + Date.now(), project: activeProject(), participant: activePart(), date: new Date().toLocaleDateString('pt-BR'), start: hhmmss(new Date()), camName: 'TESTE CineLink', note: 'linha de teste, pode apagar' };
     sendLive(e);
-    $('liveStatus').textContent = 'Linha de teste enviada (sem usar a sua conta Google). Abra a planilha e veja a aba REC: deve ter a linha "TESTE CineLink" na aba ' + (activeProject() || 'REC') + '. Se não aparecer, troque o código do Apps Script pelo novo (Copiar código) e faça uma nova implantação.';
+    $('liveStatus').textContent = 'Linha de teste enviada (sem usar a sua conta Google). Abra a planilha e veja a aba REC: deve ter a linha "TESTE CineLink" na aba ' + sheetName() + '. Se não aparecer, troque o código do Apps Script pelo novo (Copiar código) e faça uma nova implantação.';
   };
   fillSlate(); drawLog();
 

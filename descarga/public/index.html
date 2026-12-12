@@ -89,6 +89,7 @@
     <button data-tab="desc" class="sel">Descarregar</button>
     <button data-tab="dia">Logger do dia</button>
     <button data-tab="hist">Histórico e backup</button>
+    <button data-tab="ag">Agenda</button>
     <button data-tab="reg">Registro do CineLink</button>
   </nav>
 </header>
@@ -160,6 +161,18 @@
       <div class="row"><button id="bAddDest">Escolher pasta…</button><button class="pri" id="bGo" disabled>Fazer backup</button></div>
     </div>
     <div class="card"><h2>Descargas</h2><div class="scroll"><table id="hTable"></table></div></div>
+  </section>
+
+  <!-- AGENDA -->
+  <section id="t-ag">
+    <div class="card">
+      <h2>Agenda do projeto (roteiro)</h2>
+      <p class="hint">Dia, local e quem é gravado. Cada clip descarregado ganha o local e as pessoas do dia; se o dia tiver horários, vale o trecho em que o clip começou. Aparece no logger, no relatório e no log de cartões da planilha.</p>
+      <div class="row"><label>Projeto</label><input id="aProj" class="txt" list="projList"><button id="aLoad">↻</button></div>
+      <div class="row"><input type="file" id="aFile" accept=".csv,.json,.txt"><span class="toggle"><input type="checkbox" id="aRepl" checked> <label for="aRepl">substituir a agenda atual</label></span><a href="/agenda-modelo.csv"><button>Baixar modelo (CSV)</button></a><button class="danger" id="aClear">Apagar agenda</button></div>
+      <p class="hint">Mande o roteiro de viagem no chat do projeto que eu devolvo o arquivo da agenda pronto para importar aqui.</p>
+    </div>
+    <div class="card"><div class="scroll"><table id="aTable"></table></div></div>
   </section>
 
   <!-- REGISTRO -->

@@ -3,7 +3,7 @@ const fs = require('fs');
 const PDFDocument = require('pdfkit');
 
 const COLS = [
-  ['card', 'Cartão'], ['camLetter', 'Câmera'], ['name', 'Clip'], ['ext', 'Tipo'], ['scene', 'Cena'], ['take', 'Take'], ['shot', 'Plano'], ['good', 'Bom take'],
+  ['card', 'Cartão'], ['camLetter', 'Câmera'], ['name', 'Clip'], ['ext', 'Tipo'], ['place', 'Local'], ['people', 'Pessoas'], ['scene', 'Cena'], ['take', 'Take'], ['shot', 'Plano'], ['good', 'Bom take'],
   ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['fps', 'FPS'], ['codec', 'Codec'], ['res', 'Resolução'],
   ['status', 'Status da descarga'], ['copiesTxt', 'Cópias conferidas'], ['destsTxt', 'Destinos'], ['retries', 'Cópias refeitas'], ['sizeTxt', 'Tamanho'], ['size', 'Bytes'], ['xxh64', 'xxHash64'],
   ['recStart', 'Início REC'], ['iso', 'ISO'], ['shutter', 'Obturador'], ['wb', 'WB'], ['iris', 'Íris'], ['onAir', 'No ar (ATEM)'],
@@ -45,6 +45,12 @@ function toPdf(log, file) {
     });
     doc.y = y0 + 50; doc.x = 28;
 
+    if (log.dayAgenda?.length) {
+      doc.fillColor(ink).fontSize(10).text('Agenda do dia');
+      doc.fontSize(8).fillColor(ink);
+      for (const e of log.dayAgenda) doc.text(`${e.start ? e.start + (e.end ? '–' + e.end : '') + '  ' : ''}${e.place || ''}${e.people ? '  ·  ' + e.people : ''}${e.note ? '  ·  ' + e.note : ''}`);
+      doc.moveDown(0.5);
+    }
     doc.fillColor(ink).fontSize(10).text('Cartões e destinos', { underline: false });
     doc.fontSize(8).fillColor(mute);
     for (const c of log.cards) {
@@ -54,7 +60,7 @@ function toPdf(log, file) {
     doc.moveDown(0.5);
 
     const cols = [['camLetter', 'Cam', 26], ['name', 'Clip', 120], ['scene', 'Cena', 34], ['take', 'Take', 28], ['good', 'Bom', 24], ['tcIn', 'TC entrada', 58], ['tcOut', 'TC saída', 58],
-      ['duration', 'Duração', 44], ['fps', 'FPS', 30], ['codec', 'Codec', 66], ['res', 'Resolução', 58], ['sizeTxt', 'Tamanho', 48], ['xxh64', 'xxHash64', 82], ['status', 'Status', 50], ['matchHow', 'Cruzado por', 0]];
+      ['duration', 'Duração', 44], ['fps', 'FPS', 26], ['codec', 'Codec', 62], ['people', 'Pessoas / local', 80], ['sizeTxt', 'Tamanho', 48], ['xxh64', 'xxHash64', 82], ['status', 'Status', 50], ['matchHow', 'Cruzado por', 0]];
     const fixed = cols.reduce((s, c) => s + c[2], 0);
     cols[cols.length - 1][2] = Math.max(40, W - fixed);
     const header = () => {
@@ -75,7 +81,7 @@ function toPdf(log, file) {
         let color = ink;
         if (k === 'status') color = r.status === 'OK' ? ok : bad;
         if (k === 'matchHow' && !r.matchHow) color = bad;
-        const v = k === 'matchHow' ? (r.matchHow || 'sem registro') : (r[k] ?? '');
+        const v = k === 'matchHow' ? (r.matchHow || 'sem registro') : k === 'people' ? [r.people, r.place].filter(Boolean).join(' · ') : (r[k] ?? '');
         doc.fillColor(color).text(String(v), x + 2, y + 1, { width: w - 4, lineBreak: false, ellipsis: true });
         x += w;
       }

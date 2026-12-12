@@ -15,6 +15,7 @@ document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
   document.querySelectorAll('main section').forEach((s) => s.classList.toggle('on', s.id === 't-' + b.dataset.tab));
   if (b.dataset.tab === 'dia') loadDay();
   if (b.dataset.tab === 'hist') loadHist();
+  if (b.dataset.tab === 'ag') { if (!$('aProj').value) $('aProj').value = $('proj').value; loadAgenda(); }
 });
 
 let info = {}, volumes = [];
@@ -208,8 +209,9 @@ async function loadDay() {
   const t = d.totals;
   $('dTiles').innerHTML = [['Clips', t.clips], ['Arquivos', t.files], ['Total', gb(t.bytes)], ['Duração', t.durationTxt || '0'], ['Verificados', `${t.verified}/${t.files}`, t.verified === t.files], ['Cruzados c/ CineLink', `${t.matched}/${t.clips}`, t.matched === t.clips], ['RECs no registro', t.recs], ['Duplicados', t.duplicates, !t.duplicates], ['Clips danificados', t.damaged, !t.damaged]]
     .map(([k, v, ok]) => `<div class="tile"><small>${k}</small><b class="${ok === true ? 'g' : ok === false ? 'y' : ''}">${esc(v)}</b></div>`).join('');
-  $('dWarn').innerHTML = d.warnings.map((w) => `<div class="err">⚠ ${esc(w)}</div>`).join('');
-  const cols = [['camLetter', 'Cam'], ['name', 'Clip'], ['scene', 'Cena'], ['take', 'Take'], ['good', 'Bom'], ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['fps', 'FPS'], ['codec', 'Codec'], ['res', 'Resolução'], ['sizeTxt', 'Tamanho'], ['xxh64', 'xxHash64'], ['verified', 'Cópias'], ['matchHow', 'Cruzado por'], ['note', 'Obs.']];
+  $('dWarn').innerHTML = d.warnings.map((w) => `<div class="err">⚠ ${esc(w)}</div>`).join('') +
+    (d.dayAgenda?.length ? `<div class="hint" style="margin-top:6px"><b>Agenda do dia:</b> ${d.dayAgenda.map((e) => esc(`${e.start ? e.start + (e.end ? '–' + e.end : '') + ' ' : ''}${e.place}${e.people ? ' · ' + e.people : ''}`)).join(' | ')}</div>` : '');
+  const cols = [['camLetter', 'Cam'], ['name', 'Clip'], ['place', 'Local'], ['people', 'Pessoas'], ['scene', 'Cena'], ['take', 'Take'], ['good', 'Bom'], ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['fps', 'FPS'], ['codec', 'Codec'], ['res', 'Resolução'], ['sizeTxt', 'Tamanho'], ['xxh64', 'xxHash64'], ['verified', 'Cópias'], ['matchHow', 'Cruzado por'], ['note', 'Obs.']];
   const clips = d.rows.filter((r) => r.isClip);
   $('dTable').innerHTML = `<tr>${cols.map(([, h]) => `<th>${h}</th>`).join('')}</tr>` + (clips.length ? clips.map((r) => `<tr>${cols.map(([k]) => {
     if (k === 'verified') return `<td class="${r.verified === 'Sim' ? 'g' : 'r'}">${r.verified === 'Sim' ? '✓' : '✗'} ${r.copies}</td>`;
@@ -285,6 +287,21 @@ $('bGo').onclick = async () => {
   if (!bSel.size) return toast('Marque as descargas na tabela.');
   try { const r = await api('backup', { ids: [...bSel], dests: bDests }); toast(`${r.queued} backup(s) na fila. Acompanhe na aba Descarregar.`); bSel.clear(); document.querySelector('[data-tab=desc]').click(); } catch (e) { toast(e.message); }
 };
+
+// ---------- Agenda ----------
+async function loadAgenda() {
+  const r = await api('agenda', { project: $('aProj').value.trim() });
+  const fmt = (d) => d.split('-').reverse().join('/');
+  $('aTable').innerHTML = '<tr><th>Dia</th><th>Horário</th><th>Local</th><th>Pessoas</th><th>Observação</th></tr>' + (r.entries.length ? r.entries.map((e) => `<tr><td>${esc(fmt(e.date))}</td><td>${esc(e.start ? e.start + (e.end ? '–' + e.end : '') : '')}</td><td>${esc(e.place)}</td><td>${esc(e.people)}</td><td>${esc(e.note)}</td></tr>`).join('') : '<tr><td colspan="5" class="hint">Sem agenda para este projeto.</td></tr>');
+}
+$('aLoad').onclick = loadAgenda;
+$('aFile').onchange = async () => {
+  const f = $('aFile').files[0]; if (!f) return;
+  try { const r = await api('agenda/importar', { project: $('aProj').value.trim(), text: await f.text(), substituir: $('aRepl').checked }); toast(`${r.added} linha(s) de agenda importadas`); loadAgenda(); }
+  catch (e) { toast(e.message); }
+  $('aFile').value = '';
+};
+$('aClear').onclick = async () => { if (!confirm('Apagar a agenda importada deste projeto?')) return; await api('agenda/limpar', { project: $('aProj').value.trim() }); loadAgenda(); };
 
 // ---------- Registro ----------
 $('rSheetSave').onclick = async () => {

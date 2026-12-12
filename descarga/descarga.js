@@ -13,6 +13,7 @@ const { writeMhl } = require('./lib/mhl');
 const reg = require('./lib/registro');
 const report = require('./lib/report');
 const dups = require('./lib/dups');
+const agenda = require('./lib/agenda');
 
 const VERSION = '1.0';
 const PORT = +process.env.PORT || 9922;
@@ -30,6 +31,17 @@ let offloads = jread('descargas.json', []);
 let imported = jread('registro-importado.json', []);
 const sheetCache = jread('registro-planilha.json', {});
 let genProgress = null;
+// Agenda por projeto: importada pelo app (dados/agenda.json) ou arquivo na pasta agendas/<projeto>.csv|json
+let agendas = jread('agenda.json', {});
+const AG_DIR = path.join(__dirname, 'agendas');
+function agendaOf(project) {
+  const out = [...(agendas[project] || [])];
+  for (const ext of ['.csv', '.json']) {
+    const f = path.join(AG_DIR, safe(project) + ext);
+    if (fs.existsSync(f)) { try { out.push(...agenda.parse(fs.readFileSync(f, 'utf8'))); } catch {} }
+  }
+  return out.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+}
 const saveOffloads = () => jwrite('descargas.json', offloads);
 
 // Nome de quem descarrega: o que for escrito no app, senão o nome do usuário do Mac.
@@ -373,6 +385,13 @@ async function buildDay(date, project) {
     Object.defineProperty(r, 'rec', { value: x, enumerable: false });
     Object.assign(r, { matchHow: x.conn === 'Arquivo' ? 'gerado do arquivo' : m.how, scene: x.scene, take: x.take, shot: x.shot, good: x.goodTake, recStart: x.start, iso: x.iso, shutter: x.shutter, wb: x.wb, iris: x.iris, onAir: x.onAir, operator: x.operator, note: x.note, recCodec: x.codec });
   }
+  // Agenda: local e pessoas de cada clip (pela hora de início do clip = hora do arquivo − duração)
+  for (const r of rows) {
+    const o = cards.find((c) => c.card === r.card);
+    const ag = agenda.forClip(agendaOf(o?.project ?? project), date, r.mtime ? new Date(new Date(r.mtime).getTime() - (r.durationSec || 0) * 1000) : null);
+    if (ag) Object.assign(r, { place: ag.place, people: ag.people, agNote: ag.note });
+  }
+  const dayAgenda = [...new Set(cards.map((c) => c.project).concat(project ? [project] : []))].flatMap((p) => agendaOf(p).filter((e) => e.date === date));
   const dur = clips.reduce((s, r) => s + r.durationSec, 0);
   const totals = { clips: clips.length, files: rows.length, bytes: rows.reduce((s, r) => s + r.size, 0), duration: dur, durationTxt: fmtDur(dur), verified: rows.filter((r) => r.verified === 'Sim').length, matched: clips.filter((r) => r.matchHow).length, generated: clips.filter((r) => r.matchHow === 'gerado do arquivo').length, damaged: clips.filter((r) => r.damaged).length, notOk: rows.filter((r) => r.status !== 'OK').length, retried: rows.filter((r) => r.retries).length, recs: recs.length };
   const cardsOut = cards.map((o) => ({ id: o.id, card: o.card, operator: o.operator || '', camLetter: o.camLetter, files: o.files.length, bytes: o.files.reduce((s, f) => s + f.size, 0), status: o.status, dests: o.dests.map((d) => ({ folder: d.folder, ok: d.ok, root: d.root })) }));
@@ -380,7 +399,7 @@ async function buildDay(date, project) {
     .map((g) => ({ ...g, items: g.items.map((it) => ({ card: it.card, rel: it.rel, size: it.size, xxh64: it.xxh64 })) }));
   totals.duplicates = dupGroups.length;
   const [y, mo, d] = date.split('-');
-  return { project, date, dupGroups, dateBr: `${d}/${mo}/${y}`, host: os.hostname(), cards: cardsOut, rows, orphanRecs, totals, warnings };
+  return { project, date, dupGroups, dayAgenda, dateBr: `${d}/${mo}/${y}`, host: os.hostname(), cards: cardsOut, rows, orphanRecs, totals, warnings };
 }
 
 async function makeReport(date, project) {
@@ -419,7 +438,7 @@ const REC_DESC_COLS = [['descStatus', 'Descarga'], ['descCopies', 'Cópias confe
 // Aba "Log de cartões <projeto>": uma linha por arquivo descarregado, de todos os dias do projeto.
 const LOG_COLS = [['date', 'Dia de filmagem'], ['camLabel', 'Câmera'], ['card', 'Cartão'], ['cardComplete', 'Cartão completo'], ['file', 'Arquivo'], ['ext', 'Tipo'], ['status', 'Status'],
   ['copies', 'Cópias conferidas'], ['dests', 'Destinos'], ['retries', 'Cópias refeitas'], ['damaged', 'Danificado'], ['operator', 'Descarregado por'], ['at', 'Descarregado em'],
-  ['scene', 'Cena'], ['take', 'Take'], ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['codec', 'Codec'], ['res', 'Resolução'], ['fps', 'FPS'],
+  ['place', 'Local'], ['people', 'Pessoas'], ['scene', 'Cena'], ['take', 'Take'], ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['codec', 'Codec'], ['res', 'Resolução'], ['fps', 'FPS'],
   ['sizeTxt', 'Tamanho'], ['size', 'Bytes'], ['xxh64', 'xxHash64'], ['matchHow', 'Cruzado com REC por'],
   ['id', 'ID'], ['dateIso', 'Data ISO'], ['project', 'Projeto'], ['rel', 'Caminho no cartão']];
 const brTime = (iso) => iso ? new Date(iso).toLocaleString('pt-BR') : '';
@@ -599,7 +618,7 @@ const routes = {
     const p2 = (n) => String(n).padStart(2, '0');
     const logRows = all.map(({ r, date }) => ({ date: `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`, camLabel: r.camLetter, card: r.card, cardComplete: r.cardComplete, file: path.basename(r.rel), ext: r.ext,
       status: r.status, copies: r.copiesTxt, dests: r.destsTxt, retries: r.retries || '', damaged: r.damaged, operator: r.offloadBy, at: brTime(r.offloadAt),
-      scene: r.scene || '', take: r.take || '', tcIn: r.tcIn, tcOut: r.tcOut, duration: r.duration, codec: r.codec, res: r.res, fps: r.fps, sizeTxt: r.sizeTxt, size: r.size,
+      place: r.place || '', people: r.people || '', scene: r.scene || '', take: r.take || '', tcIn: r.tcIn, tcOut: r.tcOut, duration: r.duration, codec: r.codec, res: r.res, fps: r.fps, sizeTxt: r.sizeTxt, size: r.size,
       xxh64: r.xxh64, matchHow: r.matchHow || '', id: `${date}|${r.project}|${r.card}|${r.rel}`, dateIso: date, project: r.project, rel: r.rel }));
     const r2 = await reg.sendRows(config.sheetUrl, logSheet, logRows, progress2, LOG_COLS);
     out.files = r2.sent; out.errors.push(...r2.errors); out.logSheet = logSheet; out.batch = r2.batch;
@@ -607,6 +626,15 @@ const routes = {
     return out;
   },
   'GET /api/gerar-progresso': async () => ({ progress: genProgress }),
+  'POST /api/agenda': async (b) => ({ entries: agendaOf(b.project || ''), imported: (agendas[b.project || ''] || []).length }),
+  'POST /api/agenda/importar': async (b) => {
+    const list = agenda.parse(b.text);
+    if (!list.length) throw new Error('Não achei dias na agenda. Use as colunas Data;Início;Fim;Local;Pessoas;Observação (baixe o modelo).');
+    const p = b.project || '';
+    agendas[p] = b.substituir ? list : [...(agendas[p] || []), ...list];
+    jwrite('agenda.json', agendas); return { added: list.length, total: agendas[p].length };
+  },
+  'POST /api/agenda/limpar': async (b) => { delete agendas[b.project || '']; jwrite('agenda.json', agendas); return {}; },
   'POST /api/dia': async (b) => buildDay(b.date || today(), b.project || ''),
   'POST /api/relatorio': async (b) => makeReport(b.date || today(), b.project || ''),
   'POST /api/registro/importar': async (b) => {
@@ -636,6 +664,7 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' });
     return fs.createReadStream(t).pipe(res);
   }
+  if (url.pathname === '/agenda-modelo.csv') { res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="agenda-modelo.csv"' }); return res.end(agenda.TEMPLATE); }
   let p = decodeURIComponent(url.pathname), dir = PUB;
   if (p.startsWith('/relatorios/')) { dir = REPORTS; p = p.slice('/relatorios'.length); }
   if (p === '/') p = '/index.html';

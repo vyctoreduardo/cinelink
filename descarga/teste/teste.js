@@ -193,13 +193,26 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     assert.strictEqual(s.progress.lastStatus, 'ok', s.progress.msg + s.progress.errors.join());
     console.log('✓ cartão removido no meio e retomado');
 
+    // Agenda do projeto (roteiro): local e pessoas por dia/horário
+    const ag = require('../lib/agenda');
+    const ent = ag.parse('Data;Início;Fim;Local;Pessoas;Observação\n11/12/2026;08:00;12:00;Igreja;Pr. João;Culto\n11/12/2026;13:00;;Praça;Maria;Entrevista\n12/12;;;Ouro Preto;Equipe;Apoio');
+    assert.strictEqual(ent.length, 3); assert.strictEqual(ent[2].date, '2026-12-12');
+    assert.strictEqual(ag.forClip(ent, '2026-12-11', new Date(2026, 11, 11, 9, 30)).people, 'Pr. João');
+    assert.strictEqual(ag.forClip(ent, '2026-12-11', new Date(2026, 11, 11, 15, 0)).place, 'Praça');
+    assert.strictEqual(ag.forClip(ent, '2026-12-12', null).place, 'Ouro Preto');
+    const ji = await api('agenda/importar', { project: 'Teste', text: '[{"data":"2026-12-11","local":"Estúdio","pessoas":["Ana","Beto"]}]', substituir: true });
+    assert.strictEqual(ji.added, 1);
+    const da = await api('dia', { date: '2026-12-11', project: 'Teste' });
+    assert.ok(da.rows.filter((r) => r.isClip).every((r) => r.place === 'Estúdio' && r.people === 'Ana, Beto'));
+    console.log('✓ agenda: local e pessoas em cada clip');
+
     // Log geral do projeto numa aba só da planilha
     const n1 = posted.length;
     const lg = await api('enviar-log', { project: 'Teste', marcarRec: true });
     assert.strictEqual(lg.errors.length, 0, lg.errors.join());
     const logPosts = posted.slice(n1).filter((x) => x.sheet === 'Log de cartões Teste');
     assert.strictEqual(logPosts.length, lg.files);
-    assert.ok(logPosts.every((x) => x.row.operator && x.row.status === 'OK' && x.row.cardComplete === 'Sim' && x.row.date === '11/12/2026'), JSON.stringify(logPosts[0].row));
+    assert.ok(logPosts.every((x) => x.row.people === 'Ana, Beto' && x.row.operator && x.row.status === 'OK' && x.row.cardComplete === 'Sim' && x.row.date === '11/12/2026'), JSON.stringify(logPosts[0].row));
     assert.ok(logPosts[0].columns.some((c) => c[1] === 'Descarregado por'));
     const recPosts = posted.slice(n1).filter((x) => x.sheet === 'Teste');
     assert.ok(recPosts.length >= 3 && recPosts.every((x) => x.row.descStatus === 'OK' && x.row.id));

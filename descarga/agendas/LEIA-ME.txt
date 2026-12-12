@@ -1,0 +1,2 @@
+Coloque aqui a agenda de um projeto como <Nome do projeto>.csv (ou .json). O app lê sozinho.
+Colunas: Data;Início;Fim;Local;Pessoas;Observação

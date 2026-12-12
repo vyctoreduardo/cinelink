@@ -50,6 +50,9 @@ No **Logger do dia**, **Enviar log de cartões do projeto para a planilha** cria
 
 O nome de **quem descarrega** fica no campo ao lado do projeto (começa com o nome do usuário do Mac).
 
+## Agenda do projeto (roteiro de viagem)
+Aba **Agenda**: importe um CSV ou JSON com **Data;Início;Fim;Local;Pessoas;Observação** (botão **Baixar modelo**). Também vale deixar o arquivo em `agendas/<Nome do projeto>.csv`. Cada clip ganha o **local** e as **pessoas** do dia. Se o dia tiver horários, vale o trecho em que o clip começou (hora do arquivo menos a duração). Isso aparece no logger, no relatório e no log de cartões da planilha. Mande o roteiro no chat do projeto que a agenda volta pronta para importar.
+
 ## Registro do CineLink
 O logger junta três fontes:
 - **Google Planilhas**: cole o endereço do Apps Script (o mesmo do CineLink) e a **chave** (CineLink v44+, aba Registro REC → Copiar chave). Sem internet, usa a última cópia baixada.

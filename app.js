@@ -64,10 +64,16 @@
   T.remoteBus.send = (m) => bridgeSend(m);
   function bridgeSend(m) { if (typeof atem !== 'undefined' && atem.ws?.readyState === 1) { atem.ws.send(JSON.stringify(m)); return true; } return false; }
   function shareCams() {
+    onRemoteList(lastRemote);
     bridgeSend({ type: 'share', cams: state.cams.filter((c) => c.kind !== 'Remoto' && c.kind !== 'Demo').map((c) => ({ id: shareId(c), name: c.name, label: camLbl(c), kind: c.kind, model: c.model || '', outputs: c.outputs || [] })) });
     if (state.cams.some((c) => c.kind !== 'Remoto' && c.kind !== 'Demo')) for (const c of state.cams) if (c.kind !== 'Remoto' && c.kind !== 'Demo') for (const [k, v] of Object.entries(c.state || {})) bridgeSend({ type: 'upd', id: shareId(c), k, v });
   }
+  let lastRemote = [];
   function onRemoteList(list) {
+    lastRemote = list;
+    // a mesma câmera conectada aqui (ex.: outra aba ou conexão antiga na ponte) não entra de novo como Remoto
+    const local = new Set(state.cams.filter((c) => c.kind !== 'Remoto').map((c) => String(c.name)));
+    list = list.filter((x) => !local.has(String(x.name)));
     const mine = state.cams.filter((c) => c.kind === 'Remoto');
     for (const c of mine) if (!list.some((x) => x.id === c.rid)) { c.close(); }
     for (const info of list) if (!mine.some((c) => c.rid === info.id)) addCam(new T.RemoteCam(log, info), { silent: true });
@@ -183,7 +189,7 @@
     if (rebuild) { bar.dataset.sig = sig; bar.innerHTML = ''; }
     if (state.cams.length || !state.pending.some((p) => p.kind === 'Bluetooth')) $('btAuto').hidden = true; // some o aviso quando não há câmera BT esperando
     if (rebuild) for (const p of state.pending) {
-      const b = document.createElement('button'); b.className = 'chip'; b.innerHTML = `↻ ${p.name || p.host} <small style="opacity:.6">toque para reconectar</small><span class="x">✕</span>`;
+      const b = document.createElement('button'); b.className = 'chip'; b.innerHTML = `↻ ${p.name && String(p.name).includes(':') ? camLbl({ name: p.name }) : p.name || p.host} <small style="opacity:.6">toque para reconectar</small><span class="x">✕</span>`;
       b.onclick = (ev) => {
         if (ev.target.classList.contains('x')) { state.pending = state.pending.filter((x) => x !== p); const i = saved.indexOf(p); if (i >= 0) { saved.splice(i, 1); persist(); } drawCams(); return; }
         addCam(p.kind === 'Rede' ? new T.RestCam(p.host, log) : new T.BleCam(log, null, p.name), { entry: p });
@@ -308,7 +314,7 @@
   function camLbl(c) {
     // 1) nome que a câmera anuncia: "CAM C:xxxx" → "CAM C" (parte antes dos dois pontos)
     const nm = String(c.name || '');
-    if (nm.includes(':')) { const pre = nm.split(':')[0].trim(); if (pre) return pre.toUpperCase(); }
+    if (nm.includes(':')) { const pre = nm.split(':')[0].trim().toUpperCase(); if (pre) return /^C[AÂ]M/.test(pre) ? pre : 'CAM ' + pre; }
     // 2) campo Câmera da claquete
     const id = (slateOf(c).camera || '').trim();
     if (id) return /^c[aâ]m/i.test(id) ? id.toUpperCase() : 'CAM ' + id.toUpperCase();

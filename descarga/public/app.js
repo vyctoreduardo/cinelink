@@ -1,4 +1,4 @@
-// CineLink Descarga — interface
+// VMSLink Descarga — interface
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const gb = (n) => n >= 1e12 ? (n / 1e12).toFixed(2) + ' TB' : n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(0) + ' MB' : Math.round((n || 0) / 1e3) + ' KB';
@@ -9,9 +9,18 @@ async function api(path, body) {
   const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j;
 }
 
+// ---------- Tema (escuro = preto, claro = azul) ----------
+const savedTheme = localStorage.getItem('theme');
+if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+$('theme').onclick = () => {
+  const cur = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  const next = cur === 'light' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = next; localStorage.setItem('theme', next);
+};
+
 // ---------- Abas ----------
-document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
-  document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('sel', x === b));
+document.querySelectorAll('nav button[data-tab]').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('nav button[data-tab]').forEach((x) => x.classList.toggle('sel', x === b));
   document.querySelectorAll('main section').forEach((s) => s.classList.toggle('on', s.id === 't-' + b.dataset.tab));
   if (b.dataset.tab === 'dia') loadDay();
   if (b.dataset.tab === 'hist') loadHist();
@@ -204,8 +213,8 @@ async function poll() {
       $('pFile').textContent = p.file || '-'; $('pFiles').textContent = `${p.filesDone}/${p.filesTotal}`;
       $('pSpeed').textContent = p.speed ? (p.speed / 1e6).toFixed(0) + ' MB/s' : '-'; $('pEta').textContent = p.eta ? hms(p.eta) : '-';
       $('pQueue').textContent = s.queue.length ? `Na fila: ${s.queue.join(', ')}` : '';
-      document.title = `${pct.toFixed(0)}% · CineLink Descarga`;
-    } else document.title = 'CineLink Descarga';
+      document.title = `${pct.toFixed(0)}% · VMSLink Descarga`;
+    } else document.title = 'VMSLink Descarga';
     $('pErr').innerHTML = p.errors.slice(-8).map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join('') + (p.notes || []).slice(-6).map((e) => `<div class="hint y">ℹ ${esc(e)}</div>`).join('');
     if (wasBusy && !busy || (p.msg && p.msg !== lastMsg && !busy)) {
       lastMsg = p.msg;
@@ -215,7 +224,7 @@ async function poll() {
         (p.lastId && (p.lastStatus === 'incompleto' || p.lastStatus === 'erro' || p.lastStatus === 'com erros') ? ` <button class="pri" id="redoLast">Refazer o que falta</button>` : '');
       if ($('ejectLast')) $('ejectLast').onclick = ejectDone;
       if ($('redoLast')) $('redoLast').onclick = () => redo([p.lastId]);
-      if (wasBusy) { loadVolumes(); try { new Notification('CineLink Descarga', { body: p.msg }); } catch {} }
+      if (wasBusy) { loadVolumes(); try { new Notification('VMSLink Descarga', { body: p.msg }); } catch {} }
     }
     wasBusy = busy;
   } catch {}
@@ -240,7 +249,7 @@ async function loadDay() {
   let d;
   try { d = await api('dia', { date: $('dDate').value, project: $('dProj').value.trim() }); } catch (e) { $('dTable').innerHTML = `<tr><td class="r">${esc(e.message)}</td></tr>`; return; }
   const t = d.totals;
-  $('dTiles').innerHTML = [['Clips', t.clips], ['Arquivos', t.files], ['Total', gb(t.bytes)], ['Duração', t.durationTxt || '0'], ['Verificados', `${t.verified}/${t.files}`, t.verified === t.files], ['Cruzados c/ CineLink', `${t.matched}/${t.clips}`, t.matched === t.clips], ['RECs no registro', t.recs], ['Duplicados', t.duplicates, !t.duplicates], ['Clips danificados', t.damaged, !t.damaged]]
+  $('dTiles').innerHTML = [['Clips', t.clips], ['Arquivos', t.files], ['Total', gb(t.bytes)], ['Duração', t.durationTxt || '0'], ['Verificados', `${t.verified}/${t.files}`, t.verified === t.files], ['Cruzados c/ VMSLink', `${t.matched}/${t.clips}`, t.matched === t.clips], ['RECs no registro', t.recs], ['Duplicados', t.duplicates, !t.duplicates], ['Clips danificados', t.damaged, !t.damaged]]
     .map(([k, v, ok]) => `<div class="tile"><small>${k}</small><b class="${ok === true ? 'g' : ok === false ? 'y' : ''}">${esc(v)}</b></div>`).join('');
   $('dWarn').innerHTML = d.warnings.map((w) => `<div class="err">⚠ ${esc(w)}</div>`).join('') +
     (d.dayAgenda?.length ? `<div class="hint" style="margin-top:6px"><b>Agenda do dia:</b> ${d.dayAgenda.map((e) => esc(`${e.start ? e.start + (e.end ? '–' + e.end : '') + ' ' : ''}${e.place}${e.people ? ' · ' + e.people : ''}`)).join(' | ')}</div>` : '');
@@ -258,7 +267,7 @@ async function loadDay() {
   $('dGen').textContent = `Criar registro dos ${noRec.length} clip(s) sem REC` + (info.config.sheetUrl ? ' e enviar à planilha' : '');
   const dmg = clips.filter((r) => r.damaged);
   $('dOrph').innerHTML = (dmg.length ? `<h2>Clips danificados no cartão</h2>${dmg.map((r) => `<div class="err">⚠ ${esc(r.card)}/${esc(r.rel)}: ${esc(r.damaged)}</div>`).join('')}<p class="hint">A cópia é idêntica ao cartão (xxHash confere), mas o próprio arquivo veio incompleto da câmera. Teste no DaVinci.</p>` : '') +
-    `<h2>Conferência com o CineLink</h2>` +
+    `<h2>Conferência com o VMSLink</h2>` +
     (d.orphanRecs.length ? `<p class="r"><b>${d.orphanRecs.length} REC(s) registrados sem arquivo nos cartões descarregados:</b></p><table><tr><th>Câmera</th><th>Prefixo</th><th>Cena</th><th>Take</th><th>Início</th><th>TC entrada</th><th>Duração</th><th>Clip</th></tr>${d.orphanRecs.map((x) => `<tr><td>${esc(x.camera || x.camName)}</td><td>${esc(x.prefix)}</td><td>${esc(x.scene)}</td><td>${esc(x.take)}</td><td>${esc(x.start)}</td><td>${esc(x.tcIn)}</td><td>${esc(x.duration)}</td><td>${esc(x.clip)}</td></tr>`).join('')}</table>` : '<p class="g">✓ Todo REC do registro tem arquivo.</p>') +
     (noRec.length ? `<p class="y"><b>${noRec.length} arquivo(s) sem REC no registro:</b> ${noRec.map((r) => esc(r.name)).join(', ')}</p>` : clips.length ? '<p class="g">✓ Todo arquivo tem REC no registro.</p>' : '') +
     `<h2 style="margin-top:16px">Duplicados em todos os cartões${$('dProj').value ? ' do projeto' : ''}</h2>` +

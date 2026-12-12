@@ -16,7 +16,7 @@ function toCsv(log) {
   const q = (v) => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
   const lines = [COLS.map(([, h]) => q(h)).join(';'), ...log.rows.map((r) => COLS.map(([k]) => q(r[k])).join(';'))];
   if (log.orphanRecs.length) {
-    lines.push('', q('REGISTRADO NO CINELINK SEM ARQUIVO NOS CARTÕES'), ['Câmera', 'Cena', 'Take', 'Início', 'TC entrada', 'Duração', 'Clip', 'Observação'].join(';'));
+    lines.push('', q('REGISTRADO NO VMSLINK SEM ARQUIVO NOS CARTÕES'), ['Câmera', 'Cena', 'Take', 'Início', 'TC entrada', 'Duração', 'Clip', 'Observação'].join(';'));
     for (const x of log.orphanRecs) lines.push([x.camera || x.camName, x.scene, x.take, x.start, x.tcIn, x.duration, x.clip, x.note].map(q).join(';'));
   }
   return '﻿' + lines.join('\r\n');
@@ -24,13 +24,13 @@ function toCsv(log) {
 
 function toPdf(log, file) {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 28, info: { Title: `Relatório de descarga ${log.project} ${log.date}`, Creator: 'CineLink Descarga' } });
+    const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 28, info: { Title: `Relatório de descarga ${log.project} ${log.date}`, Creator: 'VMSLink Descarga' } });
     const out = fs.createWriteStream(file);
     doc.pipe(out); out.on('finish', resolve); out.on('error', reject);
     const W = doc.page.width - 56;
-    const ink = '#13233a', mute = '#5d6b80', ok = '#0f8a6a', bad = '#c0392b', teal = '#14a3a3';
+    const ink = '#0d1b33', mute = '#5d6b80', ok = '#0f8a6a', bad = '#c0392b', teal = '#1462ff';
 
-    doc.fillColor(teal).fontSize(9).text('CINELINK DESCARGA', { characterSpacing: 2 });
+    doc.fillColor(teal).fontSize(9).text('VMSLINK DESCARGA', { characterSpacing: 2 });
     doc.fillColor(ink).fontSize(20).text(`${log.project || 'Sem projeto'} · ${log.dateBr}`);
     doc.fillColor(mute).fontSize(9).text(`Gerado em ${new Date().toLocaleString('pt-BR')} · ${log.host}`);
     doc.moveDown(0.6);
@@ -92,14 +92,14 @@ function toPdf(log, file) {
       doc.moveDown(0.8);
       if (doc.y > doc.page.height - 80) doc.addPage();
       doc.x = 28;
-      doc.fillColor(bad).fontSize(10).text(`Registrado no CineLink, sem arquivo nos cartões (${log.orphanRecs.length})`);
+      doc.fillColor(bad).fontSize(10).text(`Registrado no VMSLink, sem arquivo nos cartões (${log.orphanRecs.length})`);
       doc.fontSize(8).fillColor(ink);
       for (const x of log.orphanRecs) doc.text(`Câm ${x.camera || x.camName || '?'} · cena ${x.scene || '-'} take ${x.take || '-'} · início ${x.start || '-'} · TC ${x.tcIn || '-'} · ${x.duration || ''} ${x.clip ? '· ' + x.clip : ''}`);
     }
     const noRec = log.rows.filter((r) => r.isClip && !r.matchHow);
     if (noRec.length) {
       doc.moveDown(0.6); doc.x = 28;
-      doc.fillColor(bad).fontSize(10).text(`Arquivos sem registro no CineLink (${noRec.length})`);
+      doc.fillColor(bad).fontSize(10).text(`Arquivos sem registro no VMSLink (${noRec.length})`);
       doc.fontSize(8).fillColor(ink).text(noRec.map((r) => r.name).join(', '));
     }
     if (log.dupGroups?.length) {

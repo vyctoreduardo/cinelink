@@ -1,5 +1,5 @@
-// CineLink Descarga — copia os cartões das câmeras para 1, 2, 3 ou mais HDs, confere cada arquivo
-// com xxHash64, grava ASC MHL e cruza os clips com o registro de REC do CineLink (logger do dia).
+// VMSLink Descarga — copia os cartões das câmeras para 1, 2, 3 ou mais HDs, confere cada arquivo
+// com xxHash64, grava ASC MHL e cruza os clips com o registro de REC do VMSLink (logger do dia).
 // Uso: node descarga.js   → abre em http://localhost:9922
 const http = require('http');
 const fs = require('fs');
@@ -364,7 +364,7 @@ const dests0 = (o, job) => (job.dests || o.dests.map((d) => d.root)).map((root) 
 
 // ---------- Logger do dia ----------
 // Nomes ligados ao projeto: o próprio projeto e cada participante (da agenda ou escolhido à mão).
-// No CineLink cada pessoa tem a sua aba ("Projeto / pessoa"), então o REC dela fica na aba com o nome dela.
+// No VMSLink cada pessoa tem a sua aba ("Projeto / pessoa"), então o REC dela fica na aba com o nome dela.
 function namesOf(project) {
   if (!project) return [];
   const n = new Set([project, ...agendaOf(project).map((e) => e.participant).filter(Boolean), ...offloads.filter((o) => o.project === project && o.participant).map((o) => o.participant)]);
@@ -480,7 +480,7 @@ async function makeReport(date, project) {
   return { pdf: '/relatorios/' + encodeURIComponent(base + '.pdf'), csv: '/relatorios/' + encodeURIComponent(base + '.csv'), copiedTo, warnings: log.warnings };
 }
 
-// Linhas de REC criadas a partir dos arquivos (dia gravado sem o CineLink).
+// Linhas de REC criadas a partir dos arquivos (dia gravado sem o VMSLink).
 function genRecs(missing, date, project) {
   const p2 = (n) => String(n).padStart(2, '0'), hms = (d) => `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
   return missing.slice().sort((a, b) => a.name.localeCompare(b.name)).map((r) => {
@@ -488,7 +488,7 @@ function genRecs(missing, date, project) {
     const end = new Date(r.mtime), start = new Date(end.getTime() - Math.round(r.durationSec || 0) * 1000);
     return { id: `arq-${r.name}`, camLabel: r.camLetter, camera: r.camLetter, clip: r.name, prefix: r.reel, tcIn: r.tcIn, tcOut: r.tcOut, duration: r.duration,
       date: `${p2(start.getDate())}/${p2(start.getMonth() + 1)}/${start.getFullYear()}`, start: hms(start), end: hms(end), reel: r.reel,
-      fps: r.fps, codec: r.codec, res: r.res, note: 'Gerado dos arquivos do cartão (gravado sem o CineLink)', dateIso: date, startIso: start.toISOString(),
+      fps: r.fps, codec: r.codec, res: r.res, note: 'Gerado dos arquivos do cartão (gravado sem o VMSLink)', dateIso: date, startIso: start.toISOString(),
       participant: r.participant || '', project: r.participant || r.project || project, conn: 'Arquivo' };
   });
 }
@@ -632,7 +632,7 @@ const routes = {
   'GET /api/estado': async () => ({ progress, current: current && { card: current.card || path.basename(current.source || '') }, queue: queue.map((j) => j.card || path.basename(j.source || '')) }),
   'GET /api/descargas': async () => ({ offloads: offloads.slice().reverse().map((o) => ({ id: o.id, project: o.project, date: o.date, card: o.card, camLetter: o.camLetter, volume: o.volume, status: o.status, started: o.started, finished: o.finished, files: o.files.length, bytes: o.files.reduce((s, f) => s + f.size, 0), damaged: o.files.filter((f) => f.damaged).length, dests: o.dests })) }),
   'POST /api/abas': async () => ({ abas: config.sheetUrl ? await reg.listSheets(config.sheetUrl, config.sheetKey) : [] }),
-  // Dia gravado sem o CineLink: cria o registro a partir dos próprios arquivos (do primeiro ao último REC)
+  // Dia gravado sem o VMSLink: cria o registro a partir dos próprios arquivos (do primeiro ao último REC)
   // e grava na aba do projeto, para bater depois com o que foi descarregado.
   'POST /api/gerar-registro': async (b) => {
     const date = b.date || today(), project = b.project || '';
@@ -655,7 +655,7 @@ const routes = {
   },
   // Log da descarga na planilha: status de descarga na linha de cada REC + aba "Descarga <projeto>" com todos os arquivos.
   'POST /api/enviar-log': async (b) => {
-    if (!config.sheetUrl) throw new Error('Configure a planilha na aba Registro do CineLink.');
+    if (!config.sheetUrl) throw new Error('Configure a planilha na aba Registro do VMSLink.');
     const project = b.project || '';
     const dates = [...new Set(offloads.filter((o) => (!project || o.project === project) && o.status !== 'copiando').map((o) => o.date))].sort();
     if (!dates.length) throw new Error('Nenhuma descarga neste projeto ainda.');
@@ -738,4 +738,4 @@ http.createServer(async (req, res) => {
   if (dir === REPORTS) h['Content-Disposition'] = `attachment; filename="${path.basename(file)}"`;
   res.writeHead(200, h);
   fs.createReadStream(file).pipe(res);
-}).listen(PORT, '127.0.0.1', () => console.log(`CineLink Descarga v${VERSION} em http://localhost:${PORT}`));
+}).listen(PORT, '127.0.0.1', () => console.log(`VMSLink Descarga v${VERSION} em http://localhost:${PORT}`));

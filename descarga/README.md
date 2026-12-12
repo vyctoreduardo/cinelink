@@ -1,6 +1,6 @@
-# CineLink Descarga (Mac)
+# VMSLink Descarga (Mac)
 
-Descarrega os cartões das câmeras (CFast, SD, SSD, USB) para **1, 2, 3 ou mais HDs**, confere cada arquivo com **xxHash64**, grava o **ASC MHL** em cada cópia e monta o **logger do dia** cruzando os arquivos com o registro de REC do CineLink. No fim, gera o relatório em **PDF e CSV**.
+Descarrega os cartões das câmeras (CFast, SD, SSD, USB) para **1, 2, 3 ou mais HDs**, confere cada arquivo com **xxHash64**, grava o **ASC MHL** em cada cópia e monta o **logger do dia** cruzando os arquivos com o registro de REC do VMSLink. No fim, gera o relatório em **PDF e CSV**.
 
 ## Como abrir
 1. Instale o Node.js (versão LTS) em https://nodejs.org, uma vez só.
@@ -10,7 +10,7 @@ Descarrega os cartões das câmeras (CFast, SD, SSD, USB) para **1, 2, 3 ou mais
 Enquanto o app está aberto o Mac não dorme (usa o `caffeinate`).
 
 ## Descarregar
-1. Escreva o **projeto** (o mesmo nome do CineLink) e confira o **dia de filmagem**.
+1. Escreva o **projeto** (o mesmo nome do VMSLink) e confira o **dia de filmagem**.
 2. Toque nos **cartões** (aparecem sozinhos quando têm clips .braw/.mov). A câmera (A, B…) vem do nome do clip `A001_…`; dá para trocar.
 3. Toque nos **destinos**: 1, 2, 3 ou quantos HDs estiverem ligados, ou **Escolher pasta…**.
 4. **Descarregar**. Os arquivos vão para `HD/Projeto/Participante/AAAA-MM-DD/CAM_A/A001/`. O participante vem sozinho da agenda (o que mais aparece na hora dos clips do cartão); em dia sem participante (viagem) esse nível não existe.
@@ -35,29 +35,29 @@ Em cada cartão há o botão **▶ Ver clips**: mostra miniatura, duração, TC,
 - **Clip danificado no cartão** (gravação interrompida): aparece no logger e no relatório.
 
 ## Logger do dia
-A aba **Logger do dia** lista todos os clips descarregados no dia, com TC de entrada e saída, duração, FPS, codec e resolução (lidos do próprio arquivo BRAW/MOV), tamanho, xxHash e número de cópias conferidas. Cada clip é ligado ao REC do CineLink:
+A aba **Logger do dia** lista todos os clips descarregados no dia, com TC de entrada e saída, duração, FPS, codec e resolução (lidos do próprio arquivo BRAW/MOV), tamanho, xxHash e número de cópias conferidas. Cada clip é ligado ao REC do VMSLink:
 
 1. **nome do clip** igual (quando a câmera está por rede/REST);
 2. **prefixo do arquivo** (A001) + **TC de entrada** com até 2 s de diferença (Bluetooth);
 3. prefixo + **hora de início** com até 1 minuto (último recurso, aparece em amarelo).
 
-Mostra também os RECs do CineLink sem arquivo e os arquivos sem REC.
+Mostra também os RECs do VMSLink sem arquivo e os arquivos sem REC.
 
-**Gravou sem o CineLink?** Toque em **Criar registro dos clips sem REC**. O app cria uma linha para cada clip, do primeiro ao último do dia, com câmera, prefixo (A001), nome do clip, TC de entrada e saída, duração, FPS, codec e resolução. A hora de início sai do próprio arquivo: é a hora em que a câmera fechou o arquivo menos a duração. As linhas vão para a aba do projeto na planilha, marcadas como Conexão “Arquivo”. Cena e take ficam em branco, para você preencher. **Gerar relatório** salva PDF e CSV no Mac e em `Projeto/AAAA-MM-DD/_RELATORIOS/` de cada HD.
+**Gravou sem o VMSLink?** Toque em **Criar registro dos clips sem REC**. O app cria uma linha para cada clip, do primeiro ao último do dia, com câmera, prefixo (A001), nome do clip, TC de entrada e saída, duração, FPS, codec e resolução. A hora de início sai do próprio arquivo: é a hora em que a câmera fechou o arquivo menos a duração. As linhas vão para a aba do projeto na planilha, marcadas como Conexão “Arquivo”. Cena e take ficam em branco, para você preencher. **Gerar relatório** salva PDF e CSV no Mac e em `Projeto/AAAA-MM-DD/_RELATORIOS/` de cada HD.
 
 ## Log de cartões na planilha
-No **Logger do dia**, **Enviar log de cartões do projeto para a planilha** cria (ou atualiza) a aba **“Log de cartões <projeto>”**: uma linha por arquivo descarregado em todos os dias do projeto, com dia de filmagem, câmera, cartão, se o cartão ficou completo, nome do arquivo, status (OK, FALTOU, CORROMPIDO, CONFLITO), cópias conferidas e em quais HDs, cópias refeitas, quem descarregou e quando, cena/take do REC, TC, codec, tamanho e xxHash. Reenviar só atualiza as linhas. Opcional: marcar a descarga também nas linhas de REC da aba do projeto. Com o script do CineLink v45 vai tudo numa chamada; no v44 vai linha por linha (mais lento).
+No **Logger do dia**, **Enviar log de cartões do projeto para a planilha** cria (ou atualiza) a aba **“Log de cartões <projeto>”**: uma linha por arquivo descarregado em todos os dias do projeto, com dia de filmagem, câmera, cartão, se o cartão ficou completo, nome do arquivo, status (OK, FALTOU, CORROMPIDO, CONFLITO), cópias conferidas e em quais HDs, cópias refeitas, quem descarregou e quando, cena/take do REC, TC, codec, tamanho e xxHash. Reenviar só atualiza as linhas. Opcional: marcar a descarga também nas linhas de REC da aba do projeto. Com o script do VMSLink v45 vai tudo numa chamada; no v44 vai linha por linha (mais lento).
 
 O nome de **quem descarrega** fica no campo ao lado do projeto (começa com o nome do usuário do Mac).
 
 ## Agenda do projeto (roteiro de viagem)
 Aba **Agenda**: importe um CSV ou JSON com **Data;Início;Fim;Participante;Local;Pessoas;Observação** (Participante é opcional: sem ele vale o primeiro nome de Pessoas, menos “Equipe”) (botão **Baixar modelo**). Também vale deixar o arquivo em `agendas/<Nome do projeto>.csv`. Cada clip ganha o **local** e as **pessoas** do dia. Se o dia tiver horários, vale o trecho em que o clip começou (hora do arquivo menos a duração). Isso aparece no logger, no relatório e no log de cartões da planilha. Mande o roteiro no chat do projeto que a agenda volta pronta para importar.
 
-## Registro do CineLink
+## Registro do VMSLink
 O logger junta três fontes:
-- **Google Planilhas**: cole o endereço do Apps Script (o mesmo do CineLink) e a **chave** (CineLink v44+, aba Registro REC → Copiar chave). Sem internet, usa a última cópia baixada.
-- **Ponte do CineLink** rodando neste Mac: lê `ponte/registros/` sozinho.
-- **CSV** baixado do CineLink.
+- **Google Planilhas**: cole o endereço do Apps Script (o mesmo do VMSLink) e a **chave** (VMSLink v44+, aba Registro REC → Copiar chave). Sem internet, usa a última cópia baixada.
+- **Ponte do VMSLink** rodando neste Mac: lê `ponte/registros/` sozinho.
+- **CSV** baixado do VMSLink.
 
 ## Teste
 `npm test` (precisa do ffmpeg) cria cartões e HDs de mentira, descarrega, faz backup, corrompe um arquivo de propósito para ver o alerta e gera o relatório.

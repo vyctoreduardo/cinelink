@@ -506,5 +506,21 @@
     }
   }
 
-  root.CamTransports = { BleCam, RestCam, DemoCam, AtemCam, atemBus };
+
+  // ---------------- Remoto (câmera ligada em outro aparelho, via ponte) ----------------
+  // Ex.: notebook com a câmera no Bluetooth; o celular na mesma rede controla por ele.
+  const remoteBus = { send: () => false };
+  class RemoteCam {
+    constructor(log, info) {
+      this.kind = 'Remoto'; this.log = log; this.rid = info.id; this.name = info.name; this.via = info.kind; this.model = info.model || '';
+      this.outputs = info.outputs || Object.keys(O.OUTPUTS); this.mon = {}; this.onUpdate = () => {}; this.onClose = () => {}; this.init = info.state || {};
+    }
+    async open() { setTimeout(() => { for (const [k, v] of Object.entries(this.init)) this.onUpdate(k, v); }, 30); }
+    close() { this.closed = true; this.onClose(); }
+    async do(action, ...args) {
+      if (!remoteBus.send({ type: 'rcmd', id: this.rid, action, args })) this.log('!', `${this.name}: ponte desconectada, comando não enviado`);
+    }
+  }
+
+  root.CamTransports = { BleCam, RestCam, DemoCam, AtemCam, atemBus, RemoteCam, remoteBus };
 })(typeof window !== 'undefined' ? window : globalThis);

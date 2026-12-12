@@ -93,14 +93,42 @@ function saveRecLog(csv, count) {
   catch (e) { console.error('[REC] não consegui salvar (arquivo aberto no Excel?):', e.message); }
 }
 
+// Câmeras compartilhadas: um aparelho (ex.: notebook com Bluetooth) publica as câmeras dele;
+// os outros (ex.: celular) recebem a lista, o estado e mandam comandos de volta.
+let lastCtx = null;
+const shares = new Map(); // ws -> { cams: [...], state: { id: { chave: valor } } }
+function remoteListFor(ws) {
+  const cams = [];
+  for (const [o, s] of shares) if (o !== ws) for (const c of s.cams) cams.push({ ...c, state: s.state[c.id] || {} });
+  return JSON.stringify({ type: 'remote', cams });
+}
+function broadcastRemote() { for (const c of wss.clients) if (c.readyState === 1) c.send(remoteListFor(c)); }
+function others(ws, msg) { const s = JSON.stringify(msg); for (const c of wss.clients) if (c !== ws && c.readyState === 1) c.send(s); }
+
 wss.on('connection', (ws) => {
   ws.send(JSON.stringify(tally));
+  ws.send(remoteListFor(ws));
+  if (lastCtx) ws.send(JSON.stringify(lastCtx));
+  ws.on('close', () => { if (shares.delete(ws)) broadcastRemote(); });
   ws.on('message', (raw) => {
     try {
       const m = JSON.parse(raw);
       if (m.type === 'connect') connectAtem(String(m.ip || '').trim());
       if (m.type === 'recLog' && typeof m.csv === 'string') saveRecLog(m.csv, m.count);
       if (m.type === 'ccmd') sendCameraControl(m, ws);
+      if (m.type === 'share' && Array.isArray(m.cams)) {
+        const old = shares.get(ws); const state = old?.state || {};
+        shares.set(ws, { cams: m.cams.map((c) => ({ id: String(c.id), name: String(c.name), kind: String(c.kind || ''), model: c.model || '', outputs: c.outputs || [] })), state });
+        broadcastRemote();
+      }
+      if (m.type === 'upd' && shares.has(ws)) {
+        const st = shares.get(ws).state; (st[m.id] = st[m.id] || {})[m.k] = m.v;
+        others(ws, { type: 'rupd', id: m.id, k: m.k, v: m.v });
+      }
+      if (m.type === 'rcmd') {
+        for (const [o, s] of shares) if (s.cams.some((c) => c.id === String(m.id)) && o.readyState === 1) { o.send(JSON.stringify(m)); console.log(`[REMOTO] ${m.action} → ${m.id}`); }
+      }
+      if (m.type === 'ctx') { lastCtx = m; others(ws, m); }
     } catch {}
   });
 });

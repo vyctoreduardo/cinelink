@@ -199,13 +199,14 @@
   function setRec(on) { state.recording = on; $('rec').classList.toggle('on', on); $('rec').textContent = on ? '■ PARAR' : '● REC'; }
   $('rec').onclick = () => {
     const on = !state.recording;
+    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume?.(); } catch {}
     if (on) {
       const sem = targets().filter((c) => c.noCard);
       if (sem.length) toast(`Atenção: ${sem.map((c) => c.name).join(', ')} informou que está sem cartão. Enviando REC mesmo assim.`, true);
       // Confere se a câmera realmente começou a gravar
       targets().forEach((c) => setTimeout(() => {
         if (c.closed || c.state?.recording || !state.cams.includes(c)) return;
-        c.recFail = true; drawCams();
+        c.recFail = true; drawCams(); recBeep();
         toast(`${c.name} NÃO está gravando. Sem cartão, cartão cheio ou travado?`, true); navigator.vibrate?.([200, 80, 200]);
         log('!', `${c.name}: REC enviado mas a câmera não confirmou a gravação`);
       }, 3000));
@@ -213,6 +214,14 @@
     else targets().forEach((c) => { c.recFail = false; });
     act('record', on); setRec(on); drawCardAlert();
   };
+  // Bipe de alerta (3 bipes) quando a câmera não confirma a gravação
+  let actx = null;
+  function recBeep() {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.25, 0.5].forEach((t) => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; g.gain.value = 0.25; o.connect(g); g.connect(actx.destination); o.start(actx.currentTime + t); o.stop(actx.currentTime + t + 0.15); });
+    } catch {}
+  }
   function drawCardAlert() {
     const bad = state.cams.filter((c) => c.noCard || c.recFail);
     $('cardAlert').hidden = !bad.length;

@@ -89,7 +89,8 @@
       cam.state[k] = v;
       // 10.1 (Bluetooth): o bit de cartão ativo não é confiável na 6K Pro 8.1, então não decide nada sozinho
       if (k === 'cards' && Array.isArray(v)) cam.noCard = v.length === 0;
-      if (k === 'recording' && v) cam.recFail = false;
+      if (k === 'recording' && cam.kind !== 'Bluetooth' && cam.kind !== 'ATEM') cam.recRep = { on: !!v, t: Date.now() };
+      if (k === 'recording' && v && (cam.kind !== 'Bluetooth' || cam.recRep?.on)) cam.recFail = false;
       if (cam === viewCam()) applyUpdate(k, v); drawCams();
     };
     cam.onClose = () => { state.cams = state.cams.filter((c) => c !== cam); if (state.target === cam) state.target = 'all'; drawCams(); fillSlate(); log('!', cam.name + ' desconectada'); };
@@ -204,14 +205,19 @@
       const sem = targets().filter((c) => c.noCard);
       if (sem.length) toast(`Atenção: ${sem.map((c) => c.name).join(', ')} informou que está sem cartão. Enviando REC mesmo assim.`, true);
       // Confere se a câmera realmente começou a gravar
-      targets().forEach((c) => setTimeout(() => {
-        if (c.closed || c.state?.recording || !state.cams.includes(c)) return;
+      // Só vale a confirmação que vier da câmera DEPOIS deste toque (o app marca REC na hora, isso não conta)
+      const t0 = Date.now();
+      targets().forEach((c) => { c.recFail = false; c.recPress = t0; if (c.kind === 'ATEM') return; setTimeout(() => {
+        if (c.closed || !state.cams.includes(c) || c.recPress !== t0) return;
+        const r = c.recRep;
+        if (r && r.on && r.t >= t0 - 50) return;
         c.recFail = true; drawCams(); recBeep();
+        try { const u = new SpeechSynthesisUtterance(`Atenção. ${slateOf(c).camera ? 'Câmera ' + slateOf(c).camera : c.name} não está gravando.`); u.lang = 'pt-BR'; u.rate = 1.05; setTimeout(() => speechSynthesis.speak(u), 800); } catch {}
         toast(`${c.name} NÃO está gravando. Sem cartão, cartão cheio ou travado?`, true); navigator.vibrate?.([200, 80, 200]);
         log('!', `${c.name}: REC enviado mas a câmera não confirmou a gravação`);
-      }, 1000));
+      }, 1000); });
     }
-    else targets().forEach((c) => { c.recFail = false; });
+    else targets().forEach((c) => { c.recFail = false; c.recPress = 0; });
     act('record', on); setRec(on); drawCardAlert();
   };
   // Bipe de alerta (3 bipes) quando a câmera não confirma a gravação
@@ -225,7 +231,7 @@
   function drawCardAlert() {
     const bad = state.cams.filter((c) => c.noCard || c.recFail);
     $('cardAlert').hidden = !bad.length;
-    $('cardAlert').innerHTML = bad.map((c) => c.noCard ? `⚠ SEM CARTÃO · ${c.name}` : `⚠ NÃO ESTÁ GRAVANDO · ${c.name} (cartão?)`).join('<br>');
+    $('cardAlert').innerHTML = bad.map((c) => c.noCard ? `⚠ SEM CARTÃO · ${c.name}` : `🚨 NÃO ESTÁ GRAVANDO 🚨<br><small>${c.name} · confira o cartão</small>`).join('<br>');
   }
 
   // ---------- Lente ----------

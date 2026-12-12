@@ -211,7 +211,11 @@
         if (c.closed || !state.cams.includes(c) || c.recPress !== t0) return;
         const r = c.recRep;
         if (r && r.on && r.t >= t0 - 50) return;
-        c.recFail = true; drawCams(); recBeep();
+        c.recFail = true; c.recPress = 0;
+        // desfaz o "gravando" que o app marcou: sem linha no registro e botão volta para REC
+        c.recStart = null; if (c.state) c.state.recording = false;
+        if (!targets().some((x) => x.state?.recording)) setRec(false);
+        drawCams(); recBeep();
         try { const u = new SpeechSynthesisUtterance(`Atenção. ${slateOf(c).camera ? 'Câmera ' + slateOf(c).camera : c.name} não está gravando.`); u.lang = 'pt-BR'; u.rate = 1.05; setTimeout(() => speechSynthesis.speak(u), 800); } catch {}
         toast(`${c.name} NÃO está gravando. Sem cartão, cartão cheio ou travado?`, true); navigator.vibrate?.([200, 80, 200]);
         log('!', `${c.name}: REC enviado mas a câmera não confirmou a gravação`);

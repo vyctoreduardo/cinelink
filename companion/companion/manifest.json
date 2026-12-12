@@ -1,0 +1,23 @@
+{
+	"$schema": "../node_modules/@companion-module/base/assets/manifest.schema.json",
+	"type": "connection",
+	"id": "cinelink",
+	"name": "CineLink",
+	"shortname": "cinelink",
+	"description": "Controla as câmeras Blackmagic pelo CineLink (Bluetooth, rede ou ATEM) e acompanha o app de descarga",
+	"version": "1.0.0",
+	"license": "MIT",
+	"repository": "git+https://github.com/vyctoreduardo/cinelink.git",
+	"bugs": "https://github.com/vyctoreduardo/cinelink/issues",
+	"maintainers": [{ "name": "Vyctor Eduardo" }],
+	"runtime": {
+		"type": "node26",
+		"api": "nodejs-ipc",
+		"apiVersion": "2.1.3",
+		"entrypoint": "../src/main.js"
+	},
+	"legacyIds": [],
+	"manufacturer": "CineLink",
+	"products": ["CineLink", "CineLink Descarga"],
+	"keywords": ["Blackmagic", "Pocket", "Camera Control", "Offload", "DIT"]
+}

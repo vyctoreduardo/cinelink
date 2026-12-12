@@ -32,6 +32,27 @@ Endereços:
 
 Limite: a documentação da Blackmagic não tem comando, nem por Bluetooth nem pela REST API, para acender a luz de tally da câmera. O tally aparece no CineLink. Na câmera, ele só acende pelo cabo SDI/HDMI ligado na ATEM.
 
+## Stream Deck (Bitfocus Companion)
+
+A pasta `companion` é um módulo do Companion. Ele controla as câmeras pelo CineLink e acompanha o app de descarga.
+
+1. Baixe `cinelink-1.0.0.tgz` (ou gere com `cd companion && npm install && npm run build`).
+2. No Companion: **Modules → Import module package** e escolha o arquivo. Depois **Connections → CineLink**.
+3. Deixe a ponte rodando e o CineLink aberto em `http://localhost:9911` com as câmeras conectadas.
+
+Os botões vão do Companion para a ponte, da ponte para o CineLink aberto, e do CineLink para a câmera pelo caminho que ela já usa (Bluetooth, rede ou ATEM). Por isso o Stream Deck controla até a Pocket por Bluetooth. O CineLink precisa ficar aberto.
+
+Tem ações de REC, íris, ISO, ganho, obturador, WB, tint, foco, zoom, automáticos, barras, presets, claquete (cena, take, bom take), projeto e seleção de câmera. Os botões mostram f/, ISO, TC, REC e tally de cada câmera. Para a descarga: andamento, descarregar os cartões conectados (com os destinos e o projeto da última descarga), cancelar e ejetar.
+
+Funciona junto com o módulo ATEM do Companion.
+
+API da ponte (também serve para o módulo Generic HTTP ou scripts):
+- `GET /api/estado`: câmeras, valores, REC, tally e projeto.
+- `POST /api/comando` com `{"cam": "1", "acao": "fstop", "valor": 1, "modo": "step"}`, ou `GET /api/comando?cam=todas&acao=record&valor=toggle`.
+- `cam`: `todas`, `selecionada`, número na ordem da barra, nome ou letra da claquete.
+- `acao`: `record`, `fstop`, `autoIris`, `iso`, `gain`, `shutter` (com `tipo` = `angulo`/`velocidade`), `wb`, `tint`, `autoWB`, `focus`, `autoFocus`, `zoom` (0 a 1), `colorBars`, `resetColor`, `preset`, `scene`, `take`, `goodTake`, `markLast`, `projeto`, `selecionar`.
+- `modo: "step"` faz `valor` virar passos (+1 / −1) em vez de valor exato.
+
 ## Claquete e registro de gravações
 
 - Aba **Claquete**: cada câmera tem projeto, câmera (ID), operador, diretor, rolo, cena, take, plano, interior/exterior, dia/noite, tipo de take, lente, filtro e observação. Os dados vão para a claquete da própria câmera (Bluetooth: grupo 12 de metadados; rede: `/slates/nextClip`). O take sobe sozinho quando o REC para (dá para desligar).

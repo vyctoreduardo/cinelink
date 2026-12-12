@@ -71,14 +71,14 @@
       if (k === 'link') { cam.reconnecting = v === 'reconectando'; drawCams(); return; }
       cam.state = cam.state || {};
       if (k === 'recording' && !!v !== !!cam.state.recording) recTransition(cam, !!v);
-      cam.state[k] = v; if (cam === viewCam()) applyUpdate(k, v); drawCams();
+      cam.state[k] = v; if (cam === viewCam()) applyUpdate(k, v); drawCams(); publishSoon();
     };
-    cam.onClose = () => { state.cams = state.cams.filter((c) => c !== cam); if (state.target === cam) state.target = 'all'; drawCams(); fillSlate(); log('!', cam.name + ' desconectada'); };
+    cam.onClose = () => { state.cams = state.cams.filter((c) => c !== cam); if (state.target === cam) state.target = 'all'; drawCams(); fillSlate(); publishSoon(); log('!', cam.name + ' desconectada'); };
     try {
       $('camName').textContent = 'conectando…';
       await cam.open();
       state.pending = state.pending.filter((p) => p !== opt.entry);
-      state.cams.push(cam); remember(cam); drawCams(); fillSlate(); log('✓', cam.name + ' conectada por ' + cam.kind);
+      state.cams.push(cam); remember(cam); drawCams(); fillSlate(); publishSoon(); log('✓', cam.name + ' conectada por ' + cam.kind);
       if ($('addDlg').open) $('addDlg').close();
     } catch (e) {
       log('!', (cam.name || '') + ' ' + e.message);
@@ -118,7 +118,7 @@
     setRec(state.target === 'all' ? anyRec : !!viewCam()?.state?.recording);
   }
   function selectCam(t) {
-    state.target = t; drawCams(); drawMonitor(); fillSlate();
+    state.target = t; drawCams(); drawMonitor(); fillSlate(); publishSoon();
     const c = viewCam(); if (c?.state) for (const [k, v] of Object.entries(c.state)) applyUpdate(k, v);
   }
 
@@ -826,6 +826,7 @@
     if (d.atemIp && !$('atemIp').value) $('atemIp').value = d.atemIp;
     // avisa quando uma câmera entra no ar
     for (const c of state.cams) { const t = tallyOf(c); if (t === 'pgm' && lastTally[c.name] !== 'pgm') { log('●', c.name + ' no ar'); navigator.vibrate?.(80); } lastTally[c.name] = t; }
+    publishSoon();
     drawCams();
   }
   function connectBridge() {
@@ -836,7 +837,8 @@
     const proto = location.protocol === 'https:' && !/^(localhost|127\.)/.test(host) ? 'wss' : 'ws';
     const ws = new WebSocket(`${proto}://${host}/atem`); atem.ws = ws;
     $('atemStatus').textContent = 'conectando à ponte…';
-    ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') T.atemBus.deliver(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };
+    ws.onopen = () => publishSoon(0);
+    ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.type === 'remote') onRemote(d); if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') T.atemBus.deliver(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };
     ws.onclose = () => { if (atem.ws !== ws) return; atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
   }
   $('bridgeBtn').onclick = connectBridge;
@@ -848,7 +850,7 @@
   const SLATE_DEF = { project: '', camera: '', operator: '', director: '', reel: 1, scene: '1', take: 1, shot: 'None', location: 'Interior', time: 'Day', takeType: 'None', lens: '', filter: '', note: '', goodTake: false };
   const slates = JSON.parse(localStorage.getItem('slates') || '{}');
   function slateOf(cam) { return slates[cam.name] || (slates[cam.name] = { ...SLATE_DEF, ...(Object.values(slates)[0] ? { project: Object.values(slates)[0].project, director: Object.values(slates)[0].director } : {}) }); }
-  function saveSlates() { localStorage.setItem('slates', JSON.stringify(slates)); }
+  function saveSlates() { localStorage.setItem('slates', JSON.stringify(slates)); publishSoon(); }
   function slateCam() { return state.target === 'all' ? (state.cams.length === 1 ? state.cams[0] : null) : state.target; }
   function fillSlate() {
     const cam = slateCam();
@@ -1077,6 +1079,86 @@
     const t = head + '\n' + $('log').textContent; try { await navigator.clipboard.writeText(t); toast('Log copiado'); } catch { const r = document.createRange(); r.selectNodeContents($('log')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Selecionei o log, copie com Ctrl+C'); } };
 
   // ---------- Início ----------
+  // ---------- Controle remoto: Bitfocus Companion / Stream Deck pela ponte ----------
+  // A ponte repassa {cam, acao, valor, modo}; aqui vira o mesmo comando dos botões do app.
+  // cam: "todas", "selecionada", número na ordem da barra (1, 2…), nome da câmera ou letra da claquete (A, B…).
+  function remoteTargets(sel) {
+    const v = String(sel ?? 'todas').trim().toLowerCase();
+    if (!v || v === 'todas' || v === 'all' || v === '0') return state.cams.slice();
+    if (v === 'selecionada' || v === 'sel') return targets();
+    if (/^\d+$/.test(v)) return state.cams[+v - 1] ? [state.cams[+v - 1]] : [];
+    return state.cams.filter((c) => c.name.toLowerCase() === v || String(slateOf(c).camera || '').toLowerCase() === v);
+  }
+  const near = (list, v) => list.reduce((b, x, i) => (Math.abs(x - v) < Math.abs(list[b] - v) ? i : b), 0);
+  const stepList = (list, cur, n, fallback) => list[Math.max(0, Math.min(list.length - 1, near(list, cur ?? fallback) + n))];
+  const onOff = (v, cur) => (v === 'toggle' || v === 'alternar' || v == null || v === '' ? !cur : v === true || v === 1 || /^(1|on|true|sim|ligar|ligado)$/i.test(String(v)));
+  function onRemote(m) {
+    const cams = remoteTargets(m.cam), a = String(m.acao || ''), step = m.modo === 'step' || m.modo === 'passo', num = Number(m.valor);
+    const reply = (ok, msg) => { try { atem.ws?.send(JSON.stringify({ type: 'remoteResult', id: m.id, ok, msg })); } catch {} if (!ok && msg) log('!', 'Companion: ' + msg); };
+    const global = { projeto: 1, selecionar: 1 };
+    if (!global[a] && !cams.length) return reply(false, state.cams.length ? `câmera "${m.cam}" não encontrada` : 'nenhuma câmera conectada');
+    const each = (fn) => cams.forEach((c) => { try { fn(c, c.state || {}, slateOf(c)); } catch (e) { log('!', 'Companion: ' + e.message); } });
+    const slateChanged = (c) => { saveSlates(); pushSlate(c); if (c === slateCam()) fillSlate(); };
+    switch (a) {
+      case 'record': each((c, st) => c.do('record', onOff(m.valor, !!st.recording))); break;
+      case 'fstop': each((c, st) => c.do('fstop', step ? stepList(STOPS, st.fstop, num, 2.8) : num)); break;
+      case 'autoIris': each((c) => c.do('autoIris')); break;
+      case 'iso': each((c, st) => c.do('iso', step ? stepList(ISOS, st.iso, num, 800) : num)); break;
+      case 'gain': each((c, st) => c.do('gainDb', step ? stepList(GAINS, st.gainDb, num, 0) : num)); break;
+      case 'shutter': each((c, st) => {
+        const cur = String(st.shutter || ''), isSpeed = m.tipo === 'velocidade' || (!m.tipo && /^1\//.test(cur));
+        if (isSpeed) { const v = step ? stepList(SPEEDS, +(cur.match(/^1\/(\d+)/)?.[1] || 50), num, 50) : num; c.do('shutterSpeed', v); }
+        else { const v = step ? stepList(ANGLES, +(cur.match(/^([\d.]+)°/)?.[1] || 180), num, 180) : num; c.do('shutterAngle', v); }
+      }); break;
+      case 'wb': each((c, st) => c.do('wb', Math.max(2500, Math.min(10000, step ? (+st.wb || 5600) + num : num)), +st.tint || 0)); break;
+      case 'tint': each((c, st) => c.do('wb', +st.wb || 5600, Math.max(-50, Math.min(50, step ? (+st.tint || 0) + num : num)))); break;
+      case 'autoWB': each((c) => c.do('autoWB')); break;
+      case 'focus': each((c, st) => { const v = Math.max(0, Math.min(1, step ? (st.focus ?? state.focus) + num : num)); c.do('focus', v); }); break;
+      case 'autoFocus': each((c) => c.do('autoFocus')); break;
+      case 'zoom': each((c, st) => { const v = Math.max(0, Math.min(1, step ? (st.zoom ?? 0) + num : num)); c.do('zoom', v); }); break;
+      case 'colorBars': each((c, st) => { const on = onOff(m.valor, !!st.colorBars); st.colorBars = on; c.do('colorBars', on ? 30 : 0); }); break;
+      case 'resetColor': each((c) => c.do('resetColor')); break;
+      case 'preset': {
+        const p = presets.find((x) => x.name.toLowerCase() === String(m.valor || '').trim().toLowerCase()) || presets[num - 1];
+        if (!p) return reply(false, `preset "${m.valor}" não existe`);
+        const keep = state.target; // applyPreset usa a câmera selecionada: aplica uma a uma nas pedidas
+        cams.forEach((c) => { state.target = c; applyPreset(p); }); state.target = keep; drawCams(); break;
+      }
+      case 'scene': each((c, st, sl) => { sl.scene = String(m.valor ?? '').trim() || sl.scene; slateChanged(c); }); break;
+      case 'take': each((c, st, sl) => { sl.take = Math.max(1, Math.min(99, step ? (+sl.take || 1) + num : num || 1)); slateChanged(c); }); break;
+      case 'goodTake': each((c, st, sl) => { sl.goodTake = onOff(m.valor, !!sl.goodTake); slateChanged(c); }); break;
+      case 'markLast': {
+        let n = 0; for (const c of cams) { const e = [...recLog].reverse().find((x) => x.camName === c.name); if (e) { e.goodTake = onOff(m.valor, e.goodTake === 'Sim') ? 'Sim' : ''; sendLive(e); n++; } }
+        if (!n) return reply(false, 'nenhum REC registrado ainda para essa câmera'); saveLog(); drawLog(); break;
+      }
+      case 'projeto': setProject(m.valor); break;
+      case 'selecionar': { const t = remoteTargets(m.cam); selectCam(String(m.cam).toLowerCase() === 'todas' || t.length !== 1 ? 'all' : t[0]); break; }
+      default: return reply(false, `ação desconhecida: ${a}`);
+    }
+    if (a === 'record' && cams.length === state.cams.length) setRec(cams.some((c) => c.state?.recording));
+    log('·', `Companion: ${a}${m.valor != null && m.valor !== '' ? ' ' + m.valor : ''} → ${cams.length > 1 ? cams.length + ' câmeras' : cams[0]?.name || 'app'}`);
+    reply(true); publishSoon(0);
+  }
+  // Estado que o Companion mostra nos botões (f/, ISO, REC, tally, cena/take…)
+  let pubTimer = null;
+  function publishSoon(ms = 150) {
+    if (pubTimer) return;
+    pubTimer = setTimeout(() => { pubTimer = null; publishState(); }, ms);
+  }
+  function publishState() {
+    if (typeof atem === 'undefined' || atem.ws?.readyState !== 1) return;
+    const cams = state.cams.map((c, i) => {
+      const st = c.state || {}, sl = slateOf(c);
+      return {
+        n: i + 1, name: c.name, label: sl.camera || '', kind: c.kind, model: c.model || '', rec: !!st.recording, link: c.reconnecting ? 'reconectando' : 'ok',
+        fstop: st.fstop ?? null, iso: st.iso ?? null, gainDb: st.gainDb ?? null, shutter: st.shutter ?? '', wb: st.wb ?? null, tint: st.tint ?? null,
+        fps: st.fps ?? '', tc: st.timecode || '', focus: st.focus ?? null, zoom: st.zoom ?? null, clip: st.clipName || '',
+        scene: sl.scene ?? '', take: sl.take ?? '', good: !!sl.goodTake, tally: tallyOf(c), selected: state.target === c,
+      };
+    });
+    atem.ws.send(JSON.stringify({ type: 'appState', project: activeProject(), selected: state.target === 'all' ? 'all' : state.cams.indexOf(state.target) + 1, cams, recs: recLog.length }));
+  }
+  setInterval(publishState, 2000);
   let demoN = 0;
   $('connect').onclick = () => { $('mixWarn').hidden = location.protocol !== 'https:'; $('addBt').disabled = !navigator.bluetooth; $('addDlg').showModal(); };
   $('dlgClose').onclick = () => $('addDlg').close();

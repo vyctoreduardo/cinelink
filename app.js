@@ -1446,7 +1446,7 @@
     $('hTc').textContent = $('tc').textContent;
     // "Todas": cada câmera com o seu timecode, sem o TC único no meio
     const many = state.target === 'all' && state.cams.length > 1;
-    document.querySelector('#hud .tcc').hidden = many; $('tcOne').hidden = many; $('tcAll').hidden = !many;
+    document.querySelector('#hud .tcc').style.display = many ? 'none' : ''; $('tcOne').hidden = many; $('tcAll').hidden = !many;
     if (many) {
       const html = state.cams.map((x) => `<div class="${x.state?.recording ? 'rec' : ''}"><small>${x.state?.recording ? '● ' : ''}${camLbl(x).toUpperCase()}</small><span>${x.state?.timecode || '--:--:--:--'}</span></div>`).join('');
       if ($('tcAll').innerHTML !== html) $('tcAll').innerHTML = html;
@@ -1464,7 +1464,7 @@
     const now = new Date(), fr = Math.round(parseFloat(viewCam()?.state?.fps || 24)) || 24;
     $('tod').textContent = [now.getHours(), now.getMinutes(), now.getSeconds(), Math.floor(now.getMilliseconds() / 1000 * fr)].map((x) => String(x).padStart(2, '0')).join(':');
     const c = viewCam(); $('clipDur').textContent = c?.recStart ? hms(Math.floor((Date.now() - c.recStart.t) / 1000)) : '--:--:--';
-    const who = $('recWho'), html = state.cams.map((k) => `<span class="${k.state?.recording ? 'on' : ''}">${k.state?.recording ? '● REC' : '■'} ${k.name.replace(/</g, '&lt;')}</span>`).join('');
+    const who = $('recWho'), html = state.cams.map((k) => `<span class="${k.state?.recording ? 'on' : ''}">${k.state?.recording ? '● REC' : '■'} ${camLbl(k)}</span>`).join('');
     if (who.innerHTML !== html) who.innerHTML = html;
   }, 40);
   // Destaque rápido quando um valor da barra muda

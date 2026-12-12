@@ -46,7 +46,9 @@ function forClip(entries, date, startDate) {
   const inside = timed.filter((e) => toMin(e.start) <= t && (toMin(e.end) == null || t <= toMin(e.end)));
   if (inside.length) return merge(inside);
   const before = timed.filter((e) => toMin(e.start) <= t).sort((a, b) => toMin(b.start) - toMin(a.start))[0];
-  return before ? merge([before]) : merge(day.filter((e) => toMin(e.start) == null)) || null;
+  if (before) return merge([before]);
+  // antes do primeiro horário do dia: vale o primeiro trecho (ex.: chegou cedo à locação)
+  return merge(day.filter((e) => toMin(e.start) == null)) || merge([timed.sort((a, b) => toMin(a.start) - toMin(b.start))[0]]);
 }
 function merge(list) {
   if (!list.length) return null;

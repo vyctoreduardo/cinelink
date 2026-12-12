@@ -419,7 +419,7 @@
           const d = await this.req('GET', '/transports/0/record'); this.lastRx = Date.now(); this.handle('/transports/0/record', d);
         } else if (action === 'mediaList') {
           const ws = await this.req('GET', '/media/workingset');
-          const list = (ws?.workingset || []).filter((x) => x && x.deviceName).map((x) => ({ dev: x.deviceName, vol: x.volume || '', free: x.remainingSpace, total: x.totalSpace, clips: x.clipCount }));
+          const list = (ws?.workingset || []).filter((x) => x && x.deviceName).map((x) => ({ dev: x.deviceName, vol: x.volume || '', free: x.remainingSpace, total: x.totalSpace, clips: x.clipCount, rem: x.remainingRecordTime }));
           this.onUpdate('cards', list);
           const fs = await this.req('GET', '/media/devices/doformatSupportedFilesystems').catch(() => null);
           const arr = Array.isArray(fs) ? fs : fs?.supportedFilesystems || fs?.filesystems;
@@ -471,7 +471,7 @@
         iso: () => u('iso', a[0]), gainDb: () => u('gainDb', a[0]), wb: () => { u('wb', a[0]); u('tint', a[1]); },
         fps: () => { u('fps', String(a[0])); u('offSpeed', +a[1] || 0); }, resolution: () => u('res', [a[0], a[1]]), codec: () => u('codec', [a[0], a[1]]), codecSwitch: () => { u('codec', [a[0], a[1]]); u('res', [a[2], a[3]]); }, sharpening: () => u('sharp', a[0]), displayLut: () => u('dlut', { sel: a[0], on: !!a[1] }), dynamicRange: () => u('dr', a[0]),
         shutterAngle: () => u('shutter', a[0] + '°'), shutterSpeed: () => u('shutter', '1/' + a[0]),
-        mediaList: () => u('cards', [{ dev: 'sd1', vol: 'DEMO_SD', free: 40e9, total: 128e9 }, { dev: 'usb1', vol: 'SSD_T7', free: 900e9, total: 1000e9 }]),
+        mediaList: () => u('cards', [{ dev: 'sd1', vol: 'DEMO_SD', free: 40e9, total: 128e9, rem: 3725 }, { dev: 'usb1', vol: 'SSD_T7', free: 900e9, total: 1000e9 }]),
         formatCard: () => setTimeout(() => u('formatResult', { ok: true, msg: `Cartão ${a[0]} formatado como "${a[1]}" (${a[2]}). (demonstração)` }), 1200),
       }[action] || (() => {}))();
     }

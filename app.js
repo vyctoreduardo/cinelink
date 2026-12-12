@@ -157,6 +157,13 @@
         if (low && !cam.lowWarned) { cam.lowWarned = true; recBeep(); toast(`${camLbl(cam)}: CARTÃO QUASE CHEIO (menos de 2 GB)`, true); try { const u = new SpeechSynthesisUtterance(`Atenção. ${camSay(cam)}, cartão quase cheio.`); u.lang = 'pt-BR'; speechSynthesis.speak(u); } catch {} }
         if (!low) cam.lowWarned = false;
       }
+      // cartão voltou: limpa o aviso (Bluetooth: a câmera manda um 10.1 novo com o slot; rede: a lista deixa de estar vazia)
+      if (k === 'media' && v?.slots?.length) {
+        const sig = JSON.stringify(v), prev = cam.mediaSig; cam.mediaSig = sig;
+        if (prev !== undefined && prev !== sig) { cam.cardSeen = Date.now(); if ((cam.alarm || cam.recFail) && !cam.state.recording && Date.now() - (cam.alarmAt || 0) > 2000) cardBack(cam); }
+        else if (prev === undefined) cam.cardSeen = Date.now();
+      }
+      if (k === 'cards' && Array.isArray(v) && v.length && (cam.noCard || cam.alarm || cam.recFail) && !cam.state.recording) cardBack(cam);
       if (k === 'recording' && cam.kind !== 'Bluetooth' && cam.kind !== 'ATEM') cam.recRep = { on: !!v, t: Date.now() };
       if (k === 'recording' && v && (cam.kind !== 'Bluetooth' || cam.recRep?.on)) { cam.recFail = false; cam.alarm = ''; cam.recPress = 0; cam.recSince = Date.now(); cam.tcSeen = null; }
       if (k === 'recording' && !v && wasRec && cam.kind !== 'Remoto' && cam.kind !== 'Demo' && !(cam.userStop && Date.now() - cam.userStop < 6000) && !cam.recPress)
@@ -342,6 +349,13 @@
     }, 1000);
   }
   // Alarme durante a gravação: a câmera parou sozinha, o timecode congelou ou ela parou de responder
+  function cardBack(c) {
+    c.alarm = ''; c.recFail = false; c.alarmRepeat = false; c.noCard = false;
+    bridgeSend({ type: 'upd', id: shareId(c), k: 'recFail', v: false }); bridgeSend({ type: 'upd', id: shareId(c), k: 'alarm', v: '' });
+    toast(`${camLbl(c)}: cartão conectado`); log('✓', `${camLbl(c)}: cartão conectado, aviso apagado`);
+    try { const u = new SpeechSynthesisUtterance(`${camSay(c)}, cartão conectado.`); u.lang = 'pt-BR'; speechSynthesis.speak(u); } catch {}
+    drawCams();
+  }
   function recAlarm(c, short, what, repeat) {
     if (c.alarm === short) return;
     c.alarm = short; c.recFail = true; c.alarmRepeat = !!repeat; c.alarmAt = Date.now();
@@ -1452,15 +1466,17 @@
     add('Câmera', `${camLbl(c)} · ${c.kind}${c.model ? ' · ' + c.model : ''}`, '', true);
     add('Gravação', c.alarm ? '⚠ ' + c.alarm : rec ? '● GRAVANDO' : c.recFail ? '⚠ NÃO GRAVOU' : '■ PARADA', c.alarm || c.recFail ? 'bad' : rec ? 'bad' : '', true);
     // cartão: REST traz a lista com espaço livre; Bluetooth traz os slots
-    let card = '—', ccls = '';
+    let card = 'aguardando a câmera informar', ccls = '', rem = null;
     if (Array.isArray(st.cards)) {
       if (!st.cards.length) { card = 'SEM CARTÃO'; ccls = 'bad'; }
-      else { const k = st.cards[0]; card = `${k.vol || k.dev}${k.free != null ? ' · ' + (k.free / 1e9).toFixed(k.free < 1e10 ? 1 : 0) + ' GB livres' : ''}`; if (k.free != null && k.free < 2e9) ccls = 'warn'; if (st.cards.length > 1) card += ` (+${st.cards.length - 1})`; }
+      else { const k = st.cards[0]; card = `✓ ${k.vol || k.dev}${k.free != null ? ' · ' + (k.free / 1e9).toFixed(k.free < 1e10 ? 1 : 0) + ' GB livres' : ''}`; ccls = 'ok'; if (k.free != null && k.free < 2e9) ccls = 'warn'; if (st.cards.length > 1) card += ` (+${st.cards.length - 1})`; if (k.rem != null) rem = +k.rem; }
     } else if (st.media?.slots?.length) {
       const m = st.media, act1 = m.slots.findIndex((_, i) => (i === 0 && m.flags & 32) || (i === 1 && m.flags & 64));
-      card = act1 >= 0 ? `${MEDIA[m.slots[act1]] ?? 'Slot ' + (act1 + 1)} (slot ${act1 + 1})` : m.slots.map((k, i) => MEDIA[k] ?? 'Slot ' + (i + 1)).join(' / ');
+      card = '✓ ' + (act1 >= 0 ? `${MEDIA[m.slots[act1]] ?? 'Slot ' + (act1 + 1)} (slot ${act1 + 1})` : m.slots.map((k, i) => MEDIA[k] ?? 'Slot ' + (i + 1)).join(' / ')) + ' conectado'; ccls = 'ok';
     }
+    if (c.alarm || c.noCard) { card = '⚠ confira o cartão'; ccls = 'bad'; }
     add('Cartão', card, ccls, true);
+    add('Tempo restante no cartão', rem != null ? (rem >= 3600 ? Math.floor(rem / 3600) + ' h ' : '') + String(Math.floor(rem / 60) % 60).padStart(2, '0') + ' min' : c.kind === 'Bluetooth' || c.kind === 'ATEM' ? 'a câmera não informa pelo Bluetooth' : '—', rem != null && rem < 600 ? 'bad' : rem != null && rem < 1800 ? 'warn' : '', true);
     add('Codec', codecTxt(st.codec) || '—');
     add('Resolução', resTxt(st.res) || '—');
     add('FPS', st.fps ? st.fps + (st.offSpeed ? ` · off-speed ${st.offSpeed}` : '') : '—');
@@ -1475,6 +1491,8 @@
     add('Último REC', la ? `REC ${la.n} · ${la.t} · ${la.status}${la.dur ? ' · ' + la.dur : ''}` : '—', la && /TRAV|NÃO|PAROU/.test(la.status) ? 'bad' : la ? 'ok' : '', true);
     const html = t.join(''); if (box.innerHTML !== html) box.innerHTML = html;
   }
+  // cartão e tempo restante (rede): atualiza a cada 10 s
+  setInterval(() => { for (const c of state.cams) if (c.kind === 'Rede' || c.kind === 'Demo') c.do('mediaList')?.catch?.(() => {}); }, 10000);
   function syncHud() {
     const c = viewCam(), st = c?.state || {};
     $('hFps').textContent = st.fps || '—';
@@ -1485,7 +1503,7 @@
     const many = state.target === 'all' && state.cams.length > 1;
     document.querySelector('#hud .tcc').style.display = many ? 'none' : ''; $('tcOne').style.display = many ? 'none' : ''; $('tcAll').style.display = many ? '' : 'none';
     if (many) {
-      const html = '<div class="row3 hd"><span>CÂMERA</span><span class="st">REC</span><span>TIMECODE</span></div>' + state.cams.map((x) => { const r = !!x.state?.recording; return `<div class="row3 ${r ? 'rec' : ''}"><small>${camLbl(x).toUpperCase()}</small><span class="st">${r ? '● REC ' + (x.recStart ? hms(Math.floor((Date.now() - x.recStart.t) / 1000)) : '') : x.alarm ? '⚠ ' + x.alarm : '■ parada'}</span><span>${x.state?.timecode || '--:--:--:--'}</span></div>`; }).join('');
+      const html = '<div class="row3 hd"><span>CÂMERA</span><span class="st">REC</span><span>TIMECODE</span></div>' + state.cams.map((x) => { const r = !!x.state?.recording; const cs = x.alarm || x.noCard ? ' · ⚠ cartão' : Array.isArray(x.state?.cards) ? (x.state.cards.length ? ' · 💾 ' + (x.state.cards[0].rem != null ? Math.floor(x.state.cards[0].rem / 60) + ' min' : 'ok') : ' · ⚠ sem cartão') : x.state?.media?.slots?.length ? ' · 💾 ' + (MEDIA[x.state.media.slots[0]] || 'ok') : ''; return `<div class="row3 ${r ? 'rec' : ''}"><small>${camLbl(x).toUpperCase()}${cs}</small><span class="st">${r ? '● REC ' + (x.recStart ? hms(Math.floor((Date.now() - x.recStart.t) / 1000)) : '') : x.alarm ? '⚠ ' + x.alarm : '■ parada'}</span><span>${x.state?.timecode || '--:--:--:--'}</span></div>`; }).join('');
       if ($('tcAll').innerHTML !== html) $('tcAll').innerHTML = html;
     }
     for (const id of ['clipBox', 'statusOne', 'recWho']) $(id).style.display = many ? 'none' : '';

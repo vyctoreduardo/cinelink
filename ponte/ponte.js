@@ -15,6 +15,7 @@ if (process.argv[2]) cfg.atemIp = process.argv[2];
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.json': 'application/json' };
 const server = http.createServer((req, res) => {
+  if (req.url.startsWith('/api/')) return api(req, res);
   let p = decodeURIComponent(req.url.split('?')[0]);
   if (p === '/') p = '/index.html';
   const file = path.normalize(path.join(APP_DIR, p));
@@ -109,10 +110,12 @@ wss.on('connection', (ws) => {
   ws.send(JSON.stringify(tally));
   ws.send(remoteListFor(ws));
   if (lastCtx) ws.send(JSON.stringify(lastCtx));
-  ws.on('close', () => { if (shares.delete(ws)) broadcastRemote(); });
+  ws.on('close', () => { if (shares.delete(ws)) broadcastRemote(); if (appMain === ws) appMain = null; });
   ws.on('message', (raw) => {
     try {
       const m = JSON.parse(raw);
+      if (m.type === 'appState') onAppState(ws, m);
+      if (m.type === 'companionResult' && m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
       if (m.type === 'connect') connectAtem(String(m.ip || '').trim());
       if (m.type === 'recLog' && typeof m.csv === 'string') saveRecLog(m.csv, m.count);
       if (m.type === 'ccmd') sendCameraControl(m, ws);
@@ -133,9 +136,64 @@ wss.on('connection', (ws) => {
   });
 });
 
+// ---------- Stream Deck (Bitfocus Companion) ----------
+// O Companion fala com a ponte por HTTP. A ponte repassa ao VMSLink aberto no navegador,
+// que executa na câmera pelo caminho que já usa (Bluetooth, rede ou ATEM) e devolve o estado.
+//   GET  /api/estado                         estado das câmeras, do tally e dos apps conectados
+//   POST /api/comando  {cam, acao, valor, modo}   (também aceita GET /api/comando?cam=1&acao=record&valor=toggle)
+let appState = null, appMain = null, appSeen = 0;
+const pending = new Map();
+let seq = 0;
+function onAppState(ws, m) {
+  ws.isApp = true;
+  // Principal = o app com mais câmeras próprias (Bluetooth/rede/ATEM). Celular que só vê câmeras
+  // compartilhadas ("Remoto") só vale quando não há outro; em empate fica o atual.
+  const own = +m.own || 0, cur = appMain?.readyState === 1 ? +appState?.own || 0 : -1;
+  if (ws === appMain || own > cur || (own === cur && !(appState?.cams?.length) && m.cams?.length)) { appMain = ws; appState = m; appSeen = Date.now(); }
+}
+function appClients() { return [...wss.clients].filter((c) => c.readyState === 1 && c.isApp); }
+function estado() {
+  const apps = appClients().length;
+  return {
+    ponte: 'VMSLink Ponte', apps, appOk: apps > 0 && !!appState && appMain?.readyState === 1,
+    atem: { connected: tally.connected, model: tally.model, ip: tally.atemIp, program: tally.program, preview: tally.preview },
+    project: appState?.project || '', selected: appState?.selected ?? 'all', cams: apps ? appState?.cams || [] : [], updated: appSeen,
+  };
+}
+function sendRemote(cmd) {
+  const target = appMain?.readyState === 1 ? appMain : appClients()[0];
+  if (!target) return Promise.resolve({ ok: false, erro: 'O VMSLink não está aberto e ligado à ponte (abra http://localhost:' + PORT + ').' });
+  const id = String(++seq);
+  target.send(JSON.stringify({ type: 'companion', id, ...cmd }));
+  return new Promise((resolve) => {
+    pending.set(id, resolve);
+    setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ ok: true, aviso: 'sem resposta do app em 1,5 s' }); } }, 1500);
+  });
+}
+function api(req, res) {
+  const url = new URL(req.url, 'http://x');
+  const out = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type' }); res.end(JSON.stringify(obj)); };
+  if (req.method === 'OPTIONS') return out(204, {});
+  if (url.pathname === '/api/estado') return out(200, estado());
+  if (url.pathname === '/api/comando') {
+    const run = (b) => {
+      const cmd = { cam: b.cam ?? 'todas', acao: String(b.acao || b.action || ''), valor: b.valor ?? b.value, modo: b.modo || b.mode || '', tipo: b.tipo || '' };
+      if (!cmd.acao) return out(400, { ok: false, erro: 'faltou "acao"' });
+      console.log(`[COMPANION] ${cmd.acao} ${cmd.modo || ''} ${cmd.valor ?? ''} → câmera ${cmd.cam}`);
+      sendRemote(cmd).then((r) => out(r.ok === false ? 409 : 200, { ok: r.ok !== false, ...(r.ok === false ? { erro: r.erro || r.msg || 'falhou' } : {}), ...(r.aviso ? { aviso: r.aviso } : {}) }));
+    };
+    if (req.method === 'GET') return run(Object.fromEntries(url.searchParams));
+    let b = ''; req.on('data', (c) => { b += c; if (b.length > 1e5) req.destroy(); });
+    req.on('end', () => { try { run(b ? JSON.parse(b) : {}); } catch { out(400, { ok: false, erro: 'JSON inválido' }); } });
+    return;
+  }
+  out(404, { ok: false, erro: 'rota desconhecida' });
+}
+
 server.listen(PORT, () => {
   const nets = Object.values(require('os').networkInterfaces()).flat().filter((n) => n && n.family === 'IPv4' && !n.internal);
   console.log('VMSLink Ponte rodando.');
+  console.log(`  Stream Deck (Companion): módulo VMSLink apontando para este computador, porta ${PORT}`);
   console.log(`  Neste computador: http://localhost:${PORT}  (Bluetooth + rede + ATEM)`);
   for (const n of nets) console.log(`  Outros aparelhos:  http://${n.address}:${PORT}  (rede + ATEM, sem Bluetooth)`);
   if (cfg.atemIp) connectAtem(cfg.atemIp); else console.log('Informe o IP da ATEM no app (aba ATEM) ou rode: node ponte.js 192.168.10.240');

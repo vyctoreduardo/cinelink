@@ -176,7 +176,7 @@
       $('camName').textContent = 'conectando…';
       await cam.open();
       state.pending = state.pending.filter((p) => p !== opt.entry);
-      state.cams.push(cam); remember(cam); if (cam.kind !== 'Remoto') setTimeout(shareCams, 300); cam.needRestore = !!camMem[cam.name] && cam.kind !== 'Demo'; if (cam.needRestore && localStorage.getItem('autoRestore') === '1') setTimeout(() => restoreCam(cam), 1500); drawCams(); fillSlate(); publishSoon(); log('✓', cam.name + ' conectada por ' + cam.kind);
+      state.cams.push(cam); remember(cam); if (cam.kind !== 'Demo' && typeof autoSync === 'function') autoSync(); if (cam.kind !== 'Remoto') setTimeout(shareCams, 300); cam.needRestore = !!camMem[cam.name] && cam.kind !== 'Demo'; if (cam.needRestore && localStorage.getItem('autoRestore') === '1') setTimeout(() => restoreCam(cam), 1500); drawCams(); fillSlate(); publishSoon(); log('✓', cam.name + ' conectada por ' + cam.kind);
       if ($('addDlg').open) $('addDlg').close();
     } catch (e) {
       log('!', (cam.name || '') + ' ' + e.message);
@@ -1396,13 +1396,51 @@
   // Tempo real: ponte (arquivo CSV) e Google Planilhas (Apps Script)
   $('sheetUrl').value = localStorage.getItem('sheetUrl') || '';
   $('sheetUrl').onchange = () => localStorage.setItem('sheetUrl', $('sheetUrl').value.trim());
+  // Envio à planilha com fila: sem internet, guarda e manda depois (a planilha não duplica: atualiza pelo ID)
+  let outbox = JSON.parse(localStorage.getItem('gsOutbox') || '[]');
+  const saveOut = () => { localStorage.setItem('gsOutbox', JSON.stringify(outbox.slice(-500))); const q = $('sheetQ'); if (q) q.textContent = outbox.length ? `${outbox.length} linha(s) esperando internet` : ''; };
+  function postRows(sheet, rows) {
+    const url = $('sheetUrl').value.trim(); if (!url) return Promise.resolve(false);
+    if (!navigator.onLine) return Promise.reject(new Error('sem internet'));
+    return fetch(url, { method: 'POST', mode: 'no-cors', credentials: 'omit', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(rows.length === 1 ? { sheet, columns: COLS, row: rows[0] } : { sheet, columns: COLS, rows }) }).then(() => true);
+  }
+  function queueRows(sheet, rows) { for (const r of rows) { outbox = outbox.filter((o) => o.row.id !== r.id); outbox.push({ sheet, row: r }); } saveOut(); }
+  let flushing = false;
+  async function flushOut() {
+    if (flushing || !outbox.length || !$('sheetUrl').value.trim() || !navigator.onLine) return; flushing = true;
+    try {
+      const by = {}; for (const o of outbox) (by[o.sheet] = by[o.sheet] || []).push(o.row);
+      for (const [sh, rows] of Object.entries(by)) {
+        for (let i = 0; i < rows.length; i += 50) { const part = rows.slice(i, i + 50); await postRows(sh, part); const ids = new Set(part.map((r) => r.id)); outbox = outbox.filter((o) => !(o.sheet === sh && ids.has(o.row.id))); saveOut(); }
+      }
+      $('liveStatus').textContent = `Planilha sincronizada às ${hhmmss(new Date())}.`;
+    } catch (err) { $('liveStatus').textContent = 'Sem conexão com a planilha agora; tento de novo sozinho.'; }
+    flushing = false;
+  }
+  setInterval(flushOut, 30000); addEventListener('online', () => setTimeout(flushOut, 1500)); setTimeout(flushOut, 4000); setTimeout(saveOut, 0);
+  // Reenvia todo o registro de hoje (útil se alguma linha não apareceu)
+  const sheetOf = (e) => e.participant || e.project || 'REC';
+  function resyncToday(quiet) {
+    if (!$('sheetUrl').value.trim()) { if (!quiet) $('liveStatus').textContent = 'Cole primeiro o URL do app da Web.'; return 0; }
+    const today = new Date().toLocaleDateString('pt-BR'), rows = recLog.filter((e) => e.date === today);
+    for (const e of rows) derive(e);
+    const by = {}; for (const e of rows) (by[sheetOf(e)] = by[sheetOf(e)] || []).push(e);
+    for (const [sh, rs] of Object.entries(by)) queueRows(sh, rs);
+    flushOut(); if (!quiet) $('liveStatus').textContent = rows.length ? `Reenviando ${rows.length} REC(s) de hoje para a planilha…` : 'Nenhum REC hoje neste aparelho.';
+    return rows.length;
+  }
+  $('sheetSync').onclick = () => resyncToday(false);
+  let lastAutoSync = 0;
+  function autoSync() { if (Date.now() - lastAutoSync < 60000) return; lastAutoSync = Date.now(); setTimeout(() => resyncToday(true), 3000); }
+  setTimeout(() => autoSync(), 5000);
   function sendLive(e) {
     derive(e);
     sendLiveAll();
-    const url = $('sheetUrl').value.trim();
-    if (url) fetch(url, { method: 'POST', mode: 'no-cors', credentials: 'omit', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ sheet: e.participant || e.project || 'REC', columns: COLS, row: e }) })
-      .then(() => { $('liveStatus').textContent = `Enviado ao Google Planilhas às ${hhmmss(new Date())}. Confira a aba ${e.participant || e.project || 'REC'} da planilha; se não aparecer, revise o passo 5 (Qualquer pessoa).`; })
-      .catch((err) => { $('liveStatus').textContent = 'Falha ao enviar ao Google Planilhas: ' + err.message; });
+    const sh = sheetOf(e);
+    if (!$('sheetUrl').value.trim()) return;
+    postRows(sh, [e])
+      .then(() => { $('liveStatus').textContent = `Enviado ao Google Planilhas às ${hhmmss(new Date())}. Confira a aba ${sh} da planilha; se não aparecer, toque em Sincronizar planilha.`; })
+      .catch((err) => { queueRows(sh, [e]); $('liveStatus').textContent = 'Sem internet: a linha ficou guardada e vai para a planilha quando a conexão voltar.'; });
   }
   function sendLiveAll() {
     if (typeof atem !== 'undefined' && atem.ws?.readyState === 1) atem.ws.send(JSON.stringify({ type: 'recLog', csv: toCsv(recLog), count: recLog.length }));

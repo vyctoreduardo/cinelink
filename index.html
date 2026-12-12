@@ -343,7 +343,7 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v76</small></h1>
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v77</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -719,6 +719,7 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
       <div class="row"><button class="pri" id="expCsv">Baixar planilha (CSV)</button><button id="expCopy">Copiar para colar no Sheets/Excel</button><button id="expClear">Limpar</button></div>
       <p class="hint">Tempo real: com a <b>ponte</b> conectada (aba ATEM), cada REC vira uma linha no arquivo <code>ponte/registros/REC-data.csv</code> na hora. Para Google Planilhas, cole abaixo o endereço do Apps Script (passo a passo logo abaixo).</p>
       <div class="row"><label>Google Planilhas</label><input id="sheetUrl" class="txt" placeholder="https://script.google.com/macros/s/.../exec"><button id="sheetTest">Testar</button></div>
+      <div class="row"><button id="sheetSync">⟳ Sincronizar planilha (hoje)</button><span class="hint" id="sheetQ" style="margin:0"></span></div>
       <p class="hint" id="liveStatus"></p>
       <details id="gsGuide" class="gsg"><summary>Passo a passo do Google Planilhas (do zero)</summary>
         <ol>
@@ -854,9 +855,9 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=76"></script>
-<script src="outputs.js?v=76"></script>
-<script src="transports.js?v=76"></script>
-<script src="app.js?v=76"></script>
+<script src="protocol.js?v=77"></script>
+<script src="outputs.js?v=77"></script>
+<script src="transports.js?v=77"></script>
+<script src="app.js?v=77"></script>
 </body>
 </html>

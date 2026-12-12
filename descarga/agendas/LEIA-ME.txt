@@ -1,2 +1,4 @@
-Coloque aqui a agenda de um projeto como <Nome do projeto>.csv (ou .json). O app lê sozinho.
-Colunas: Data;Início;Fim;Local;Pessoas;Observação
+Agendas dos projetos (roteiros). Publicadas aqui a partir do chat; o app de descarga e o CineLink leem daqui (branch main).
+- Um arquivo por projeto: <Nome do projeto>.csv, UTF-8, separador ;
+- Colunas: Data;Início;Fim;Participante;Local;Pessoas;Observação  (Data dd/mm/aaaa; Início/Fim HH:MM, opcionais)
+- index.json lista os projetos, o arquivo e os participantes de cada um.

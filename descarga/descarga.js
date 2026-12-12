@@ -47,7 +47,7 @@ async function syncAgendas(force) {
     try {
       const r = await fetch(`https://api.github.com/repos/${repo}/contents/descarga/agendas?ref=${encodeURIComponent(branch)}`, { headers: { 'User-Agent': 'cinelink-descarga', Accept: 'application/vnd.github+json' } });
       if (!r.ok) throw new Error(r.status === 404 ? 'pasta de agendas ainda não está no GitHub' : `GitHub respondeu ${r.status}`);
-      const list = (await r.json()).filter((f) => f.type === 'file' && /\.(csv|json)$/i.test(f.name));
+      const list = (await r.json()).filter((f) => f.type === 'file' && /\.(csv|json)$/i.test(f.name) && f.name !== 'index.json');
       const got = [];
       for (const f of list) {
         const local = path.join(AG_ONLINE, f.name);

@@ -1,0 +1,26 @@
+{
+  "versao": 1,
+  "colunas": [
+    "Data",
+    "Início",
+    "Fim",
+    "Participante",
+    "Local",
+    "Pessoas",
+    "Observação"
+  ],
+  "agendas": [
+    {
+      "projeto": "Garagem Cristã Finalistas",
+      "arquivo": "Garagem Cristã Finalistas.csv",
+      "participantes": [
+        "Jéssica Forlevise",
+        "Ezequiel Gonçalves",
+        "Cassiane de Jesus",
+        "Camila Nogueira Lopes"
+      ],
+      "de": "2026-12-11",
+      "ate": "2026-12-23"
+    }
+  ]
+}

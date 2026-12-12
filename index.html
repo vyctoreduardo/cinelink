@@ -269,12 +269,13 @@
 .gsg summary{cursor:pointer;font-weight:600;color:var(--acc)}
 .gsg ol{margin:10px 0;padding-left:20px;line-height:1.55}.gsg li{margin-bottom:6px}
 .gsc{max-height:220px;overflow:auto;font-size:11px;background:#050b18;border:1px solid var(--line);border-radius:8px;padding:10px;white-space:pre}
+#projRecent .px{margin-left:8px;opacity:.55;padding:0 4px;border-radius:4px}#projRecent .px:hover{opacity:1;background:#0004}
 </style>
 </head>
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v48</small></h1>
+  <h1>Cine<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v49</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -613,8 +614,9 @@
   <section id="t-reclog">
     <div class="card">
       <h2>Projeto</h2>
-      <div class="row"><input id="projName" class="txt" list="projList" maxlength="60" placeholder="Nome do projeto (ex.: Culto Domingo)"><datalist id="projList"></datalist><button class="pri" id="projSet">Usar este projeto</button></div>
+      <div class="row"><input id="projName" class="txt" list="projList" maxlength="60" placeholder="Nome do projeto (ex.: Culto Domingo)"><datalist id="projList"></datalist><button class="pri" id="projSet">Usar este projeto</button><button id="projClear">Limpar</button></div>
       <p class="hint" id="projInfo"></p>
+      <p class="hint" style="margin-bottom:4px">Projetos salvos (toque no ✕ para apagar da lista):</p>
       <div class="tiles" id="projRecent"></div>
     </div>
     <div class="card">
@@ -746,9 +748,9 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=48"></script>
-<script src="outputs.js?v=48"></script>
-<script src="transports.js?v=48"></script>
-<script src="app.js?v=48"></script>
+<script src="protocol.js?v=49"></script>
+<script src="outputs.js?v=49"></script>
+<script src="transports.js?v=49"></script>
+<script src="app.js?v=49"></script>
 </body>
 </html>

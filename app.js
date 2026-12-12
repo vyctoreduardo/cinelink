@@ -932,8 +932,17 @@
     $('projName').value = p;
     $('projInfo').innerHTML = p ? `Projeto ativo: <b>${p.replace(/</g, '&lt;')}</b>. Cada REC entra na aba <b>${p.replace(/</g, '&lt;')}</b> da planilha (ela é criada sozinha se ainda não existir).` : 'Nenhum projeto escolhido: os RECs vão para a aba <b>REC</b>.';
     $('projList').innerHTML = projRecent.map((x) => `<option value="${x.replace(/"/g, '&quot;')}">`).join('');
-    $('projRecent').innerHTML = projRecent.slice(0, 6).map((x, i) => `<button data-proj="${i}" class="${x === p ? 'sel' : ''}">${x.replace(/</g, '&lt;')}</button>`).join('');
-    $('projRecent').querySelectorAll('[data-proj]').forEach((b) => b.onclick = () => setProject(projRecent[+b.dataset.proj]));
+    $('projRecent').innerHTML = projRecent.map((x, i) => `<button data-proj="${i}" class="${x === p ? 'sel' : ''}">${x.replace(/</g, '&lt;')}<span class="px" title="Apagar">✕</span></button>`).join('');
+    $('projRecent').querySelectorAll('[data-proj]').forEach((b) => b.onclick = (ev) => {
+      const name = projRecent[+b.dataset.proj];
+      if (ev.target.classList.contains('px')) {
+        projRecent = projRecent.filter((x) => x !== name); localStorage.setItem('projRecent', JSON.stringify(projRecent));
+        if (activeProject() === name) setProject(''); else drawProj();
+        toast(`"${name}" apagado da lista (a aba na planilha continua)`); return;
+      }
+      setProject(name);
+    });
+    $('projClear').hidden = !p;
   }
   function setProject(name) {
     name = String(name || '').replace(/[\[\]*?\/\\:]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -945,6 +954,7 @@
     drawProj(); toast(name ? `Projeto "${name}" ativo` : 'Projeto limpo');
   }
   $('projSet').onclick = () => setProject($('projName').value);
+  $('projClear').onclick = () => setProject('');
   $('projName').onkeydown = (ev) => { if (ev.key === 'Enter') setProject($('projName').value); };
   drawProj();
   const recLog = JSON.parse(localStorage.getItem('recLog') || '[]');

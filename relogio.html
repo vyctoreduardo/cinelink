@@ -33,9 +33,11 @@
   #grid3 button{height:11.5vmin;border-radius:6vmin;font-size:4.2vmin;font-weight:800;background:#0f1d38;color:#cfe0ff}
   #grid3 button:active{background:#2f7dff;color:#fff}
   .row2{display:flex;gap:3vmin}
-  #corReset{border-radius:6vmin;padding:2.4vmin 5vmin;font-size:4.4vmin;font-weight:800;background:#3a1418;color:#ff8a93}
-  #corReset.arm{background:#ff4d5a;color:#fff}
-  #back,#back2,#back3{border-radius:6vmin;padding:2.4vmin 6vmin;font-size:4.6vmin;font-weight:800;background:#222;color:#bbb}
+  #corReset{width:40vmin;height:13vmin;border-radius:7vmin;font-size:5.4vmin;font-weight:900;color:#ff8a93;touch-action:none;
+    background:linear-gradient(90deg,#ff4d5a var(--p,0%),#3a1418 var(--p,0%))}
+  #corReset.arm{color:#fff}
+  #back3{width:13vmin;height:13vmin;border-radius:50%;font-size:5vmin;font-weight:800;background:#222;color:#bbb}
+  #back,#back2{border-radius:6vmin;padding:2.4vmin 6vmin;font-size:4.6vmin;font-weight:800;background:#222;color:#bbb}
   /* roda de um ajuste por vez */
   .val{display:flex;align-items:center;gap:3vmin}
   .val button{width:15vmin;height:15vmin;border-radius:50%;background:#18305a;color:#fff;font-size:9vmin;font-weight:700;line-height:1}
@@ -81,7 +83,7 @@
     <button data-m="offset">OFFSET</button><button data-m="ctr">CONTR.</button><button data-m="piv">PIVÔ</button>
     <button data-m="sat">SAT.</button><button data-m="hue">MATIZ</button><button data-m="lmix">LUMA</button>
   </div>
-  <div class="row2"><button id="corReset">RESET</button><button id="back3">◀ AJUSTES</button></div>
+  <div class="row2"><button id="corReset">RESET</button><button id="back3">◀</button></div>
 </div>
 <div class="scr" id="cw">
   <div id="cwT">GAIN</div>
@@ -186,13 +188,26 @@
   document.querySelectorAll('#grid [data-m], #grid3 [data-m]').forEach((b) => b.onclick = () => { pend = null; ch = 0; const m = b.dataset.m; if (WHL.includes(m)) { show('cw'); cwOpen(m); } else { show('wheel'); mode = m; draw(); } buzz(15); });
   $('corBtn').onclick = () => { show('cor'); buzz(15); };
   $('back3').onclick = () => { show('menu'); buzz(15); };
-  $('corReset').onclick = () => {
-    const b = $('corReset'), c = cam(); if (!c) return;
-    if (!b.classList.contains('arm')) { b.classList.add('arm'); b.textContent = 'TOCAR DE NOVO'; buzz(30); setTimeout(() => { b.classList.remove('arm'); b.textContent = 'RESET'; }, 3000); return; }
-    send({ type: 'rcmd', id: c.id, action: 'resetColor', args: [] }); const s = c.state = c.state || {};
-    ['lift', 'gamma', 'gain', 'offset', 'wCtr', 'wPiv', 'wSat', 'wHue', 'wLmix'].forEach((k) => delete s[k]);
-    b.classList.remove('arm'); b.textContent = 'RESET ✓'; buzz([60, 60, 60]); setTimeout(() => { b.textContent = 'RESET'; }, 1500);
-  };
+  // RESET da cor: segure 5 s (vibra a cada segundo); soltar antes cancela
+  { const b = $('corReset'); let t0 = 0, tm = null, lastS = -1;
+    const stop = (msg) => { clearInterval(tm); tm = null; t0 = 0; lastS = -1; b.classList.remove('arm'); b.style.setProperty('--p', '0%'); b.textContent = msg || 'RESET'; if (msg) setTimeout(() => { if (!tm) b.textContent = 'RESET'; }, 1500); };
+    b.onpointerdown = (e) => {
+      if (!cam()) return; try { b.setPointerCapture(e.pointerId); } catch (x) {}
+      t0 = Date.now(); b.classList.add('arm'); buzz(40);
+      tm = setInterval(() => {
+        const el = Date.now() - t0, left = Math.ceil((5000 - el) / 1000); idle = Date.now();
+        b.style.setProperty('--p', Math.min(100, el / 50) + '%');
+        if (left !== lastS && left > 0) { lastS = left; b.textContent = 'SEGURE ' + left; if (el > 300) buzz(60); }
+        if (el >= 5000) {
+          const c = cam(); send({ type: 'rcmd', id: c.id, action: 'resetColor', args: [] }); const s = c.state = c.state || {};
+          ['lift', 'gamma', 'gain', 'offset', 'wCtr', 'wPiv', 'wSat', 'wHue', 'wLmix'].forEach((k) => delete s[k]);
+          buzz([400, 120, 400]); stop('RESET ✓');
+        }
+      }, 50);
+    };
+    b.onpointerup = b.onpointercancel = b.onpointerleave = () => { if (tm) { buzz(20); stop('CANCELADO'); } };
+    b.onclick = (e) => e.preventDefault();
+  }
   $('menuBtn').onclick = () => { show('menu'); buzz(15); };
   $('back').onclick = () => { show('home'); buzz(15); };
   $('back2').onclick = () => { show(MODES[mode]?.back || 'menu'); buzz(15); };

@@ -1775,5 +1775,12 @@
   restoreCams();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
   // recarrega uma vez quando uma versão nova do app assume
-  if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!window.__reloaded) { window.__reloaded = true; location.reload(); } });
+  // nunca recarrega sozinho com câmera conectada (perderia o Bluetooth no meio do REC): avisa e espera um toque
+  if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (window.__reloaded) return;
+    if (!state.cams.length) { window.__reloaded = true; location.reload(); return; }
+    toast('Versão nova do VMSLink baixada. Ela entra quando você recarregar (sem gravar).');
+  });
+  // procura versão nova a cada 30 min com o app aberto
+  setInterval(() => navigator.serviceWorker?.getRegistration().then((r) => r && r.update()).catch(() => {}), 1800000);
 })();

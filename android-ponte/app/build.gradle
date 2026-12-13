@@ -3,7 +3,7 @@ android {
     namespace 'com.vmslink.ponte'
     compileSdk 34
     def ndkDir = System.getenv('ANDROID_NDK_HOME') ?: System.getenv('ANDROID_NDK_LATEST_HOME')
-    if (ndkDir) ndkPath ndkDir
+    if (ndkDir) { ndkPath ndkDir; ndkVersion new File(ndkDir).name }
     defaultConfig {
         applicationId 'com.vmslink.ponte'
         minSdk 26

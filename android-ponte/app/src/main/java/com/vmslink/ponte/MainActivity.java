@@ -27,24 +27,62 @@ public class MainActivity extends Activity {
     private TextView info, log;
     private final Handler h = new Handler(Looper.getMainLooper());
 
+    private LinearLayout col;
+    private boolean panel = false;
+    private static final String WEB = "https://vyctoreduardo.github.io/cinelink/";
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, 1);
-        LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(40, 60, 40, 40); col.setBackgroundColor(Color.BLACK);
-        TextView t = new TextView(this); t.setText("VMSLink Ponte"); t.setTextSize(26); t.setTextColor(Color.rgb(47, 125, 255)); t.setTypeface(null, Typeface.BOLD); col.addView(t);
-        info = new TextView(this); info.setTextColor(Color.WHITE); info.setTextSize(15); info.setPadding(0, 20, 0, 20); col.addView(info);
-        col.addView(btn("Abrir o VMSLink neste celular", Color.rgb(47, 125, 255), v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("http://localhost:9911/")))));
-        col.addView(btn("Atualizar agora (GitHub)", Color.rgb(24, 48, 90), v -> { svc("STOP"); h.postDelayed(() -> svc(null), 1500); }));
-        col.addView(btn("Ligar", Color.rgb(24, 48, 90), v -> svc(null)));
-        col.addView(btn("Parar a ponte", Color.rgb(58, 20, 24), v -> svc("STOP")));
-        log = new TextView(this); log.setTextColor(Color.rgb(150, 170, 190)); log.setTypeface(Typeface.MONOSPACE); log.setTextSize(11); log.setPadding(0, 24, 0, 0);
-        col.addView(log);
+        col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(40, 60, 40, 40); col.setBackgroundColor(Color.BLACK);
         ScrollView sv = new ScrollView(this); sv.addView(col); sv.setBackgroundColor(Color.BLACK);
         setContentView(sv);
-        svc(null);
-        h.post(new Runnable() { public void run() { refresh(); h.postDelayed(this, 1000); } });
+        if ("ponte".equals(getSharedPreferences("vmslink", MODE_PRIVATE).getString("modo", ""))) showPonte(); else showChooser();
+        h.post(new Runnable() { public void run() { if (panel) refresh(); h.postDelayed(this, 1000); } });
     }
+
+    private void title(String sub) {
+        col.removeAllViews();
+        TextView t = new TextView(this); t.setText("VMSLink"); t.setTextSize(28); t.setTextColor(Color.rgb(47, 125, 255)); t.setTypeface(null, Typeface.BOLD); col.addView(t);
+        TextView s = new TextView(this); s.setText(sub); s.setTextColor(Color.rgb(150, 170, 190)); s.setTextSize(15); s.setPadding(0, 6, 0, 24); col.addView(s);
+    }
+
+    private void note(String txt) { TextView n = new TextView(this); n.setText(txt); n.setTextColor(Color.rgb(150, 170, 190)); n.setTextSize(13); n.setPadding(4, 0, 4, 24); col.addView(n); }
+
+    // Tela inicial: escolher como este celular trabalha
+    private void showChooser() {
+        panel = false; mode("");
+        title("Como este celular vai trabalhar?");
+        col.addView(btn("📷  Câmeras direto (sem ponte)", Color.rgb(47, 125, 255), v -> openWeb(WEB)));
+        note("Abre o VMSLink no Chrome e conecta as câmeras pelo Bluetooth deste celular. Atualiza sozinho e funciona sem internet depois da primeira vez.");
+        col.addView(btn("🔗  Ser a ponte", Color.rgb(24, 48, 90), v -> showPonte()));
+        note("Liga a ponte neste celular: ATEM, outros celulares, relógio e Stream Deck se conectam a ele. As câmeras no Bluetooth deste celular também entram.");
+    }
+
+    private void showPonte() {
+        panel = true; mode("ponte");
+        title("Modo ponte");
+        info = new TextView(this); info.setTextColor(Color.WHITE); info.setTextSize(15); info.setPadding(0, 0, 0, 20); col.addView(info);
+        col.addView(btn("Abrir o VMSLink neste celular", Color.rgb(47, 125, 255), v -> openWeb("http://localhost:9911/")));
+        col.addView(btn("Atualizar agora (GitHub)", Color.rgb(24, 48, 90), v -> { svc("STOP"); h.postDelayed(() -> svc(null), 1500); }));
+        col.addView(btn("Parar a ponte", Color.rgb(58, 20, 24), v -> svc("STOP")));
+        col.addView(btn("◀ Trocar o modo", Color.rgb(40, 40, 40), v -> { svc("STOP"); showChooser(); }));
+        log = new TextView(this); log.setTextColor(Color.rgb(150, 170, 190)); log.setTypeface(Typeface.MONOSPACE); log.setTextSize(11); log.setPadding(0, 24, 0, 0);
+        col.addView(log);
+        svc(null); refresh();
+    }
+
+    private void mode(String m) { getSharedPreferences("vmslink", MODE_PRIVATE).edit().putString("modo", m).apply(); }
+
+    // Chrome tem Bluetooth no navegador; se não houver Chrome, usa o navegador padrão
+    private void openWeb(String url) {
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url)); i.setPackage("com.android.chrome");
+        try { startActivity(i); } catch (Exception e) { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
+    }
+
+    @Override
+    public void onBackPressed() { if (panel) showChooser(); else super.onBackPressed(); }
 
     private Button btn(String s, int bg, android.view.View.OnClickListener l) {
         Button b = new Button(this); b.setText(s); b.setAllCaps(false); b.setTextSize(17); b.setTextColor(Color.WHITE); b.setBackgroundColor(bg); b.setGravity(Gravity.CENTER);

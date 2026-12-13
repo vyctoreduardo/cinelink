@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
-        android:label="VMSLink Ponte"
+        android:label="VMSLink"
         android:icon="@drawable/ic_ponte"
         android:usesCleartextTraffic="true"
         android:extractNativeLibs="true"

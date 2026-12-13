@@ -34,7 +34,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, 1);
+        // Bluetooth (procurar e conectar as câmeras) e notificação da ponte
+        if (Build.VERSION.SDK_INT >= 31) requestPermissions(Build.VERSION.SDK_INT >= 33
+            ? new String[] { "android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT", "android.permission.POST_NOTIFICATIONS" }
+            : new String[] { "android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT" }, 1);
+        else requestPermissions(new String[] { "android.permission.ACCESS_FINE_LOCATION" }, 1);
         col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(40, 60, 40, 40); col.setBackgroundColor(Color.BLACK);
         ScrollView sv = new ScrollView(this); sv.addView(col); sv.setBackgroundColor(Color.BLACK);
         setContentView(sv);
@@ -54,8 +58,8 @@ public class MainActivity extends Activity {
     private void showChooser() {
         panel = false; mode("");
         title("Como este celular vai trabalhar?");
-        col.addView(btn("📷  Câmeras direto (sem ponte)", Color.rgb(47, 125, 255), v -> openWeb(WEB)));
-        note("Abre o VMSLink no Chrome e conecta as câmeras pelo Bluetooth deste celular. Atualiza sozinho e funciona sem internet depois da primeira vez.");
+        col.addView(btn("📷  Câmeras direto (sem ponte)", Color.rgb(47, 125, 255), v -> startActivity(new Intent(this, WebActivity.class))));
+        note("O VMSLink completo aqui no app, com as câmeras no Bluetooth deste celular. Atualiza sozinho pelo GitHub e funciona sem internet.");
         col.addView(btn("🔗  Ser a ponte", Color.rgb(24, 48, 90), v -> showPonte()));
         note("Liga a ponte neste celular: ATEM, outros celulares, relógio e Stream Deck se conectam a ele. As câmeras no Bluetooth deste celular também entram.");
     }
@@ -64,7 +68,7 @@ public class MainActivity extends Activity {
         panel = true; mode("ponte");
         title("Modo ponte");
         info = new TextView(this); info.setTextColor(Color.WHITE); info.setTextSize(15); info.setPadding(0, 0, 0, 20); col.addView(info);
-        col.addView(btn("Abrir o VMSLink neste celular", Color.rgb(47, 125, 255), v -> openWeb("http://localhost:9911/")));
+        col.addView(btn("Abrir o VMSLink neste celular", Color.rgb(47, 125, 255), v -> startActivity(new Intent(this, WebActivity.class).putExtra("url", "http://localhost:9911/"))));
         col.addView(btn("Atualizar agora (GitHub)", Color.rgb(24, 48, 90), v -> { svc("STOP"); h.postDelayed(() -> svc(null), 1500); }));
         col.addView(btn("Parar a ponte", Color.rgb(58, 20, 24), v -> svc("STOP")));
         col.addView(btn("◀ Trocar o modo", Color.rgb(40, 40, 40), v -> { svc("STOP"); showChooser(); }));

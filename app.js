@@ -1773,7 +1773,7 @@
   if (!navigator.bluetooth) $('nobt').hidden = false;
   if (location.hash === '#demo' && !saved.some((e) => e.kind === 'Demo')) addCam(new T.DemoCam(log, ++demoN));
   restoreCams();
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.__inAndroidApp) navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
   // recarrega uma vez quando uma versão nova do app assume
 
   // ---------- Instalar e modo do aparelho ----------

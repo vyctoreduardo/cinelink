@@ -55,7 +55,7 @@ public class PonteService extends Service {
             wifi.acquire();
             new Thread(() -> {
                 File base = new File(getFilesDir(), "vmslink");
-                try { prepare(base); } catch (Exception e) { Arq.status(this, "erro ao preparar: " + e.getMessage()); }
+                try { Arq.prepare(this, base); } catch (Exception e) { Arq.status(this, "erro ao preparar: " + e.getMessage()); }
                 Arq.status(this, "ligada");
                 int r = startNode(new String[] { "node", new File(base, "ponte/ponte.js").getAbsolutePath() }, new File(getFilesDir(), "ponte.log").getAbsolutePath());
                 Arq.status(this, "a ponte parou (código " + r + ")");
@@ -73,48 +73,4 @@ public class PonteService extends Service {
             .setContentIntent(pi).setOngoing(true).build();
     }
 
-    // 1) primeira vez (ou APK novo): copia a versão que veio dentro do APK, com as dependências
-    // 2) toda vez que liga: baixa o main do GitHub e atualiza os arquivos (sem internet, segue com o que tem)
-    private void prepare(File base) throws Exception {
-        String stamp = readAsset("bundle.txt");
-        File st = new File(getFilesDir(), "bundle.txt");
-        if (!base.exists() || !stamp.equals(Arq.readFile(st))) {
-            Arq.status(this, "instalando…");
-            try (InputStream in = getAssets().open("bundle.zip")) { unzip(in, base, false); }
-            Arq.write(st, stamp);
-        }
-        Arq.status(this, "procurando atualização no GitHub…");
-        try {
-            HttpURLConnection c = (HttpURLConnection) new URL(REPO_ZIP).openConnection();
-            c.setConnectTimeout(8000); c.setReadTimeout(20000);
-            if (c.getResponseCode() == 200) {
-                File tmp = new File(getCacheDir(), "main.zip");
-                try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(tmp)) { copy(in, out); }
-                try (InputStream in = new java.io.FileInputStream(tmp)) { unzip(in, base, true); }
-                Arq.write(new File(getFilesDir(), "atualizado.txt"), new java.text.SimpleDateFormat("dd/MM HH:mm").format(new java.util.Date()));
-            }
-        } catch (Exception e) { Arq.write(new File(getFilesDir(), "atualizado.txt"), "sem internet: usando a versão guardada"); }
-    }
-
-    private void unzip(InputStream in, File base, boolean stripTop) throws Exception {
-        try (ZipInputStream z = new ZipInputStream(in)) {
-            ZipEntry e;
-            while ((e = z.getNextEntry()) != null) {
-                String n = e.getName();
-                if (stripTop) { int i = n.indexOf('/'); if (i < 0) continue; n = n.substring(i + 1); }
-                if (n.isEmpty() || n.contains("..")) continue;
-                boolean skip = false; for (String s : SKIP) if (n.startsWith(s)) skip = true;
-                if (skip) continue;
-                File f = new File(base, n);
-                if (e.isDirectory()) { f.mkdirs(); continue; }
-                f.getParentFile().mkdirs();
-                try (OutputStream out = new FileOutputStream(f)) { copy(z, out); }
-            }
-        }
-    }
-
-    private String readAsset(String n) {
-        try (BufferedReader r = new BufferedReader(new InputStreamReader(getAssets().open(n)))) { return r.readLine().trim(); } catch (Exception e) { return "?"; }
-    }
-    private static void copy(InputStream in, OutputStream out) throws java.io.IOException { byte[] b = new byte[65536]; int k; while ((k = in.read(b)) > 0) out.write(b, 0, k); }
 }

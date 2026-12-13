@@ -25,6 +25,10 @@
   #grid{display:grid;grid-template-columns:repeat(2,30vmin);gap:3vmin}
   #grid button{height:12vmin;border-radius:6vmin;font-size:5vmin;font-weight:800;background:#0f1d38;color:#cfe0ff}
   #grid button:active,.val button:active{background:#2f7dff;color:#fff}
+  #cwT{font-size:4.6vmin;font-weight:800;color:#9ab;letter-spacing:1px;margin-top:-2vmin}
+  #cwC{width:60vmin;height:60vmin;pointer-events:auto;touch-action:none;border-radius:50%}
+  #cwY{font-size:5vmin;font-weight:800;min-width:24vmin;text-align:center;align-self:center;font-variant-numeric:tabular-nums}
+  #cwBack,#cwZero{width:12vmin;height:12vmin;border-radius:50%;font-size:5vmin;font-weight:800;background:#222;color:#ddd}
   #grid3{display:grid;grid-template-columns:repeat(3,23vmin);gap:2.6vmin}
   #grid3 button{height:11.5vmin;border-radius:6vmin;font-size:4.2vmin;font-weight:800;background:#0f1d38;color:#cfe0ff}
   #grid3 button:active{background:#2f7dff;color:#fff}
@@ -78,6 +82,11 @@
     <button data-m="sat">SAT.</button><button data-m="hue">MATIZ</button><button data-m="lmix">LUMA</button>
   </div>
   <div class="row2"><button id="corReset">RESET</button><button id="back3">◀ AJUSTES</button></div>
+</div>
+<div class="scr" id="cw">
+  <div id="cwT">GAIN</div>
+  <canvas id="cwC" width="300" height="300"></canvas>
+  <div class="row2"><button id="cwBack">◀</button><div id="cwY">Y 1.00</div><button id="cwZero">0</button></div>
 </div>
 <div class="scr" id="wheel">
   <div id="miniRec"></div>
@@ -140,7 +149,7 @@
   const hms = (sec) => [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((x) => String(x).padStart(2, '0')).join(':');
   const recTime = (s) => (s.recording && s.recT0 ? hms(Math.max(0, Math.floor((Date.now() - s.recT0) / 1000))) : '00:00:00');
 
-  function show(scr) { screen = scr; ['home', 'menu', 'cor', 'wheel'].forEach((id) => $(id).classList.toggle('on', id === scr)); if (scr !== 'wheel') { mode = ''; pend = null; } idle = Date.now(); draw(); }
+  function show(scr) { screen = scr; ['home', 'menu', 'cor', 'cw', 'wheel'].forEach((id) => $(id).classList.toggle('on', id === scr)); if (scr !== 'wheel') { mode = ''; pend = null; } idle = Date.now(); draw(); }
   function draw() {
     const c = cam(), s = c?.state || {};
     const rec = !!s.recording, bad = s.recFail || s.link === 'reconectando' || s.alarm;
@@ -160,6 +169,7 @@
   // Um passo para cima (+) ou para baixo (−) na lista do ajuste aberto
   function step(d) {
     idle = Date.now();
+    if (screen === 'cw') { const W = CW[cw.name]; const y = Math.max(W.ymin, Math.min(W.ymax, +(cw.y + d * W.ys).toFixed(3))); if (y === cw.y) { buzz(60); return; } cw.y = y; buzz(12); cwSend(); return; }
     if (screen !== 'wheel' || !mode) return; // no início e no menu o aro não muda nada
     const c = cam(); if (!c) return;
     const M = MODES[mode], s = c.state = c.state || {}, list = M.list(s);
@@ -172,7 +182,8 @@
   }
   $('chs').onclick = (e) => { const b = e.target.closest('[data-ch]'); if (!b) return; ch = +b.dataset.ch; pend = null; idle = Date.now(); draw(); buzz(15); };
   $('plus').onclick = () => step(1); $('minus').onclick = () => step(-1);
-  document.querySelectorAll('#grid [data-m], #grid3 [data-m]').forEach((b) => b.onclick = () => { pend = null; ch = 0; show('wheel'); mode = b.dataset.m; draw(); buzz(15); });
+  const WHL = ['lift', 'gamma', 'gain', 'offset'];
+  document.querySelectorAll('#grid [data-m], #grid3 [data-m]').forEach((b) => b.onclick = () => { pend = null; ch = 0; const m = b.dataset.m; if (WHL.includes(m)) { show('cw'); cwOpen(m); } else { show('wheel'); mode = m; draw(); } buzz(15); });
   $('corBtn').onclick = () => { show('cor'); buzz(15); };
   $('back3').onclick = () => { show('menu'); buzz(15); };
   $('corReset').onclick = () => {
@@ -203,6 +214,44 @@
   window.addEventListener('wheel', (e) => { e.preventDefault(); if (Date.now() - last < 70) return; last = Date.now(); step(e.deltaY > 0 ? 1 : -1); }, { passive: false });
   document.addEventListener('rotarydetent', (e) => step(e.detail?.direction === 'CW' ? 1 : -1)); // Tizen
 
+
+  // ---------- Roda de cor (igual à do app): arraste o ponto; o aro muda o Y (brilho) ----------
+  const AX = [103, 223, 343].map((d) => d * Math.PI / 180);
+  const CW = { lift: { def: 0, reach: 0.5, ymin: -1, ymax: 1, ys: 0.01 }, gamma: { def: 0, reach: 1, ymin: -2, ymax: 2, ys: 0.02 }, gain: { def: 1, reach: 1, ymin: 0, ymax: 4, ys: 0.02 }, offset: { def: 0, reach: 1, ymin: -2, ymax: 2, ys: 0.02 } };
+  const cw = { name: '', pos: [0, 0], y: 0 };
+  const rgbFromPos = (x, y, reach) => { const th = Math.atan2(y, x), m = Math.hypot(x, y) * reach; return AX.map((a) => m * Math.cos(th - a)); };
+  function posFromRgb(d, reach) { const mean = (d[0] + d[1] + d[2]) / 3; let x = 0, y = 0; AX.forEach((a, i) => { x += (d[i] - mean) * Math.cos(a); y += (d[i] - mean) * Math.sin(a); }); x /= 1.5 * reach; y /= 1.5 * reach; const r = Math.hypot(x, y); return r > 1 ? [x / r, y / r] : [x, y]; }
+  let cwBg = null;
+  function cwPaint() {
+    const cv = $('cwC'), n = cv.width, ctx = cv.getContext('2d'), R = n / 2;
+    if (!cwBg) { cwBg = ctx.createImageData(n, n); for (let py = 0; py < n; py++) for (let px = 0; px < n; px++) { const x = (px - R) / R, y = -(py - R) / R, r = Math.hypot(x, y), o = (py * n + px) * 4; if (r > 1) continue; const th = Math.atan2(y, x), sc = r * 0.55; for (let k = 0; k < 3; k++) cwBg.data[o + k] = 255 * (0.42 + sc * Math.cos(th - AX[k])); cwBg.data[o + 3] = r > 0.985 ? 255 * (1 - r) / 0.015 : 255; } }
+    ctx.putImageData(cwBg, 0, 0);
+    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(R, 10); ctx.lineTo(R, n - 10); ctx.moveTo(10, R); ctx.lineTo(n - 10, R); ctx.stroke();
+    ctx.beginPath(); ctx.arc(R, R, R * 0.5, 0, Math.PI * 2); ctx.stroke();
+    const px = R + cw.pos[0] * (R - 14), py = R - cw.pos[1] * (R - 14);
+    ctx.beginPath(); ctx.moveTo(R, R); ctx.lineTo(px, py); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(px, py, 13, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#111'; ctx.stroke();
+    $('cwY').textContent = 'Y ' + cw.y.toFixed(2);
+  }
+  function cwOpen(name) {
+    const c = cam(), s = c?.state || {}, W = CW[name]; cw.name = name;
+    const v = Array.isArray(s[name]) && s[name].length >= 4 ? s[name].map(Number) : [W.def, W.def, W.def, W.def];
+    cw.pos = posFromRgb([v[0] - W.def, v[1] - W.def, v[2] - W.def], W.reach); cw.y = v[3];
+    $('cwT').textContent = name.toUpperCase(); cwPaint();
+  }
+  function cwSend() {
+    const c = cam(); if (!c) return; const W = CW[cw.name], d = rgbFromPos(cw.pos[0], cw.pos[1], W.reach);
+    const v = [W.def + d[0], W.def + d[1], W.def + d[2], cw.y].map((x) => +x.toFixed(3));
+    (c.state = c.state || {})[cw.name] = v; cwPaint(); idle = Date.now();
+    clearTimeout(cwSend.t); cwSend.t = setTimeout(() => send({ type: 'rcmd', id: c.id, action: cw.name, args: v }), 80);
+  }
+  { const cv = $('cwC'); let drag = null, lastTap = 0;
+    cv.onpointerdown = (e) => { const now = Date.now(); if (now - lastTap < 300) { cw.pos = [0, 0]; cwSend(); buzz(30); lastTap = 0; return; } lastTap = now; cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY }; };
+    cv.onpointermove = (e) => { if (!drag) return; const size = cv.getBoundingClientRect().width / 2; let x = cw.pos[0] + (e.clientX - drag.x) / size * 0.6, y = cw.pos[1] - (e.clientY - drag.y) / size * 0.6; const r = Math.hypot(x, y); if (r > 1) { x /= r; y /= r; } cw.pos = [x, y]; drag = { x: e.clientX, y: e.clientY }; cwSend(); };
+    cv.onpointerup = cv.onpointercancel = () => { drag = null; };
+  }
+  $('cwBack').onclick = () => { show('cor'); buzz(15); };
+  $('cwZero').onclick = () => { const W = CW[cw.name]; cw.pos = [0, 0]; cw.y = W.def; cwSend(); buzz([30, 40, 30]); };
   function connect() {
     if (location.protocol === 'file:' || !location.host) { $('st').textContent = 'abra pelo endereço da ponte: http://IP-DO-NOTEBOOK:9911/relogio.html'; return; }
     ws = new WebSocket(`ws://${location.host}/atem?relogio`);

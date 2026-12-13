@@ -1109,7 +1109,7 @@
   document.querySelectorAll('#themeGrid [data-th]').forEach((b) => b.onclick = () => {
     const t = b.dataset.th; localStorage.setItem('theme', t);
     if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
-    drawTheme();
+    window.__glass?.(); drawTheme();
   });
   drawTheme();
   function drawNotif() {

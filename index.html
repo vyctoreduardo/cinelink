@@ -17,6 +17,7 @@
   .dot{width:10px;height:10px;border-radius:50%;background:#555}
   .dot.on{background:var(--ok)}
   #camName{color:var(--mut);font-size:13px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header h1,header .hbtn,#connect{white-space:nowrap;flex-shrink:0} #camName{min-width:0}
   button{font:inherit;color:var(--fg);background:#222833;border:1px solid var(--line);border-radius:10px;padding:9px 12px;cursor:pointer}
   button:active{transform:scale(.97)}
   button:disabled{opacity:.4}
@@ -349,12 +350,43 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
   .stGrid b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .stGrid .ok b{color:#2ecc71}.stGrid .bad b{color:var(--rec)}.stGrid .warn b{color:#f5a524}
 </style>
-<script>try{const t=localStorage.getItem("theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;}catch(e){}</script>
+<script>try{const t=localStorage.getItem("theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;}catch(e){}
+/* estilo vidro (liquid glass) no tema escuro */
+window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches;d.classList.toggle("gl",t==="dark"||(!t&&!m));};__glass();try{matchMedia("(prefers-color-scheme: light)").addEventListener("change",__glass)}catch(e){}</script>
+<style id="glassCss">
+  /* ---- Liquid glass (tema escuro): fundo com luzes, cartões de vidro, botões com brilho ---- */
+  html.gl{--glass:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.04) 45%,rgba(255,255,255,.07));--gEdge:rgba(255,255,255,.18);--gHi:inset 0 1px 0 rgba(255,255,255,.35);--tile:rgba(255,255,255,.08);--tileHi:rgba(255,255,255,.16);--field:rgba(255,255,255,.07);--card:rgba(20,24,40,.45);--line:rgba(255,255,255,.12);--mut:rgba(225,233,255,.62)}
+  html.gl body{background:#03050b}
+  html.gl body::before{content:"";position:fixed;inset:-25%;z-index:-1;pointer-events:none;filter:blur(70px) saturate(140%);opacity:.75;
+    background:radial-gradient(38% 34% at 18% 14%,#1d5bff 0,transparent 70%),radial-gradient(34% 30% at 88% 38%,#6a35ff 0,transparent 70%),radial-gradient(36% 32% at 30% 92%,#00b4ff 0,transparent 70%),radial-gradient(20% 18% at 86% 88%,#ff4d6d 0,transparent 70%)}
+  html.gl .card,html.gl dialog,html.gl #sheet .sheetIn,html.gl .tcbox,html.gl .stGrid>div,html.gl #health,html.gl #tcAll{background:var(--glass);border:1px solid var(--gEdge);box-shadow:var(--gHi),0 14px 36px rgba(0,0,0,.35);-webkit-backdrop-filter:blur(22px) saturate(170%);backdrop-filter:blur(22px) saturate(170%)}
+  html.gl .card{border-radius:24px}
+  html.gl .tcbox,html.gl .stGrid>div,html.gl #health,html.gl #tcAll{box-shadow:var(--gHi);border-radius:16px;-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(255,255,255,.06)}
+  html.gl dialog{border-radius:28px}
+  html.gl dialog::backdrop{background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+  html.gl #sheet .sheetIn{border-radius:26px 26px 0 0;background:rgba(14,18,32,.72)}
+  html.gl header{background:rgba(6,9,20,.55);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border-bottom:1px solid rgba(255,255,255,.1)}
+  html.gl header h1 span{background:linear-gradient(90deg,#6aa8ff,#2f7dff 45%,#9a7cff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  html.gl nav,html.gl #camBar{background:rgba(6,9,20,.35);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-bottom:1px solid rgba(255,255,255,.08)}
+  html.gl #hud{background:rgba(6,9,20,.55);-webkit-backdrop-filter:blur(22px) saturate(170%);backdrop-filter:blur(22px) saturate(170%);border-bottom:1px solid rgba(255,255,255,.1)}
+  html.gl #hud button{background:rgba(255,255,255,.07);box-shadow:var(--gHi);border-radius:12px}
+  html.gl button{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);box-shadow:var(--gHi);border-radius:14px}
+  html.gl nav button{border-radius:20px}
+  html.gl nav button.sel,html.gl #tabs button.sel{background:linear-gradient(180deg,rgba(90,150,255,.95),rgba(36,104,255,.9));color:#fff;border-color:rgba(255,255,255,.25);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 6px 18px rgba(47,125,255,.45)}
+  html.gl button.pri,html.gl .tiles button.sel{background:linear-gradient(180deg,rgba(90,150,255,.95),rgba(36,104,255,.9));color:#fff;border-color:rgba(255,255,255,.25);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 8px 22px rgba(47,125,255,.4)}
+  html.gl .chip{border-radius:20px}
+  html.gl #rec{border-radius:22px;background:linear-gradient(180deg,rgba(255,90,105,.22),rgba(255,77,90,.12));border:1px solid rgba(255,110,120,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 10px 28px rgba(255,77,90,.18)}
+  html.gl #rec.on{background:linear-gradient(180deg,rgba(255,95,110,.98),rgba(220,45,65,.95));color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 12px 34px rgba(255,77,90,.55)}
+  html.gl input.txt,html.gl input:not([type=range]):not([type=checkbox]),html.gl select,html.gl textarea{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:12px;color:var(--fg)}
+  html.gl .card.warn{background:linear-gradient(160deg,rgba(245,165,36,.2),rgba(245,165,36,.07));border-color:rgba(245,165,36,.4)}
+  html.gl #muteBar{background:rgba(245,165,36,.85);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+  @media (prefers-reduced-transparency:reduce){html.gl .card,html.gl header,html.gl #hud{-webkit-backdrop-filter:none;backdrop-filter:none;background:#0d1120}}
+</style>
 </head>
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v89</small></h1>
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v90</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button id="healthBtn" class="hbtn ok" title="Verificação">✓ OK</button>
   <button id="muteBtn" class="hbtn" title="Silenciar alarmes sonoros e voz">🔊</button>
@@ -899,10 +931,10 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="ble-android.js?v=89"></script>
-<script src="protocol.js?v=89"></script>
-<script src="outputs.js?v=89"></script>
-<script src="transports.js?v=89"></script>
-<script src="app.js?v=89"></script>
+<script src="ble-android.js?v=90"></script>
+<script src="protocol.js?v=90"></script>
+<script src="outputs.js?v=90"></script>
+<script src="transports.js?v=90"></script>
+<script src="app.js?v=90"></script>
 </body>
 </html>

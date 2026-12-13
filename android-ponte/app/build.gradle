@@ -1,0 +1,24 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.vmslink.ponte'
+    compileSdk 34
+    def ndk = System.getenv('ANDROID_NDK_LATEST_HOME') ?: System.getenv('ANDROID_NDK_HOME')
+    if (ndk) ndkPath ndk
+    defaultConfig {
+        applicationId 'com.vmslink.ponte'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+        ndk { abiFilters 'arm64-v8a' }
+        externalNativeBuild { cmake { cppFlags '-std=c++17'; arguments '-DANDROID_STL=c++_shared' } }
+    }
+    externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt' } }
+    sourceSets { main { jniLibs.srcDirs = ['../libnode/bin'] } }
+    // Assinatura: segredos PONTE_KEYSTORE_B64 / PONTE_KEY_PASS no GitHub; sem eles, chave de depuração do build
+    def ks = System.getenv('PONTE_KEYSTORE')
+    signingConfigs { rel { if (ks) { storeFile file(ks); storePassword System.getenv('PONTE_KEY_PASS'); keyAlias 'vmslink'; keyPassword System.getenv('PONTE_KEY_PASS') } } }
+    buildTypes { release { minifyEnabled false; signingConfig ks ? signingConfigs.rel : signingConfigs.debug } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    packagingOptions { jniLibs { useLegacyPackaging true } }
+}

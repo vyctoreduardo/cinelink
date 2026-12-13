@@ -21,7 +21,7 @@ const server = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]);
   if (p === '/') p = '/index.html';
   const file = path.normalize(path.join(APP_DIR, p));
-  if (!file.startsWith(APP_DIR) || file.includes(`${path.sep}ponte${path.sep}`) || file.includes(`${path.sep}wear${path.sep}`) || file.includes(`${path.sep}.git`) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
+  if (!file.startsWith(APP_DIR) || file.includes(`${path.sep}ponte${path.sep}`) || file.includes(`${path.sep}wear${path.sep}`) || file.includes(`${path.sep}android-ponte${path.sep}`) || file.includes(`${path.sep}.git`) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
   fs.createReadStream(file).pipe(res);
 });
@@ -229,7 +229,8 @@ function api(req, res) {
 }
 
 server.listen(PORT, () => {
-  const nets = Object.values(require('os').networkInterfaces()).flat().filter((n) => n && n.family === 'IPv4' && !n.internal);
+  // no Android (app da ponte) a lista de interfaces pode ser negada: segue sem ela
+  let nets = []; try { nets = Object.values(require('os').networkInterfaces()).flat().filter((n) => n && n.family === 'IPv4' && !n.internal); } catch (e) { console.log('  (não consegui listar os IPs deste aparelho; veja o IP no app)'); }
   console.log('VMSLink Ponte rodando.');
   console.log(`  Stream Deck (Companion): módulo VMSLink apontando para este computador, porta ${PORT}`);
   console.log(`  Neste computador: http://localhost:${PORT}  (Bluetooth + rede + ATEM)`);

@@ -1,0 +1,54 @@
+name: APK da ponte (Android)
+on:
+  push:
+    branches: [main]
+    paths: ['android-ponte/**', 'ponte/package.json', '.github/workflows/ponte-apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '18' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Node para Android (nodejs-mobile)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release download v18.20.4 -R nodejs-mobile/nodejs-mobile -p '*android*' -D /tmp/nm
+          cd /tmp/nm && unzip -q *.zip
+          SO=$(find /tmp/nm -path '*arm64-v8a*' -name libnode.so | head -1)
+          H=$(dirname "$(find /tmp/nm -name node.h | head -1)")
+          echo "libnode: $SO / headers: $H"
+          mkdir -p "$GITHUB_WORKSPACE/android-ponte/libnode/bin/arm64-v8a" "$GITHUB_WORKSPACE/android-ponte/libnode/include/node"
+          cp "$SO" "$GITHUB_WORKSPACE/android-ponte/libnode/bin/arm64-v8a/"
+          cp -r "$H"/. "$GITHUB_WORKSPACE/android-ponte/libnode/include/node/"
+      - name: Pacote do VMSLink que vai dentro do APK
+        run: |
+          (cd ponte && npm install --omit=dev --no-audit --no-fund)
+          mkdir -p /tmp/stage && git archive HEAD | tar -x -C /tmp/stage
+          rm -rf /tmp/stage/wear /tmp/stage/android-ponte /tmp/stage/descarga /tmp/stage/companion /tmp/stage/.github
+          cp -r ponte/node_modules /tmp/stage/ponte/
+          A=android-ponte/app/src/main/assets && mkdir -p $A
+          (cd /tmp/stage && zip -qr "$GITHUB_WORKSPACE/$A/bundle.zip" .)
+          git rev-parse --short HEAD > $A/bundle.txt
+      - name: Chave de assinatura (segredo opcional)
+        env: { KS: '${{ secrets.PONTE_KEYSTORE_B64 }}' }
+        run: if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/p.keystore"; echo "PONTE_KEYSTORE=$RUNNER_TEMP/p.keystore" >> "$GITHUB_ENV"; fi
+      - name: Gerar APK
+        env: { PONTE_KEY_PASS: '${{ secrets.PONTE_KEY_PASS }}' }
+        run: gradle -p android-ponte assembleRelease --no-daemon
+      - run: cp android-ponte/app/build/outputs/apk/release/app-release.apk VMSLink-Ponte.apk
+      - name: Publicar em Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ponte-apk
+          name: VMSLink Ponte (APK Android)
+          body: Ponte do VMSLink para celular Android. Instale uma vez; a cada vez que liga, ela baixa a versão mais nova do main.
+          files: VMSLink-Ponte.apk
+          make_latest: false

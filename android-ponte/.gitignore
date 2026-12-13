@@ -1,5 +1,6 @@
 libnode/
-app/src/main/assets/
+app/src/main/assets/bundle.zip
+app/src/main/assets/bundle.txt
 .gradle/
 build/
 app/build/

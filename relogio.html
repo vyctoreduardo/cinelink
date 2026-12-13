@@ -25,7 +25,13 @@
   #grid{display:grid;grid-template-columns:repeat(2,30vmin);gap:3vmin}
   #grid button{height:12vmin;border-radius:6vmin;font-size:5vmin;font-weight:800;background:#0f1d38;color:#cfe0ff}
   #grid button:active,.val button:active{background:#2f7dff;color:#fff}
-  #back,#back2{border-radius:6vmin;padding:2.4vmin 6vmin;font-size:4.6vmin;font-weight:800;background:#222;color:#bbb}
+  #grid3{display:grid;grid-template-columns:repeat(3,23vmin);gap:2.6vmin}
+  #grid3 button{height:11.5vmin;border-radius:6vmin;font-size:4.2vmin;font-weight:800;background:#0f1d38;color:#cfe0ff}
+  #grid3 button:active{background:#2f7dff;color:#fff}
+  .row2{display:flex;gap:3vmin}
+  #corReset{border-radius:6vmin;padding:2.4vmin 5vmin;font-size:4.4vmin;font-weight:800;background:#3a1418;color:#ff8a93}
+  #corReset.arm{background:#ff4d5a;color:#fff}
+  #back,#back2,#back3{border-radius:6vmin;padding:2.4vmin 6vmin;font-size:4.6vmin;font-weight:800;background:#222;color:#bbb}
   /* roda de um ajuste por vez */
   .val{display:flex;align-items:center;gap:3vmin}
   .val button{width:15vmin;height:15vmin;border-radius:50%;background:#18305a;color:#fff;font-size:9vmin;font-weight:700;line-height:1}
@@ -33,7 +39,7 @@
   #big small{display:block;font-size:4.6vmin;color:#9ab;letter-spacing:1px;font-weight:800}
   #big b{display:block;font-size:13vmin;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.05}
   #chs{display:flex;gap:4vmin}#chs[hidden]{display:none}
-  #chs button{width:22vmin;height:11vmin;border-radius:6vmin;font-size:5vmin;font-weight:800;background:#0f1d38;color:#9ab}
+  #chs button{width:15vmin;height:11vmin;border-radius:6vmin;font-size:5vmin;font-weight:800;background:#0f1d38;color:#9ab}
   #chs button.sel{background:#2f7dff;color:#fff}
   #hint{font-size:3.6vmin;color:#678}
   #miniRec{font-size:4.4vmin;font-weight:800;color:#ff4d5a;min-height:5vmin}
@@ -60,14 +66,22 @@
     <button data-m="iso">ISO</button><button data-m="iris">ÍRIS</button>
     <button data-m="wb">WB</button><button data-m="shut">OBTUR.</button>
     <button data-m="focus">FOCO</button><button data-m="zoom">ZOOM</button>
-    <button data-m="audio">ÁUDIO</button><button data-m="sat">COR</button>
+    <button data-m="audio">ÁUDIO</button><button id="corBtn">COR ▸</button>
   </div>
   <button id="back">◀ REC</button>
 </div>
 
+<div class="scr" id="cor">
+  <div id="grid3">
+    <button data-m="lift">LIFT</button><button data-m="gamma">GAMMA</button><button data-m="gain">GAIN</button>
+    <button data-m="offset">OFFSET</button><button data-m="ctr">CONTR.</button><button data-m="piv">PIVÔ</button>
+    <button data-m="sat">SAT.</button><button data-m="hue">MATIZ</button><button data-m="lmix">LUMA</button>
+  </div>
+  <div class="row2"><button id="corReset">RESET</button><button id="back3">◀ AJUSTES</button></div>
+</div>
 <div class="scr" id="wheel">
   <div id="miniRec"></div>
-  <div id="chs" hidden><button data-ch="0" class="sel">CH 1</button><button data-ch="1">CH 2</button></div>
+  <div id="chs" hidden></div>
   <div class="val"><button id="minus">−</button><div id="big"><small id="lbl">ISO</small><b id="v">—</b></div><button id="plus">+</button></div>
   <div id="hint">gire o aro</div>
   <button id="back2">◀ AJUSTES</button>
@@ -84,6 +98,15 @@
   const pct = (x) => Math.round(x * 100) + '%';
   // o obturador da câmera pode estar em ângulo (180°) ou em velocidade (1/50): cada um tem a sua lista e o seu comando
   const isSpeed = (s) => /^1\//.test(String(s.shutter || ''));
+  // canais Y, R, G, B → posição no pacote [r, g, b, y]
+  const CHI = [3, 0, 1, 2];
+  function lgg(key, lbl, def, min, max, st) {
+    const get = (s) => (Array.isArray(s[key]) && s[key].length >= 4 ? s[key].slice(0, 4) : [def, def, def, def]);
+    return { lbl, chips: ['Y', 'R', 'G', 'B'], back: 'cor', list: () => range(min, max, st), cur: (s) => +get(s)[CHI[ch]], fmt: (x) => (x > 0 && def === 0 ? '+' : '') + (+x).toFixed(2),
+      send: (x, s) => { const a = get(s); a[CHI[ch]] = x; return [key, a]; }, set: (s, x) => { const a = get(s); a[CHI[ch]] = x; s[key] = a; } };
+  }
+  function one(k, lbl, def, list, send, back) { return { lbl, back, list: () => list, cur: (s) => one.v(s, k, def), fmt: (x) => (+x).toFixed(2), send: (x, s) => send(s, x), set: (s, x) => { s[k] = x; } }; }
+  one.v = (s, k, def) => (s[k] != null ? +s[k] : def);
   const MODES = {
     iso: { lbl: 'ISO', list: () => ISO, cur: (s) => +s.iso || 800, fmt: String, send: (x) => ['iso', [x]], set: (s, x) => { s.iso = x; } },
     iris: { lbl: 'ÍRIS', list: () => FST, cur: (s) => +s.fstop || 2.8, fmt: (x) => 'f/' + (+x).toFixed(1), send: (x) => ['fstop', [x]], set: (s, x) => { s.fstop = x; } },
@@ -97,9 +120,15 @@
     },
     focus: { lbl: 'FOCO', list: () => PCT, cur: (s) => (s.focus != null ? +s.focus : 0.5), fmt: pct, send: (x) => ['focus', [x]], set: (s, x) => { s.focus = x; } },
     zoom: { lbl: 'ZOOM', list: () => PCT, cur: (s) => (s.zoom != null ? +s.zoom : 0), fmt: pct, send: (x) => ['zoom', [x]], set: (s, x) => { s.zoom = x; } },
-    // áudio: canal 1 e canal 2 separados (escolha CH1 / CH2 na tela)
-    audio: { lbl: 'ÁUDIO', list: () => PCT, cur: (s) => aud(s)[ch], fmt: pct, send: (x, s) => { const a = aud(s).slice(); a[ch] = x; return ['audio', a]; }, set: (s, x) => { const a = aud(s).slice(); a[ch] = x; s.wAud = a; } },
-    sat: { lbl: 'COR (SATURAÇÃO)', list: () => SAT, cur: (s) => (s.wSat != null ? s.wSat : 1), fmt: (x) => (+x).toFixed(2), send: (x) => ['hueSat', [0, x]], set: (s, x) => { s.wSat = x; } },
+    // áudio: canal 1 e canal 2 separados
+    audio: { lbl: 'ÁUDIO', chips: ['CH 1', 'CH 2'], list: () => PCT, cur: (s) => aud(s)[ch], fmt: pct, send: (x, s) => { const a = aud(s).slice(); a[ch] = x; return ['audio', a]; }, set: (s, x) => { const a = aud(s).slice(); a[ch] = x; s.wAud = a; } },
+    // cor, como no app completo: lift / gamma / gain / offset por canal (Y, R, G, B), contraste, pivô, saturação, matiz e luma mix
+    lift: lgg('lift', 'LIFT', 0, -1, 1, 0.01), gamma: lgg('gamma', 'GAMMA', 0, -2, 2, 0.02), gain: lgg('gain', 'GAIN', 1, 0, 4, 0.02), offset: lgg('offset', 'OFFSET', 0, -2, 2, 0.02),
+    ctr: one('wCtr', 'CONTRASTE', 1, range(0, 2, 0.02), (s, x) => ['contrast', [one.v(s, 'wPiv', 0.5), x]], 'cor'),
+    piv: one('wPiv', 'PIVÔ', 0.5, range(0, 1, 0.02), (s, x) => ['contrast', [x, one.v(s, 'wCtr', 1)]], 'cor'),
+    sat: one('wSat', 'SATURAÇÃO', 1, range(0, 2, 0.02), (s, x) => ['hueSat', [one.v(s, 'wHue', 0), x]], 'cor'),
+    hue: one('wHue', 'MATIZ', 0, range(-1, 1, 0.02), (s, x) => ['hueSat', [x, one.v(s, 'wSat', 1)]], 'cor'),
+    lmix: one('wLmix', 'LUMA MIX', 1, range(0, 1, 0.02), (s, x) => ['lumaMix', [x]], 'cor'),
   };
   let ch = 0; const aud = (s) => (Array.isArray(s.wAud) ? s.wAud : [0.5, 0.5]);
   const cams = new Map(); let ws = null, camId = localStorage.getItem('wCam') || '', mode = '', screen = 'home', pend = null, idle = 0;
@@ -111,7 +140,7 @@
   const hms = (sec) => [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((x) => String(x).padStart(2, '0')).join(':');
   const recTime = (s) => (s.recording && s.recT0 ? hms(Math.max(0, Math.floor((Date.now() - s.recT0) / 1000))) : '00:00:00');
 
-  function show(scr) { screen = scr; ['home', 'menu', 'wheel'].forEach((id) => $(id).classList.toggle('on', id === scr)); if (scr !== 'wheel') { mode = ''; pend = null; } idle = Date.now(); draw(); }
+  function show(scr) { screen = scr; ['home', 'menu', 'cor', 'wheel'].forEach((id) => $(id).classList.toggle('on', id === scr)); if (scr !== 'wheel') { mode = ''; pend = null; } idle = Date.now(); draw(); }
   function draw() {
     const c = cam(), s = c?.state || {};
     const rec = !!s.recording, bad = s.recFail || s.link === 'reconectando' || s.alarm;
@@ -122,8 +151,11 @@
     $('rec').textContent = rec ? '■ STOP' : '● REC';
     $('alert').textContent = s.link === 'reconectando' ? 'SEM CONEXÃO' : s.alarm ? s.alarm : s.recFail ? 'NÃO GRAVOU!' : '';
     $('miniRec').textContent = rec ? '● REC ' + recTime(s) : '';
-    $('chs').hidden = mode !== 'audio'; document.querySelectorAll('#chs button').forEach((b) => b.classList.toggle('sel', +b.dataset.ch === ch));
-    if (mode) { const M = MODES[mode]; $('lbl').textContent = mode === 'audio' ? 'ÁUDIO CH ' + (ch + 1) : M.lbl; $('v').textContent = c ? M.fmt(pend && pend.mode === mode ? pend.x : M.cur(s), s) : '—'; }
+    const M0 = mode && MODES[mode], chips = M0?.chips || [];
+    const chHtml = chips.map((t, i) => `<button data-ch="${i}" class="${i === ch ? 'sel' : ''}">${t}</button>`).join('');
+    if ($('chs').innerHTML !== chHtml) $('chs').innerHTML = chHtml; $('chs').hidden = !chips.length;
+    $('back2').textContent = M0?.back === 'cor' ? '◀ COR' : '◀ AJUSTES';
+    if (mode) { const M = MODES[mode]; $('lbl').textContent = chips.length ? M.lbl + ' ' + chips[ch] : M.lbl; $('v').textContent = c ? M.fmt(pend && pend.mode === mode ? pend.x : M.cur(s), s) : '—'; }
   }
   // Um passo para cima (+) ou para baixo (−) na lista do ajuste aberto
   function step(d) {
@@ -138,12 +170,21 @@
     clearTimeout(step.t);
     step.t = setTimeout(() => { const [a, args] = M.send(x, s); send({ type: 'rcmd', id: c.id, action: a, args }); M.set(s, x); clearTimeout(step.p); step.p = setTimeout(() => { pend = null; draw(); }, 1500); }, 90);
   }
-  document.querySelectorAll('#chs button').forEach((b) => b.onclick = () => { ch = +b.dataset.ch; pend = null; idle = Date.now(); draw(); buzz(15); });
+  $('chs').onclick = (e) => { const b = e.target.closest('[data-ch]'); if (!b) return; ch = +b.dataset.ch; pend = null; idle = Date.now(); draw(); buzz(15); };
   $('plus').onclick = () => step(1); $('minus').onclick = () => step(-1);
-  document.querySelectorAll('#grid button').forEach((b) => b.onclick = () => { mode = b.dataset.m; pend = null; show('wheel'); mode = b.dataset.m; draw(); buzz(15); });
+  document.querySelectorAll('#grid [data-m], #grid3 [data-m]').forEach((b) => b.onclick = () => { pend = null; ch = 0; show('wheel'); mode = b.dataset.m; draw(); buzz(15); });
+  $('corBtn').onclick = () => { show('cor'); buzz(15); };
+  $('back3').onclick = () => { show('menu'); buzz(15); };
+  $('corReset').onclick = () => {
+    const b = $('corReset'), c = cam(); if (!c) return;
+    if (!b.classList.contains('arm')) { b.classList.add('arm'); b.textContent = 'TOCAR DE NOVO'; buzz(30); setTimeout(() => { b.classList.remove('arm'); b.textContent = 'RESET'; }, 3000); return; }
+    send({ type: 'rcmd', id: c.id, action: 'resetColor', args: [] }); const s = c.state = c.state || {};
+    ['lift', 'gamma', 'gain', 'offset', 'wCtr', 'wPiv', 'wSat', 'wHue', 'wLmix'].forEach((k) => delete s[k]);
+    b.classList.remove('arm'); b.textContent = 'RESET ✓'; buzz([60, 60, 60]); setTimeout(() => { b.textContent = 'RESET'; }, 1500);
+  };
   $('menuBtn').onclick = () => { show('menu'); buzz(15); };
   $('back').onclick = () => { show('home'); buzz(15); };
-  $('back2').onclick = () => { show('menu'); buzz(15); };
+  $('back2').onclick = () => { show(MODES[mode]?.back || 'menu'); buzz(15); };
   $('cam').onclick = () => { const ids = [...cams.keys()]; if (ids.length < 2) return; camId = ids[(ids.indexOf(cam().id) + 1) % ids.length]; localStorage.setItem('wCam', camId); pend = null; draw(); buzz(15); };
   $('rec').onclick = () => { const c = cam(); if (!c) return; send({ type: 'rcmd', id: c.id, action: 'record', args: [!c.state?.recording] }); buzz(50); };
   // sem mexer por 10 s, volta para a tela do REC
@@ -172,7 +213,7 @@
       let d; try { d = JSON.parse(e.data); } catch (x) { return; }
       if (d.type === 'remote') {
         const old = new Map(cams); cams.clear();
-        for (const c of d.cams || []) { const o = old.get(c.id); if (o?.state) c.state = Object.assign({}, c.state, { wAud: o.state.wAud, wSat: o.state.wSat }); cams.set(c.id, c); }
+        for (const c of d.cams || []) { const o = old.get(c.id); if (o?.state) { const keep = {}; for (const k of ['wAud', 'wCtr', 'wPiv', 'wSat', 'wHue', 'wLmix']) if (o.state[k] != null) keep[k] = o.state[k]; c.state = Object.assign({}, c.state, keep); } cams.set(c.id, c); }
         if (!cams.has(camId)) camId = cams.keys().next().value || ''; $('st').textContent = cams.size ? '' : 'ponte ok, mas nenhuma câmera: abra o VMSLink no notebook (localhost:9911) e conecte a câmera'; draw();
       }
       if (d.type === 'rupd' && cams.has(d.id)) {

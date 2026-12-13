@@ -1,10 +1,10 @@
-# VMSLink Descarga (Mac)
+# VMS Log (Mac): descarga dos cartões e logger
 
 Descarrega os cartões das câmeras (CFast, SD, SSD, USB) para **1, 2, 3 ou mais HDs**, confere cada arquivo com **xxHash64**, grava o **ASC MHL** em cada cópia e monta o **logger do dia** cruzando os arquivos com o registro de REC do VMSLink. No fim, gera o relatório em **PDF e CSV**.
 
 ## Como abrir
 1. Instale o Node.js (versão LTS) em https://nodejs.org, uma vez só.
-2. Na pasta `descarga`, dê dois cliques em **Iniciar Descarga (Mac).command**. Na primeira vez o Mac pode bloquear: clique com o botão direito → **Abrir** → **Abrir**.
+2. Na pasta `descarga`, dê dois cliques em **Abrir VMS Log (Mac).command**. Na primeira vez o Mac pode bloquear: clique com o botão direito → **Abrir** → **Abrir**.
 3. O navegador abre em http://localhost:9922. Deixe a janela do Terminal aberta enquanto usa.
 
 Enquanto o app está aberto o Mac não dorme (usa o `caffeinate`).

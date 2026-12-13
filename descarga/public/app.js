@@ -1,4 +1,4 @@
-// VMSLink Descarga — interface
+// VMS Log — interface
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const gb = (n) => n >= 1e12 ? (n / 1e12).toFixed(2) + ' TB' : n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(0) + ' MB' : Math.round((n || 0) / 1e3) + ' KB';
@@ -229,8 +229,8 @@ async function poll() {
       $('pFile').textContent = p.file || '-'; $('pFiles').textContent = `${p.filesDone}/${p.filesTotal}`;
       $('pSpeed').textContent = p.speed ? (p.speed / 1e6).toFixed(0) + ' MB/s' : '-'; $('pEta').textContent = p.eta ? hms(p.eta) : '-';
       $('pQueue').textContent = s.queue.length ? `Na fila: ${s.queue.join(', ')}` : '';
-      document.title = `${pct.toFixed(0)}% · VMSLink Descarga`;
-    } else document.title = 'VMSLink Descarga';
+      document.title = `${pct.toFixed(0)}% · VMS Log`;
+    } else document.title = 'VMS Log';
     $('pErr').innerHTML = p.errors.slice(-8).map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join('') + (p.notes || []).slice(-6).map((e) => `<div class="hint y">ℹ ${esc(e)}</div>`).join('');
     if (wasBusy && !busy || (p.msg && p.msg !== lastMsg && !busy)) {
       lastMsg = p.msg;
@@ -240,7 +240,7 @@ async function poll() {
         (p.lastId && (p.lastStatus === 'incompleto' || p.lastStatus === 'erro' || p.lastStatus === 'com erros') ? ` <button class="pri" id="redoLast">Refazer o que falta</button>` : '');
       if ($('ejectLast')) $('ejectLast').onclick = ejectDone;
       if ($('redoLast')) $('redoLast').onclick = () => redo([p.lastId]);
-      if (wasBusy) { loadVolumes(); try { new Notification('VMSLink Descarga', { body: p.msg }); } catch {} }
+      if (wasBusy) { loadVolumes(); try { new Notification('VMS Log', { body: p.msg }); } catch {} }
     }
     wasBusy = busy;
   } catch {}

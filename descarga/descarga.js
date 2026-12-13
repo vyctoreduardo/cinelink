@@ -1,4 +1,4 @@
-// VMSLink Descarga — copia os cartões das câmeras para 1, 2, 3 ou mais HDs, confere cada arquivo
+// VMS Log — copia os cartões das câmeras para 1, 2, 3 ou mais HDs, confere cada arquivo
 // com xxHash64, grava ASC MHL e cruza os clips com o registro de REC do VMSLink (logger do dia).
 // Uso: node descarga.js   → abre em http://localhost:9922
 const http = require('http');
@@ -813,4 +813,4 @@ http.createServer(async (req, res) => {
   if (dir === REPORTS) h['Content-Disposition'] = `attachment; filename="${path.basename(file)}"`;
   res.writeHead(200, h);
   fs.createReadStream(file).pipe(res);
-}).listen(PORT, '127.0.0.1', () => console.log(`VMSLink Descarga v${VERSION} em http://localhost:${PORT}`));
+}).listen(PORT, '127.0.0.1', () => console.log(`VMS Log v${VERSION} em http://localhost:${PORT}`));

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VMSLink Descarga</title>
+<title>VMS Log</title>
 <style>
   /* Tema VMSLink: escuro = preto, claro = azul. Segue o sistema; dá para fixar no botão ◐ (localStorage 'theme'). */
   :root{--bg:#000;--card:#0e0e10;--line:#26262b;--fg:#f2f4f8;--mut:#9aa3b2;--acc:#2f7dff;--accTx:#fff;--tile:#17171b;--tileSel:#10264d;--in:#0a0a0c;--btn:#1c1c21;--btnHi:#2a2a31;--hover:#141418;--head:rgba(0,0,0,.92);--headFg:#f2f4f8;--brand:#2f7dff;--navSel:#2f7dff;--navSelTx:#fff;--errTx:#ff9aa2;--rec:#ff4d5a;--ok:#2fbf71;--warn:#f5a524;--ease:cubic-bezier(.2,.8,.2,1)}
@@ -86,11 +86,58 @@
   #toast.on{opacity:1}
   .steps{display:grid;grid-template-columns:1fr 1fr;gap:14px}
   @media (max-width:860px){.steps{grid-template-columns:1fr}}
+  /* ---------- Liquid glass (mesmo visual do app VMSLink) ---------- */
+  :root{--bg:#03050b;--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.14);--tile:rgba(255,255,255,.07);--tileSel:rgba(47,125,255,.22);--in:rgba(0,0,0,.28);--btn:rgba(255,255,255,.1);--btnHi:rgba(255,255,255,.18);--hover:rgba(255,255,255,.05);--mut:rgba(235,242,255,.62);
+    --gl1:rgba(255,255,255,.16);--gl2:rgba(255,255,255,.05);--glEdge:rgba(255,255,255,.22);--glHi:rgba(255,255,255,.45);--glShadow:0 20px 50px rgba(0,0,0,.45);--shine:rgba(255,255,255,.3);
+    --b1:#1d5bff;--b2:#7a3cff;--b3:#00c2ff;--b4:#ff4d6d;--bgOp:.9;--solid:#0b1020;--headGl:rgba(10,14,28,.5)}
+  @media (prefers-color-scheme: light){:root:not([data-theme=dark]){--bg:#e6eeff;--card:rgba(255,255,255,.55);--line:rgba(20,60,160,.14);--tile:rgba(255,255,255,.55);--tileSel:rgba(20,98,255,.16);--in:rgba(255,255,255,.75);--btn:rgba(255,255,255,.6);--btnHi:rgba(255,255,255,.9);--hover:rgba(20,98,255,.05);--mut:#4d5e7c;
+    --gl1:rgba(255,255,255,.75);--gl2:rgba(255,255,255,.4);--glEdge:rgba(255,255,255,.9);--glHi:rgba(255,255,255,1);--glShadow:0 18px 44px rgba(20,60,160,.16);--shine:rgba(255,255,255,.7);
+    --b1:#5d95ff;--b2:#a98bff;--b3:#5fd8ff;--b4:#ffa3b5;--bgOp:.55;--solid:#fff;--headGl:rgba(255,255,255,.45);--headFg:#0d1b33;--brand:#1462ff;--navSel:#1462ff;--navSelTx:#fff}}
+  :root[data-theme=light]{--bg:#e6eeff;--card:rgba(255,255,255,.55);--line:rgba(20,60,160,.14);--tile:rgba(255,255,255,.55);--tileSel:rgba(20,98,255,.16);--in:rgba(255,255,255,.75);--btn:rgba(255,255,255,.6);--btnHi:rgba(255,255,255,.9);--hover:rgba(20,98,255,.05);--mut:#4d5e7c;
+    --gl1:rgba(255,255,255,.75);--gl2:rgba(255,255,255,.4);--glEdge:rgba(255,255,255,.9);--glHi:rgba(255,255,255,1);--glShadow:0 18px 44px rgba(20,60,160,.16);--shine:rgba(255,255,255,.7);
+    --b1:#5d95ff;--b2:#a98bff;--b3:#5fd8ff;--b4:#ffa3b5;--bgOp:.55;--solid:#fff;--headGl:rgba(255,255,255,.45);--headFg:#0d1b33;--brand:#1462ff;--navSel:#1462ff;--navSelTx:#fff}
+  body{background:var(--bg)}
+  .bg{position:fixed;inset:-20%;z-index:-1;filter:blur(60px) saturate(140%);opacity:var(--bgOp);pointer-events:none}
+  .bg i{position:absolute;border-radius:50%;animation:float 18s var(--ease) infinite alternate}
+  .bg i:nth-child(1){width:60vmax;height:60vmax;left:-10%;top:-5%;background:radial-gradient(circle,var(--b1) 0,transparent 65%)}
+  .bg i:nth-child(2){width:55vmax;height:55vmax;right:-15%;top:20%;background:radial-gradient(circle,var(--b2) 0,transparent 65%);animation-duration:22s}
+  .bg i:nth-child(3){width:50vmax;height:50vmax;left:10%;bottom:-20%;background:radial-gradient(circle,var(--b3) 0,transparent 62%);animation-duration:26s;opacity:.7}
+  .bg i:nth-child(4){width:28vmax;height:28vmax;right:5%;bottom:5%;background:radial-gradient(circle,var(--b4) 0,transparent 65%);animation-duration:30s;opacity:.45}
+  @keyframes float{to{transform:translate3d(8vmax,-6vmax,0) scale(1.15)}}
+  @media (prefers-reduced-motion: reduce){.bg i{animation:none}}
+  .card,header,.modal .box,#toast{background:linear-gradient(160deg,var(--gl1),var(--gl2) 45%,var(--gl1));-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);
+    border:1px solid var(--glEdge);box-shadow:inset 0 1px 0 var(--glHi),var(--glShadow)}
+  .card{border-radius:26px;padding:18px 20px;position:relative}
+  .card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(120% 60% at 20% -10%,var(--shine),transparent 55%)}
+  .card>*{position:relative}
+  header{margin:12px 12px 0;border-radius:24px;top:12px;padding:10px 14px;color:var(--headFg)}
+  header h1{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:800;letter-spacing:-.2px}
+  header h1 .logo{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(160deg,var(--gl1),var(--gl2));border:1px solid var(--glEdge);box-shadow:inset 0 1px 0 var(--glHi)}
+  header h1 .logo svg{width:22px;height:22px}
+  header h1 span{color:var(--brand)}
+  nav button{border-radius:16px;padding:8px 14px}
+  nav button.sel{background:linear-gradient(180deg,rgba(90,150,255,.95),rgba(36,104,255,.92));color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 6px 18px rgba(47,125,255,.4)}
+  button{border-radius:14px;border-color:var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+  button.pri{border:0;background:linear-gradient(180deg,rgba(90,150,255,.95),rgba(36,104,255,.92));box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 10px 26px rgba(47,125,255,.42)}
+  button.big{border-radius:30px;padding:14px 26px}
+  input.txt,input[type=date],input[type=text],select.txt{border-radius:12px;border-color:var(--line)}
+  .vol,.clip,.tile{border-radius:18px;border:1px solid var(--line);box-shadow:inset 0 1px 0 var(--glHi)}
+  .vol{padding:13px 14px;transition:box-shadow .2s var(--ease),transform .2s var(--ease),background .2s var(--ease)}
+  .vol:active{transform:scale(.985)}
+  .vol.sel{box-shadow:inset 0 0 0 2px var(--acc),0 10px 26px rgba(47,125,255,.28)}
+  .vol .badge{border-radius:8px;background:linear-gradient(180deg,rgba(90,150,255,.95),rgba(36,104,255,.92));color:#fff}
+  .bar,.pbar{background:var(--in);border-color:var(--line)}
+  .bar i,.pbar i{background:linear-gradient(90deg,#6aa8ff,#2f7dff 60%,#9a7cff)}
+  th{background:var(--solid)}
+  .modal{background:rgba(3,5,11,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  .modal .box{border-radius:28px}
+  #toast{border-radius:18px}
 </style>
 </head>
 <body>
+<div class="bg"><i></i><i></i><i></i><i></i></div>
 <header>
-  <h1>VMS<span>Link</span> Descarga</h1><span class="ver" id="ver"></span>
+  <h1><span class="logo"><svg viewBox="0 0 48 48"><defs><linearGradient id="lg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#8fbaff"/><stop offset="1" stop-color="#2f7dff"/></linearGradient></defs><path fill="url(#lg)" d="M8 12h6l10 22 10-22h6L27 40h-6z"/><circle cx="38" cy="12" r="5" fill="#ff4d5a"/></svg></span>VMS <span>Log</span></h1><span class="ver" id="ver"></span>
   <nav>
     <button data-tab="desc" class="sel">Descarregar</button>
     <button data-tab="dia">Logger do dia</button>

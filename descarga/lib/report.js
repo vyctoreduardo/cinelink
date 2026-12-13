@@ -24,13 +24,13 @@ function toCsv(log) {
 
 function toPdf(log, file) {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 28, info: { Title: `Relatório de descarga ${log.project} ${log.date}`, Creator: 'VMSLink Descarga' } });
+    const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 28, info: { Title: `Relatório de descarga ${log.project} ${log.date}`, Creator: 'VMS Log' } });
     const out = fs.createWriteStream(file);
     doc.pipe(out); out.on('finish', resolve); out.on('error', reject);
     const W = doc.page.width - 56;
     const ink = '#0d1b33', mute = '#5d6b80', ok = '#0f8a6a', bad = '#c0392b', teal = '#1462ff';
 
-    doc.fillColor(teal).fontSize(9).text('VMSLINK DESCARGA', { characterSpacing: 2 });
+    doc.fillColor(teal).fontSize(9).text('VMS LOG', { characterSpacing: 2 });
     doc.fillColor(ink).fontSize(20).text(`${log.project || 'Sem projeto'} · ${log.dateBr}`);
     doc.fillColor(mute).fontSize(9).text(`Gerado em ${new Date().toLocaleString('pt-BR')} · ${log.host}`);
     doc.moveDown(0.6);

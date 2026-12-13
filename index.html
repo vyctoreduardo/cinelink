@@ -322,6 +322,17 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
   #attList .run .st{background:var(--rec);color:#fff}
   #attList .bad{background:#3a0d12}
   #attList .bad .st{background:var(--rec);color:#fff}
+  .hbtn{flex:none;border-radius:16px;padding:5px 9px;font-size:13px;font-weight:700;min-height:0}
+  .hbtn.ok{color:#2ecc71}.hbtn.warn{color:#f5a524}.hbtn.bad{background:var(--rec);color:#fff}
+  .hbtn.muted{background:#f5a524;color:#000}
+  #muteBar{background:#f5a524;color:#000;font-weight:700;font-size:13px;padding:6px 14px;display:flex;gap:10px;align-items:center;justify-content:center}
+  #muteBar[hidden]{display:none}
+  #health{background:var(--field);border-radius:8px;padding:8px 10px;margin-bottom:8px}
+  #health h3{margin:0 0 4px;font-size:11px;letter-spacing:1px;color:var(--lbl);text-transform:uppercase;display:flex;justify-content:space-between}
+  #health .it{display:flex;gap:8px;font-size:13px;padding:3px 0;align-items:flex-start}
+  #health .it i{font-style:normal;flex:none;width:18px;text-align:center}
+  #health .bad{color:var(--rec);font-weight:700}#health .warn{color:#f5a524;font-weight:600}#health .ok{color:#2ecc71}
+  #health .it small{display:block;color:var(--mut);font-weight:400}
   #tcAll{display:grid;gap:4px;text-align:left}
   #tcAll div{display:flex;justify-content:space-between;align-items:center;font:700 18px ui-monospace,Menlo,monospace}
   #tcAll div small{font:800 11px system-ui;letter-spacing:1px;color:var(--lbl)}
@@ -343,10 +354,14 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v78</small></h1>
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v79</small></h1>
   <div id="camName">nenhuma câmera</div>
+  <button id="healthBtn" class="hbtn ok" title="Verificação">✓ OK</button>
+  <button id="muteBtn" class="hbtn" title="Silenciar alarmes sonoros e voz">🔊</button>
+  <button id="aboutBtn" class="hbtn" title="Sobre o VMSLink">ⓘ</button>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
+<div id="muteBar" hidden>🔇 Som dos alarmes desligado (voz e bipes). Os avisos na tela e a vibração continuam. <button id="muteOff">Ligar o som</button></div>
 <div id="camBar"></div>
 <div id="hud">
   <button data-go="rec" data-sheet="cFps"><small>FPS</small><b id="hFps">—</b></button>
@@ -359,6 +374,16 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
 </div>
 <div id="sheet" hidden><div class="sheetBg"></div><div class="sheetIn"><div class="grab"></div><div id="sheetBody"></div>
   <div class="sheetFoot"><button id="sheetTab">Abrir a aba</button><button class="pri" id="sheetOk">Pronto</button></div></div></div>
+<dialog id="aboutDlg">
+  <h2 style="margin-top:0">VMS<span style="color:var(--acc)">Link</span> <small id="aboutVer" style="font-size:12px;color:var(--mut)"></small></h2>
+  <p>Controle e monitoramento de câmeras de cinema pelo navegador: Bluetooth, rede (REST), pela ATEM e pelo app de câmera do celular. Com registro de REC, planilha, alarmes de gravação e relógio.</p>
+  <p><b>Criado por</b> Vyctor Eduardo.</p>
+  <p class="hint"><b>Conexões:</b> Bluetooth (Web Bluetooth, Chrome/Edge/Bluefy) · Rede/REST (câmeras com firmware 8.6+ e o app de câmera do celular 3.4+) · ATEM (pela ponte, entradas SDI/HDMI) · celular e relógio pela ponte · Stream Deck (Companion) · VMSLink Descarga.</p>
+  <p class="hint"><b>Créditos:</b> protocolo de controle de câmera e REST conforme a documentação pública do fabricante; metadados do repositório aberto coral/blackmagic-camera-protocol; ponte com a biblioteca aberta atem-connection (Sofie/NRK, MIT) e ws.</p>
+  <p class="hint">App independente, sem ligação com a Blackmagic Design. Blackmagic, Pocket Cinema Camera e ATEM são marcas dos seus donos.</p>
+  <p class="hint">Código: <a href="https://github.com/vyctoreduardo/cinelink" target="_blank" rel="noopener">github.com/vyctoreduardo/cinelink</a></p>
+  <div class="row" style="justify-content:flex-end"><button class="pri" id="aboutOk">Fechar</button></div>
+</dialog>
 <dialog id="fmtDlg">
   <h3 style="margin:0 0 10px;color:var(--rec)">⚠️ Formatar cartão?</h3>
   <p id="fmtDlgTxt"></p>
@@ -415,6 +440,7 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
         <div class="tcbox" id="clipBox"><small>TEMPO DE REC</small><b id="clipDur">--:--:--</b></div>
       </div>
       <div id="statusOne" class="stGrid"></div>
+      <div id="health"></div>
       <div class="row" style="justify-content:center;margin:6px 0"><button id="tcSync">⏱ Sincronizar horário em todas as câmeras</button></div>
       <div id="recWho"></div>
       <button id="rec">● REC</button>
@@ -859,9 +885,9 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=78"></script>
-<script src="outputs.js?v=78"></script>
-<script src="transports.js?v=78"></script>
-<script src="app.js?v=78"></script>
+<script src="protocol.js?v=79"></script>
+<script src="outputs.js?v=79"></script>
+<script src="transports.js?v=79"></script>
+<script src="app.js?v=79"></script>
 </body>
 </html>

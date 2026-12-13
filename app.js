@@ -168,6 +168,7 @@
       if (k === 'recording' && v && (cam.kind !== 'Bluetooth' || cam.recRep?.on)) { cam.recFail = false; cam.alarm = ''; cam.recPress = 0; cam.recSince = Date.now(); cam.tcSeen = null; }
       if (k === 'recording' && !v && wasRec && cam.kind !== 'Remoto' && cam.kind !== 'Demo' && !(cam.userStop && Date.now() - cam.userStop < 6000) && !cam.recPress)
         setTimeout(() => recAlarm(cam, 'PAROU DE GRAVAR', 'parou de gravar sozinha. Confira se o cartão está cheio', false), 0);
+      if (k === 'timecode') cam.tcAt = Date.now();
       if (k === 'timecode' && cam.state.recording) { if (!cam.tcSeen || cam.tcSeen.v !== v) cam.tcSeen = { v, t: Date.now(), n: (cam.tcSeen?.n || 0) + 1 }; }
       if (cam === viewCam()) applyUpdate(k, v); drawCams(); publishSoon();
     };
@@ -299,7 +300,22 @@
   };
   // Bipe de alerta (3 bipes) quando a câmera não confirma a gravação
   let actx = null;
+  // Silêncio: corta bipes e voz; tela e vibração continuam
+  let muted = localStorage.getItem('mute') === '1';
+  try { const sp = speechSynthesis.speak.bind(speechSynthesis); speechSynthesis.speak = (u) => { if (!muted) sp(u); }; } catch {}
+  function setMute(on) {
+    muted = !!on; localStorage.setItem('mute', muted ? '1' : '0');
+    if (muted) try { speechSynthesis.cancel(); } catch {}
+    $('muteBtn').textContent = muted ? '🔇' : '🔊'; $('muteBtn').classList.toggle('muted', muted); $('muteBar').hidden = !muted;
+  }
+  $('muteBtn').onclick = () => setMute(!muted); $('muteOff').onclick = () => setMute(false); setTimeout(() => setMute(muted), 0);
+  // o navegador só libera o som depois de um toque
+  addEventListener('pointerdown', () => { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state !== 'running') actx.resume(); } catch {} }, true);
+  // Sobre
+  $('aboutBtn').onclick = () => { $('aboutVer').textContent = $('ver').textContent; $('aboutDlg').showModal(); };
+  $('aboutOk').onclick = () => $('aboutDlg').close();
   function recBeep() {
+    if (muted) return;
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
       [0, 0.25, 0.5].forEach((t) => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; g.gain.value = 0.25; o.connect(g); g.connect(actx.destination); o.start(actx.currentTime + t); o.stop(actx.currentTime + t + 0.15); });
@@ -1531,6 +1547,75 @@
   }
   // cartão e tempo restante (rede): atualiza a cada 10 s
   setInterval(() => { for (const c of state.cams) if (c.kind === 'Rede' || c.kind === 'Demo') c.do('mediaList')?.catch?.(() => {}); }, 10000);
+  // ---------- Verificação: tudo que dá para saber que está errado ----------
+  let wake = null, wakeErr = '', hiddenAt = 0, lastHidden = null;
+  async function keepAwake() {
+    if (!('wakeLock' in navigator)) { wakeErr = 'sem suporte'; return; }
+    if (wake || document.visibilityState !== 'visible' || !state.cams.length) return;
+    try { wake = await navigator.wakeLock.request('screen'); wakeErr = ''; wake.addEventListener('release', () => { wake = null; }); } catch (e) { wakeErr = e.message || 'negado'; }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    if (hiddenAt && state.cams.some((c) => c.state?.recording)) { const d = Math.round((Date.now() - hiddenAt) / 1000); if (d >= 3) { lastHidden = { d, t: Date.now() }; toast(`O app ficou ${d} s em segundo plano durante o REC. Confira as câmeras.`, true); } }
+    hiddenAt = 0; keepAwake();
+  });
+  setInterval(keepAwake, 5000);
+  const tcSec = (tc) => { const m = String(tc || '').match(/(\d+):(\d+):(\d+)[:;.](\d+)/); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] + (+m[4]) / 30 : null; };
+  function checks() {
+    const L = [], now = Date.now(), add = (lvl, txt, sub = '') => L.push({ lvl, txt, sub });
+    const cams = state.cams;
+    if (!cams.length) add('warn', 'Nenhuma câmera conectada', navigator.bluetooth ? 'Toque em + Câmera.' : 'Este navegador não tem Bluetooth; use Rede, ATEM ou o Chrome.');
+    const anyRec = cams.some((c) => c.state?.recording);
+    for (const c of cams) {
+      const n = camLbl(c), st = c.state || {};
+      if (c.reconnecting) add('bad', `${n}: sem conexão`, 'Tentando reconectar. Os comandos não chegam.');
+      else if (c.lastRx && now - c.lastRx > 5000 && c.kind !== 'Demo') add('bad', `${n}: não responde há ${Math.round((now - c.lastRx) / 1000)} s`, 'Câmera desligada, longe ou Bluetooth ocupado por outro aparelho?');
+      if (c.alarm) add('bad', `${n}: ${c.alarm}`, 'Confira a câmera e o cartão.');
+      else if (c.recFail) add('bad', `${n}: REC não confirmado`, 'Ela não confirmou que começou a gravar.');
+      if (c.noCard) add('bad', `${n}: sem cartão`);
+      if (anyRec && !st.recording && state.target === 'all' && !c.alarm && c.kind !== 'Remoto') add('bad', `${n}: NÃO está gravando`, 'Outras câmeras estão gravando.');
+      const cd = Array.isArray(st.cards) ? st.cards[0] : null;
+      if (cd?.rem != null && cd.rem < 600) add('bad', `${n}: cartão acaba em ${Math.floor(cd.rem / 60)} min`);
+      else if (cd?.rem != null && cd.rem < 1800) add('warn', `${n}: cartão com ${Math.floor(cd.rem / 60)} min livres`);
+      else if (cd?.free != null && cd.free < 2e9) add('warn', `${n}: cartão quase cheio`);
+      const b = st.battery;
+      if (b?.pct != null && b.pct <= 100) { if (b.pct <= 10) add('bad', `${n}: bateria ${b.pct}%`, 'Troque a bateria antes de gravar.'); else if (b.pct <= 20) add('warn', `${n}: bateria ${b.pct}%`); }
+      if (c.needRestore) add('warn', `${n}: reconectou`, 'A câmera pode ter voltado ao padrão. Toque em Reaplicar ajustes.');
+      if (typeof tallyOf === 'function' && tallyOf(c) === 'pgm' && !st.recording && c.kind !== 'Remoto') add('warn', `${n}: no ar sem gravar`);
+    }
+    // timecodes desencontrados entre as câmeras
+    const live = cams.filter((c) => c.tcAt && now - c.tcAt < 3000 && tcSec(c.state?.timecode) != null);
+    if (live.length > 1) {
+      const t = live.map((c) => tcSec(c.state.timecode) + (now - c.tcAt) / 1000), diff = Math.max(...t) - Math.min(...t);
+      if (diff > 1 && diff < 86000) add('warn', `Timecodes diferentes entre as câmeras (${diff.toFixed(1)} s)`, 'Toque em Sincronizar horário e deixe as câmeras em Free Run.');
+    }
+    // aparelho e navegador
+    if (muted) add('warn', 'Som dos alarmes desligado', 'Toque em 🔇 para ligar.');
+    if (!muted && (!actx || actx.state !== 'running')) add('warn', 'Som ainda não liberado', 'Toque uma vez em qualquer lugar da tela.');
+    if (cams.length && !wake) add('warn', 'A tela pode apagar', wakeErr === 'sem suporte' ? 'Este navegador não mantém a tela acesa: desligue o bloqueio automático.' : 'Com a tela apagada, os alarmes atrasam. Mantenha o app aberto.');
+    if (lastHidden && now - lastHidden.t < 300000) add('warn', `O app ficou ${lastHidden.d} s em segundo plano durante o REC`, 'Nesse tempo os alertas podem ter atrasado.');
+    const wantBridge = location.port === '9911' || !!localStorage.getItem('atemIp') || cams.some((c) => c.kind === 'ATEM' || c.kind === 'Remoto');
+    if (wantBridge && !(typeof atem !== 'undefined' && atem.ws?.readyState === 1)) add('bad', 'Ponte desconectada', 'ATEM, celular, relógio e Stream Deck param. Abra a ponte no notebook.');
+    if (typeof atem !== 'undefined' && atem.data && atem.data.atemIp && !atem.data.connected) add('warn', 'ATEM não conectada', 'Confira o IP da ATEM e o cabo de rede.');
+    // planilha
+    const url = $('sheetUrl')?.value.trim();
+    if (url && !navigator.onLine) add('warn', 'Sem internet', 'Os RECs ficam guardados e vão para a planilha quando voltar.');
+    if (typeof outbox !== 'undefined' && outbox.length) add('warn', `${outbox.length} linha(s) esperando para ir à planilha`);
+    if (!url) add('info', 'Planilha não configurada', 'O registro de REC fica só neste aparelho.');
+    if (!activeProject()) add('info', 'Projeto não escolhido', 'Escolha em Registro REC.');
+    return L;
+  }
+  let lastHealthSig = '';
+  function drawHealth() {
+    const L = checks(), bad = L.filter((x) => x.lvl === 'bad').length, warn = L.filter((x) => x.lvl === 'warn').length;
+    const hb = $('healthBtn'); hb.className = 'hbtn ' + (bad ? 'bad' : warn ? 'warn' : 'ok'); hb.textContent = bad ? `✕ ${bad}` : warn ? `⚠ ${warn}` : '✓ OK';
+    const ic = { bad: '✕', warn: '⚠', info: 'ⓘ', ok: '✓' };
+    const okLine = state.cams.length && !bad && !warn ? `<div class="it ok"><i>✓</i><span>Tudo certo: ${state.cams.length} câmera(s) respondendo${state.cams.some((c) => c.state?.recording) ? ', gravando' : ''}.</span></div>` : '';
+    const html = `<h3><span>Verificação</span><span>${bad ? bad + ' problema(s)' : warn ? warn + ' aviso(s)' : 'tudo ok'}</span></h3>` + okLine + L.map((x) => `<div class="it ${x.lvl}"><i>${ic[x.lvl]}</i><span>${x.txt}${x.sub ? `<small>${x.sub}</small>` : ''}</span></div>`).join('');
+    if (html !== lastHealthSig) { lastHealthSig = html; $('health').innerHTML = html; }
+  }
+  $('healthBtn').onclick = () => { goTab('main'); setTimeout(() => $('health').scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); };
+  setInterval(drawHealth, 1000); setTimeout(drawHealth, 300);
   function syncHud() {
     const c = viewCam(), st = c?.state || {};
     $('hFps').textContent = st.fps || '—';

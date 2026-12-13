@@ -32,11 +32,14 @@
   #big{min-width:40vmin;text-align:center}
   #big small{display:block;font-size:4.6vmin;color:#9ab;letter-spacing:1px;font-weight:800}
   #big b{display:block;font-size:13vmin;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.05}
+  #chs{display:flex;gap:4vmin}#chs[hidden]{display:none}
+  #chs button{width:22vmin;height:11vmin;border-radius:6vmin;font-size:5vmin;font-weight:800;background:#0f1d38;color:#9ab}
+  #chs button.sel{background:#2f7dff;color:#fff}
   #hint{font-size:3.6vmin;color:#678}
   #miniRec{font-size:4.4vmin;font-weight:800;color:#ff4d5a;min-height:5vmin}
   body.bad .scr.on{animation:pis .8s infinite alternate}
   @keyframes pis{to{background:#4a0c12}}
-  #st{position:fixed;bottom:3vmin;left:0;right:0;text-align:center;font-size:3.4vmin;color:#567;z-index:2;pointer-events:none}
+  #st{position:fixed;bottom:4vmin;left:14vmin;right:14vmin;text-align:center;font-size:3.4vmin;color:#567;z-index:2;pointer-events:none}
 </style>
 </head>
 <body>
@@ -64,6 +67,7 @@
 
 <div class="scr" id="wheel">
   <div id="miniRec"></div>
+  <div id="chs" hidden><button data-ch="0" class="sel">CH 1</button><button data-ch="1">CH 2</button></div>
   <div class="val"><button id="minus">−</button><div id="big"><small id="lbl">ISO</small><b id="v">—</b></div><button id="plus">+</button></div>
   <div id="hint">gire o aro</div>
   <button id="back2">◀ AJUSTES</button>
@@ -93,9 +97,11 @@
     },
     focus: { lbl: 'FOCO', list: () => PCT, cur: (s) => (s.focus != null ? +s.focus : 0.5), fmt: pct, send: (x) => ['focus', [x]], set: (s, x) => { s.focus = x; } },
     zoom: { lbl: 'ZOOM', list: () => PCT, cur: (s) => (s.zoom != null ? +s.zoom : 0), fmt: pct, send: (x) => ['zoom', [x]], set: (s, x) => { s.zoom = x; } },
-    audio: { lbl: 'ÁUDIO', list: () => PCT, cur: (s) => (s.wAud != null ? s.wAud : 0.5), fmt: pct, send: (x) => ['audio', [x, x]], set: (s, x) => { s.wAud = x; } },
+    // áudio: canal 1 e canal 2 separados (escolha CH1 / CH2 na tela)
+    audio: { lbl: 'ÁUDIO', list: () => PCT, cur: (s) => aud(s)[ch], fmt: pct, send: (x, s) => { const a = aud(s).slice(); a[ch] = x; return ['audio', a]; }, set: (s, x) => { const a = aud(s).slice(); a[ch] = x; s.wAud = a; } },
     sat: { lbl: 'COR (SATURAÇÃO)', list: () => SAT, cur: (s) => (s.wSat != null ? s.wSat : 1), fmt: (x) => (+x).toFixed(2), send: (x) => ['hueSat', [0, x]], set: (s, x) => { s.wSat = x; } },
   };
+  let ch = 0; const aud = (s) => (Array.isArray(s.wAud) ? s.wAud : [0.5, 0.5]);
   const cams = new Map(); let ws = null, camId = localStorage.getItem('wCam') || '', mode = '', screen = 'home', pend = null, idle = 0;
   const $ = (id) => document.getElementById(id);
   const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
@@ -116,7 +122,8 @@
     $('rec').textContent = rec ? '■ STOP' : '● REC';
     $('alert').textContent = s.link === 'reconectando' ? 'SEM CONEXÃO' : s.alarm ? s.alarm : s.recFail ? 'NÃO GRAVOU!' : '';
     $('miniRec').textContent = rec ? '● REC ' + recTime(s) : '';
-    if (mode) { const M = MODES[mode]; $('lbl').textContent = M.lbl; $('v').textContent = c ? M.fmt(pend && pend.mode === mode ? pend.x : M.cur(s), s) : '—'; }
+    $('chs').hidden = mode !== 'audio'; document.querySelectorAll('#chs button').forEach((b) => b.classList.toggle('sel', +b.dataset.ch === ch));
+    if (mode) { const M = MODES[mode]; $('lbl').textContent = mode === 'audio' ? 'ÁUDIO CH ' + (ch + 1) : M.lbl; $('v').textContent = c ? M.fmt(pend && pend.mode === mode ? pend.x : M.cur(s), s) : '—'; }
   }
   // Um passo para cima (+) ou para baixo (−) na lista do ajuste aberto
   function step(d) {
@@ -131,6 +138,7 @@
     clearTimeout(step.t);
     step.t = setTimeout(() => { const [a, args] = M.send(x, s); send({ type: 'rcmd', id: c.id, action: a, args }); M.set(s, x); clearTimeout(step.p); step.p = setTimeout(() => { pend = null; draw(); }, 1500); }, 90);
   }
+  document.querySelectorAll('#chs button').forEach((b) => b.onclick = () => { ch = +b.dataset.ch; pend = null; idle = Date.now(); draw(); buzz(15); });
   $('plus').onclick = () => step(1); $('minus').onclick = () => step(-1);
   document.querySelectorAll('#grid button').forEach((b) => b.onclick = () => { mode = b.dataset.m; pend = null; show('wheel'); mode = b.dataset.m; draw(); buzz(15); });
   $('menuBtn').onclick = () => { show('menu'); buzz(15); };
@@ -155,15 +163,17 @@
   document.addEventListener('rotarydetent', (e) => step(e.detail?.direction === 'CW' ? 1 : -1)); // Tizen
 
   function connect() {
-    ws = new WebSocket(`ws://${location.host}/atem`);
-    ws.onopen = () => { $('st').textContent = ''; };
-    ws.onclose = () => { $('st').textContent = 'sem ponte, tentando…'; buzz([300, 100, 300]); setTimeout(connect, 3000); };
+    if (location.protocol === 'file:' || !location.host) { $('st').textContent = 'abra pelo endereço da ponte: http://IP-DO-NOTEBOOK:9911/relogio.html'; return; }
+    ws = new WebSocket(`ws://${location.host}/atem?relogio`);
+    $('st').textContent = 'conectando em ' + location.host + '…';
+    ws.onopen = () => { $('st').textContent = 'ponte ok · ' + location.host; setTimeout(() => { if (!cams.size) $('st').textContent = 'ponte ok, mas nenhuma câmera: abra o VMSLink no notebook (localhost:9911) e conecte a câmera'; }, 2500); };
+    ws.onclose = () => { $('st').textContent = 'sem ponte em ' + location.host + ', tentando…'; buzz([300, 100, 300]); setTimeout(connect, 3000); };
     ws.onmessage = (e) => {
       let d; try { d = JSON.parse(e.data); } catch (x) { return; }
       if (d.type === 'remote') {
         const old = new Map(cams); cams.clear();
         for (const c of d.cams || []) { const o = old.get(c.id); if (o?.state) c.state = Object.assign({}, c.state, { wAud: o.state.wAud, wSat: o.state.wSat }); cams.set(c.id, c); }
-        if (!cams.has(camId)) camId = cams.keys().next().value || ''; draw();
+        if (!cams.has(camId)) camId = cams.keys().next().value || ''; $('st').textContent = cams.size ? '' : 'ponte ok, mas nenhuma câmera: abra o VMSLink no notebook (localhost:9911) e conecte a câmera'; draw();
       }
       if (d.type === 'rupd' && cams.has(d.id)) {
         const c = cams.get(d.id), s = c.state = c.state || {};

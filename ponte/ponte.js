@@ -17,6 +17,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 const server = http.createServer((req, res) => {
   if (req.url.startsWith('/api/')) return api(req, res);
   if (req.url.startsWith('/rest/')) return restProxy(req, res);
+  if (req.url.split('?')[0] === '/ping') { console.log(`[TESTE] ${req.socket.remoteAddress} abriu /ping: a rede até a ponte funciona`); res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('VMSLink Ponte OK. Agora abra /relogio.html neste mesmo endereço.'); return; }
   let p = decodeURIComponent(req.url.split('?')[0]);
   if (p === '/') p = '/index.html';
   const file = path.normalize(path.join(APP_DIR, p));
@@ -142,7 +143,8 @@ function remoteListFor(ws) {
 function broadcastRemote() { for (const c of wss.clients) if (c.readyState === 1) c.send(remoteListFor(c)); }
 function others(ws, msg) { const s = JSON.stringify(msg); for (const c of wss.clients) if (c !== ws && c.readyState === 1) c.send(s); }
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  { const ip = String(req?.socket?.remoteAddress || '').replace(/^::ffff:/, ''), ua = String(req?.headers['user-agent'] || ''), ref = String(req?.headers.referer || ''); console.log(`[CONECTOU] ${ip} · ${/relogio/.test(ref + String(req?.url || '')) ? 'relógio' : /Mobile|Android|iPhone/.test(ua) ? 'celular' : 'navegador'} · ${shares.size} aparelho(s) compartilhando câmera`); }
   ws.send(JSON.stringify(tally));
   ws.send(remoteListFor(ws));
   if (lastCtx) ws.send(JSON.stringify(lastCtx));
@@ -231,6 +233,6 @@ server.listen(PORT, () => {
   console.log('VMSLink Ponte rodando.');
   console.log(`  Stream Deck (Companion): módulo VMSLink apontando para este computador, porta ${PORT}`);
   console.log(`  Neste computador: http://localhost:${PORT}  (Bluetooth + rede + ATEM)`);
-  for (const n of nets) console.log(`  Outros aparelhos:  http://${n.address}:${PORT}  (rede + ATEM, sem Bluetooth)`);
+  for (const n of nets) console.log(`  Outros aparelhos:  http://${n.address}:${PORT}  (rede + ATEM, sem Bluetooth)\n  Relógio:           http://${n.address}:${PORT}/relogio.html   (teste: http://${n.address}:${PORT}/ping)`);
   if (cfg.atemIp) connectAtem(cfg.atemIp); else console.log('Informe o IP da ATEM no app (aba ATEM) ou rode: node ponte.js 192.168.10.240');
 });

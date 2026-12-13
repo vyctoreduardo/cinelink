@@ -249,7 +249,9 @@
     constructor(host, log) {
       this.kind = 'Rede'; this.log = log; this.onUpdate = () => {}; this.onClose = () => {};
       this.host = host.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-      this.base = 'http://' + this.host + '/control/api/v1';
+      // aberto pela ponte (porta 9911): passa pela ponte, sem CORS nem bloqueio de http
+      this.viaBridge = typeof location !== 'undefined' && /^https?:$/.test(location.protocol) && location.port === '9911';
+      this.base = this.viaBridge ? `${location.origin}/rest/${encodeURIComponent(this.host)}/control/api/v1` : 'http://' + this.host + '/control/api/v1';
       this.name = this.host.replace(/\.local$/, '').replace(/-/g, ' ');
       this.display = 'LCD';
     }
@@ -290,7 +292,7 @@
     }
     openSocket() {
       try {
-        const ws = new WebSocket('ws://' + this.host + '/control/api/v1/event/websocket');
+        const ws = new WebSocket(this.viaBridge ? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/restws/${encodeURIComponent(this.host)}/control/api/v1/event/websocket` : 'ws://' + this.host + '/control/api/v1/event/websocket');
         this.ws = ws;
         ws.onopen = () => ws.send(JSON.stringify({ type: 'request', data: { action: 'subscribe', properties: [
           '/transports/0/record', '/transports/0/timecode', '/slates/nextClip', '/lens/focus', '/lens/iris', '/lens/zoom', '/video/iso', '/video/gain', '/video/whiteBalance',

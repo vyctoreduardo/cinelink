@@ -343,7 +343,7 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v77</small></h1>
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v78</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
@@ -372,6 +372,10 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
   <p class="hint">Pocket 4K/6K, Cinema Camera, URSA. Na câmera: Setup → Bluetooth ligado. Digite o PIN que aparecer na tela dela.</p>
   <div class="row"><input id="hostIn" placeholder="ex.: Pocket-6K.local ou 192.168.0.20" autocapitalize="off" autocorrect="off"><button id="addNet">Rede</button></div>
   <p class="hint">Firmware 8.6 ou mais novo, com "Web media manager"/rede habilitado na câmera. Funciona por Wi‑Fi ou Ethernet.</p>
+  <details class="hint"><summary><b>Celular com o app Blackmagic Camera</b> (iPhone/Android 3.4 ou mais novo)</summary>
+    No celular, abra o Blackmagic Camera → Ajustes → <b>Remote Camera Control</b>: ligue, escolha "Usar este celular como: <b>Remote Camera</b>" e "Disponível para: <b>Controle e monitoramento</b>". Em <b>Network Access</b>, ligue <b>Enable HTTP Server</b> e anote o IP mostrado. Digite esse IP acima (com <code>:porta</code> se o app mostrar uma) e toque em <b>Rede</b>. O app precisa ficar aberto no celular.<br>
+    Use o VMSLink aberto pela ponte (<code>http://localhost:9911</code> ou <code>http://IP:9911</code>): assim o navegador não bloqueia a conexão.
+  </details>
   <p class="hint warn" id="mixWarn" hidden>Atenção: aberto por HTTPS, o navegador bloqueia acesso à câmera pela rede. Para usar Rede, abra o app pelo arquivo no computador (index.html) ou pelo endereço http.</p>
   <div class="row"><select id="atemCamN" class="sel"></select><button id="addAtem">Pela ATEM (SDI/HDMI)</button></div>
   <p class="hint" id="atemAddInfo"></p>
@@ -855,9 +859,9 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="protocol.js?v=77"></script>
-<script src="outputs.js?v=77"></script>
-<script src="transports.js?v=77"></script>
-<script src="app.js?v=77"></script>
+<script src="protocol.js?v=78"></script>
+<script src="outputs.js?v=78"></script>
+<script src="transports.js?v=78"></script>
+<script src="app.js?v=78"></script>
 </body>
 </html>

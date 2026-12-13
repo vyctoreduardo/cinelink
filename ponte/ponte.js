@@ -4,7 +4,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { WebSocketServer } = require('ws');
+const { WebSocketServer, WebSocket } = require('ws');
 const { Atem, Commands } = require('atem-connection');
 
 const PORT = +process.env.PORT || 9911;
@@ -16,6 +16,7 @@ if (process.argv[2]) cfg.atemIp = process.argv[2];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.json': 'application/json' };
 const server = http.createServer((req, res) => {
   if (req.url.startsWith('/api/')) return api(req, res);
+  if (req.url.startsWith('/rest/')) return restProxy(req, res);
   let p = decodeURIComponent(req.url.split('?')[0]);
   if (p === '/') p = '/index.html';
   const file = path.normalize(path.join(APP_DIR, p));
@@ -24,7 +25,42 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 
-const wss = new WebSocketServer({ server, path: '/atem' });
+const wss = new WebSocketServer({ noServer: true });
+// Proxy da REST de câmeras e do app Blackmagic Camera no celular: evita CORS e "mixed content" no navegador
+// /rest/<ip[:porta]>/control/api/v1/...  e  ws /restws/<ip[:porta]>/control/api/v1/event/websocket
+const LAN = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|127\.|localhost\b|[a-z0-9-]+\.local\b)/i;
+function restTarget(url, pre) {
+  const m = url.match(new RegExp('^/' + pre + '/([^/]+)(/control/api/v1/.*)$'));
+  if (!m) return null; const host = decodeURIComponent(m[1]);
+  if (!LAN.test(host) || !/^[a-z0-9.:-]+$/i.test(host)) return null;
+  return { host, path: m[2] };
+}
+function restProxy(req, res) {
+  const t = restTarget(req.url, 'rest');
+  if (!t) { res.writeHead(400); res.end('destino inválido'); return; }
+  const [hn, port] = t.host.split(':');
+  const up = http.request({ host: hn, port: +port || 80, path: t.path, method: req.method, headers: { 'Content-Type': req.headers['content-type'] || 'application/json' }, timeout: 8000 }, (r) => {
+    res.writeHead(r.statusCode || 502, { 'Content-Type': r.headers['content-type'] || 'application/json', 'Cache-Control': 'no-store' }); r.pipe(res);
+  });
+  up.on('timeout', () => up.destroy(new Error('tempo esgotado')));
+  up.on('error', (e) => { if (!res.headersSent) res.writeHead(502); res.end(JSON.stringify({ error: e.message })); });
+  req.pipe(up);
+}
+const restWss = new WebSocketServer({ noServer: true });
+server.on('upgrade', (req, socket, head) => {
+  const p = req.url.split('?')[0];
+  if (p === '/atem') return wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  const t = restTarget(p, 'restws');
+  if (!t) { socket.destroy(); return; }
+  restWss.handleUpgrade(req, socket, head, (client) => {
+    const cam = new WebSocket('ws://' + t.host + t.path); const q = [];
+    cam.on('open', () => { for (const m of q.splice(0)) cam.send(m); });
+    cam.on('message', (d) => { if (client.readyState === 1) client.send(d.toString()); });
+    client.on('message', (d) => { if (cam.readyState === 1) cam.send(d.toString()); else q.push(d.toString()); });
+    const end = () => { try { cam.close(); } catch {} try { client.close(); } catch {} };
+    cam.on('close', end); cam.on('error', end); client.on('close', end); client.on('error', end);
+  });
+});
 let atem = null;
 let tally = { type: 'tally', connected: false, atemIp: cfg.atemIp || '', model: '', program: [], preview: [], inputs: {} };
 

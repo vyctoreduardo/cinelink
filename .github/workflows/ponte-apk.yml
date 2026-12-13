@@ -20,6 +20,7 @@ jobs:
       - name: Node para Android (nodejs-mobile)
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
+          exec > >(tee -a /tmp/build.log) 2>&1
           gh release download v18.20.4 -R nodejs-mobile/nodejs-mobile -p '*android*' -D /tmp/nm
           cd /tmp/nm && unzip -q *.zip
           SO=$(find /tmp/nm -path '*arm64-v8a*' -name libnode.so | head -1)
@@ -30,6 +31,7 @@ jobs:
           cp -r "$H"/. "$GITHUB_WORKSPACE/android-ponte/libnode/include/node/"
       - name: Pacote do VMSLink que vai dentro do APK
         run: |
+          exec > >(tee -a /tmp/build.log) 2>&1
           (cd ponte && npm install --omit=dev --no-audit --no-fund)
           mkdir -p /tmp/stage && git archive HEAD | tar -x -C /tmp/stage
           rm -rf /tmp/stage/wear /tmp/stage/android-ponte /tmp/stage/descarga /tmp/stage/companion /tmp/stage/.github
@@ -42,7 +44,10 @@ jobs:
         run: if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/p.keystore"; echo "PONTE_KEYSTORE=$RUNNER_TEMP/p.keystore" >> "$GITHUB_ENV"; fi
       - name: Gerar APK
         env: { PONTE_KEY_PASS: '${{ secrets.PONTE_KEY_PASS }}' }
-        run: gradle -p android-ponte assembleRelease --no-daemon
+        run: |
+          set -o pipefail
+          echo "NDK: $ANDROID_NDK_LATEST_HOME $ANDROID_NDK_HOME" | tee -a /tmp/build.log
+          gradle -p android-ponte assembleRelease --no-daemon --stacktrace 2>&1 | tee -a /tmp/build.log
       - run: cp android-ponte/app/build/outputs/apk/release/app-release.apk VMSLink-Ponte.apk
       - name: Publicar em Releases
         uses: softprops/action-gh-release@v2
@@ -52,3 +57,13 @@ jobs:
           body: Ponte do VMSLink para celular Android. Instale uma vez; a cada vez que liga, ela baixa a versão mais nova do main.
           files: VMSLink-Ponte.apk
           make_latest: false
+      - name: Registro do erro (para diagnóstico)
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ponte-apk-log
+          name: Registro do build da ponte
+          body: Registro do último build que falhou.
+          files: /tmp/build.log
+          make_latest: false
+          prerelease: true

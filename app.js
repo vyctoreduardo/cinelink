@@ -1363,7 +1363,7 @@
     if (on) cam.curAtt = addAtt(cam, 'GRAVANDO');
     else if (cam.curAtt) { const a0 = cam.curAtt; cam.curAtt = null; if (a0.status === 'GRAVANDO') a0.status = 'OK'; if (cam.recStart) a0.dur = hhmmss0(Math.round((Date.now() - cam.recStart.t) / 1000)); saveAtt(); }
     const st = cam.state || {};
-    if (on) { cam.recStart = { t: new Date(), tc: st.timecode || '', onAir: typeof tallyOf === 'function' && tallyOf(cam) === 'pgm' }; return; }
+    if (on) { cam.recStart = { t: new Date(), tc: st.timecode || '', onAir: typeof tallyOf === 'function' && tallyOf(cam) === 'pgm' }; if (cam.kind !== 'Remoto') bridgeSend({ type: 'upd', id: shareId(cam), k: 'recT0', v: Date.now() }); return; }
     const s0 = cam.recStart; if (!s0) return; cam.recStart = null;
     const t1 = new Date(), sec = Math.round((t1 - s0.t) / 1000), sl = slateOf(cam);
     const e = {

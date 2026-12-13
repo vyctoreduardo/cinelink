@@ -10,81 +10,137 @@
   #roll{position:fixed;inset:0;overflow-y:scroll;scrollbar-width:none;z-index:0}
   #roll::-webkit-scrollbar{display:none}
   #roll div{height:400000px}
-  #ui{position:fixed;inset:0;z-index:1;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.2vmin;padding:9vmin 11vmin;box-sizing:border-box}
-  #ui button,#ui .tap{pointer-events:auto}
-  #cam{font-size:6vmin;font-weight:700;color:#2f7dff;border:0;background:none;padding:0}
-  #tc{font-size:4.6vmin;color:#8aa;font-variant-numeric:tabular-nums;margin-top:-1vmin}
-  #alert{font-size:5vmin;font-weight:900;color:#ff4d5a;min-height:0}
-  .val{display:flex;align-items:center;gap:3vmin}
-  .val button{width:13vmin;height:13vmin;border-radius:50%;border:0;background:#18305a;color:#fff;font-size:8vmin;font-weight:700;line-height:1}
-  #big{min-width:38vmin;text-align:center}
-  #big small{display:block;font-size:4.4vmin;color:#9ab;letter-spacing:1px}
-  #big b{display:block;font-size:14vmin;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.05}
-  .modes{display:flex;gap:2vmin}
-  .modes button{border:0;border-radius:6vmin;padding:2.6vmin 3.6vmin;font-size:4.6vmin;font-weight:800;background:#0f1d38;color:#9ab}
-  .modes button.sel{background:#2f7dff;color:#fff}
-  #rec{width:52vmin;border:0;border-radius:10vmin;padding:3.4vmin 0;font-size:7vmin;font-weight:900;background:#3a1418;color:#ff4d5a}
+  .scr{position:fixed;inset:0;z-index:1;pointer-events:none;display:none;flex-direction:column;align-items:center;justify-content:center;gap:2.4vmin;padding:10vmin 12vmin;box-sizing:border-box}
+  .scr.on{display:flex}
+  .scr button{pointer-events:auto;border:0;font-family:inherit}
+  #cam{font-size:6.4vmin;font-weight:800;color:#2f7dff;background:none;padding:1vmin 3vmin}
+  #tc{font-size:4.6vmin;color:#8aa;font-variant-numeric:tabular-nums}
+  #alert{font-size:5.2vmin;font-weight:900;color:#ff4d5a;text-align:center}
+  #recT{font-size:12vmin;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+  body.recon #recT{color:#ff4d5a}
+  #rec{width:56vmin;border-radius:12vmin;padding:4.5vmin 0;font-size:8vmin;font-weight:900;background:#3a1418;color:#ff4d5a}
   body.recon #rec{background:#ff4d5a;color:#fff}
-  body.bad #ui{animation:pis .8s infinite alternate}
+  #menuBtn{border-radius:8vmin;padding:3vmin 7vmin;font-size:5vmin;font-weight:800;background:#18305a;color:#fff}
+  /* menu: 8 botões grandes e bem separados */
+  #grid{display:grid;grid-template-columns:repeat(2,30vmin);gap:3vmin}
+  #grid button{height:12vmin;border-radius:6vmin;font-size:5vmin;font-weight:800;background:#0f1d38;color:#cfe0ff}
+  #grid button:active,.val button:active{background:#2f7dff;color:#fff}
+  #back,#back2{border-radius:6vmin;padding:2.4vmin 6vmin;font-size:4.6vmin;font-weight:800;background:#222;color:#bbb}
+  /* roda de um ajuste por vez */
+  .val{display:flex;align-items:center;gap:3vmin}
+  .val button{width:15vmin;height:15vmin;border-radius:50%;background:#18305a;color:#fff;font-size:9vmin;font-weight:700;line-height:1}
+  #big{min-width:40vmin;text-align:center}
+  #big small{display:block;font-size:4.6vmin;color:#9ab;letter-spacing:1px;font-weight:800}
+  #big b{display:block;font-size:13vmin;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.05}
+  #hint{font-size:3.6vmin;color:#678}
+  #miniRec{font-size:4.4vmin;font-weight:800;color:#ff4d5a;min-height:5vmin}
+  body.bad .scr.on{animation:pis .8s infinite alternate}
   @keyframes pis{to{background:#4a0c12}}
   #st{position:fixed;bottom:3vmin;left:0;right:0;text-align:center;font-size:3.4vmin;color:#567;z-index:2;pointer-events:none}
 </style>
 </head>
 <body>
 <div id="roll"><div></div></div>
-<div id="ui">
-  <button id="cam" class="tap">—</button>
-  <div id="tc"></div>
+
+<!-- Início: REC e tempo de REC (é para cá que o relógio volta quando nada está selecionado) -->
+<div class="scr on" id="home">
+  <button id="cam">—</button>
   <div id="alert"></div>
-  <div class="val"><button id="minus">−</button><div id="big"><small id="lbl">ISO</small><b id="v">—</b></div><button id="plus">+</button></div>
-  <div class="modes"><button data-m="iso" class="sel">ISO</button><button data-m="iris">ÍRIS</button><button data-m="shut">OBT</button></div>
+  <div id="recT">00:00:00</div>
+  <div id="tc"></div>
   <button id="rec">● REC</button>
+  <button id="menuBtn">AJUSTES</button>
+</div>
+
+<div class="scr" id="menu">
+  <div id="grid">
+    <button data-m="iso">ISO</button><button data-m="iris">ÍRIS</button>
+    <button data-m="wb">WB</button><button data-m="shut">OBTUR.</button>
+    <button data-m="focus">FOCO</button><button data-m="zoom">ZOOM</button>
+    <button data-m="audio">ÁUDIO</button><button data-m="sat">COR</button>
+  </div>
+  <button id="back">◀ REC</button>
+</div>
+
+<div class="scr" id="wheel">
+  <div id="miniRec"></div>
+  <div class="val"><button id="minus">−</button><div id="big"><small id="lbl">ISO</small><b id="v">—</b></div><button id="plus">+</button></div>
+  <div id="hint">gire o aro</div>
+  <button id="back2">◀ AJUSTES</button>
 </div>
 <div id="st">conectando…</div>
 <script>
-  // VMSLink para relógio (Galaxy Watch Classic): aro giratório muda ISO / íris / obturador da câmera escolhida.
-  // Fala com a ponte (mesma rede do notebook que tem a câmera no Bluetooth).
+  // VMSLink para relógio (Galaxy Watch Classic). Fala com a ponte, na mesma rede do notebook que tem a câmera.
   const ISO = [100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 12800, 16000, 20000, 25600];
   const FST = [1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.5, 2.8, 3.2, 3.5, 4, 4.5, 5, 5.6, 6.3, 7.1, 8, 9, 10, 11, 13, 14, 16, 18, 20, 22];
   const ANG = [11.25, 15, 22.5, 30, 45, 60, 72, 90, 120, 144, 172.8, 180, 216, 270, 324, 360];
+  const SPD = [24, 25, 30, 48, 50, 60, 96, 100, 120, 125, 160, 200, 250, 500, 1000, 2000];
+  const range = (a, b, s) => { const r = []; for (let x = a; x <= b + 1e-9; x += s) r.push(+x.toFixed(3)); return r; };
+  const WB = range(2500, 10000, 100), PCT = range(0, 1, 0.02), SAT = range(0, 2, 0.05);
+  const pct = (x) => Math.round(x * 100) + '%';
+  // o obturador da câmera pode estar em ângulo (180°) ou em velocidade (1/50): cada um tem a sua lista e o seu comando
+  const isSpeed = (s) => /^1\//.test(String(s.shutter || ''));
   const MODES = {
-    iso: { lbl: 'ISO', list: ISO, cur: (s) => +s.iso || 800, fmt: (x) => String(x), send: (x) => ['iso', [x]] },
-    iris: { lbl: 'ÍRIS', list: FST, cur: (s) => +s.fstop || 2.8, fmt: (x) => 'f/' + (+x).toFixed(1).replace(/\.0$/, '.0'), send: (x) => ['fstop', [x]] },
-    shut: { lbl: 'OBTURADOR', list: ANG, cur: (s) => parseFloat(String(s.shutter || '180')) || 180, fmt: (x) => (x % 1 ? x : Math.round(x)) + '°', send: (x) => ['shutterAngle', [x]] },
+    iso: { lbl: 'ISO', list: () => ISO, cur: (s) => +s.iso || 800, fmt: String, send: (x) => ['iso', [x]], set: (s, x) => { s.iso = x; } },
+    iris: { lbl: 'ÍRIS', list: () => FST, cur: (s) => +s.fstop || 2.8, fmt: (x) => 'f/' + (+x).toFixed(1), send: (x) => ['fstop', [x]], set: (s, x) => { s.fstop = x; } },
+    wb: { lbl: 'WB', list: () => WB, cur: (s) => +s.wb || 5600, fmt: (x) => x + 'K', send: (x, s) => ['wb', [x, +s.tint || 0]], set: (s, x) => { s.wb = x; } },
+    shut: {
+      lbl: 'OBTURADOR', list: (s) => (isSpeed(s) ? SPD : ANG),
+      cur: (s) => { const t = String(s.shutter || '180°'); return isSpeed(s) ? +t.slice(2) || 50 : parseFloat(t) || 180; },
+      fmt: (x, s) => (isSpeed(s) ? '1/' + x : (x % 1 ? x : Math.round(x)) + '°'),
+      send: (x, s) => (isSpeed(s) ? ['shutterSpeed', [x]] : ['shutterAngle', [x]]),
+      set: (s, x) => { s.shutter = isSpeed(s) ? '1/' + x : x + '°'; },
+    },
+    focus: { lbl: 'FOCO', list: () => PCT, cur: (s) => (s.focus != null ? +s.focus : 0.5), fmt: pct, send: (x) => ['focus', [x]], set: (s, x) => { s.focus = x; } },
+    zoom: { lbl: 'ZOOM', list: () => PCT, cur: (s) => (s.zoom != null ? +s.zoom : 0), fmt: pct, send: (x) => ['zoom', [x]], set: (s, x) => { s.zoom = x; } },
+    audio: { lbl: 'ÁUDIO', list: () => PCT, cur: (s) => (s.wAud != null ? s.wAud : 0.5), fmt: pct, send: (x) => ['audio', [x, x]], set: (s, x) => { s.wAud = x; } },
+    sat: { lbl: 'COR (SATURAÇÃO)', list: () => SAT, cur: (s) => (s.wSat != null ? s.wSat : 1), fmt: (x) => (+x).toFixed(2), send: (x) => ['hueSat', [0, x]], set: (s, x) => { s.wSat = x; } },
   };
-  const cams = new Map(); let ws = null, camId = localStorage.getItem('wCam') || '', mode = localStorage.getItem('wMode') || 'iso', pend = null;
+  const cams = new Map(); let ws = null, camId = localStorage.getItem('wCam') || '', mode = '', screen = 'home', pend = null, idle = 0;
   const $ = (id) => document.getElementById(id);
   const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
   const send = (m) => { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(m)); return true; } return false; };
   const cam = () => cams.get(camId) || cams.values().next().value;
   const near = (list, x) => list.reduce((b, v, i) => (Math.abs(v - x) < Math.abs(list[b] - x) ? i : b), 0);
+  const hms = (sec) => [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((x) => String(x).padStart(2, '0')).join(':');
+  const recTime = (s) => (s.recording && s.recT0 ? hms(Math.max(0, Math.floor((Date.now() - s.recT0) / 1000))) : '00:00:00');
 
+  function show(scr) { screen = scr; ['home', 'menu', 'wheel'].forEach((id) => $(id).classList.toggle('on', id === scr)); if (scr !== 'wheel') { mode = ''; pend = null; } idle = Date.now(); draw(); }
   function draw() {
-    const c = cam(), s = c?.state || {}, M = MODES[mode];
+    const c = cam(), s = c?.state || {};
+    const rec = !!s.recording, bad = s.recFail || s.link === 'reconectando' || s.alarm;
+    document.body.classList.toggle('recon', rec); document.body.classList.toggle('bad', !!bad);
     $('cam').textContent = c ? (c.label || c.name) + (cams.size > 1 ? ' ▾' : '') : 'sem câmera';
     $('tc').textContent = s.timecode || '';
-    $('lbl').textContent = M.lbl;
-    $('v').textContent = c ? M.fmt(pend && pend.mode === mode ? pend.x : M.cur(s)) : '—';
-    document.querySelectorAll('.modes button').forEach((b) => b.classList.toggle('sel', b.dataset.m === mode));
-    const rec = !!s.recording, bad = s.recFail || s.link === 'reconectando';
-    document.body.classList.toggle('recon', rec); document.body.classList.toggle('bad', !!bad);
+    $('recT').textContent = recTime(s);
     $('rec').textContent = rec ? '■ STOP' : '● REC';
     $('alert').textContent = s.link === 'reconectando' ? 'SEM CONEXÃO' : s.alarm ? s.alarm : s.recFail ? 'NÃO GRAVOU!' : '';
+    $('miniRec').textContent = rec ? '● REC ' + recTime(s) : '';
+    if (mode) { const M = MODES[mode]; $('lbl').textContent = M.lbl; $('v').textContent = c ? M.fmt(pend && pend.mode === mode ? pend.x : M.cur(s), s) : '—'; }
   }
-  // Um passo para cima (+) ou para baixo (−) na lista do modo atual
+  // Um passo para cima (+) ou para baixo (−) na lista do ajuste aberto
   function step(d) {
+    idle = Date.now();
+    if (screen !== 'wheel' || !mode) return; // no início e no menu o aro não muda nada
     const c = cam(); if (!c) return;
-    const M = MODES[mode], s = c.state || {};
+    const M = MODES[mode], s = c.state = c.state || {}, list = M.list(s);
     const base = pend && pend.mode === mode ? pend.x : M.cur(s);
-    const i = Math.max(0, Math.min(M.list.length - 1, near(M.list, base) + d)), x = M.list[i];
+    const i = Math.max(0, Math.min(list.length - 1, near(list, base) + d)), x = list[i];
     if (x === base) { buzz(60); return; }
-    pend = { mode, x, t: Date.now() }; draw(); buzz(12);
-    clearTimeout(step.t); step.t = setTimeout(() => { const [a, args] = M.send(x); send({ type: 'rcmd', id: c.id, action: a, args }); s[a === 'fstop' ? 'fstop' : a === 'iso' ? 'iso' : 'shutter'] = a === 'shutterAngle' ? x + '°' : x; setTimeout(() => { pend = null; draw(); }, 1500); }, 90);
+    pend = { mode, x }; draw(); buzz(12);
+    clearTimeout(step.t);
+    step.t = setTimeout(() => { const [a, args] = M.send(x, s); send({ type: 'rcmd', id: c.id, action: a, args }); M.set(s, x); clearTimeout(step.p); step.p = setTimeout(() => { pend = null; draw(); }, 1500); }, 90);
   }
   $('plus').onclick = () => step(1); $('minus').onclick = () => step(-1);
-  document.querySelectorAll('.modes button').forEach((b) => b.onclick = () => { mode = b.dataset.m; localStorage.setItem('wMode', mode); pend = null; draw(); buzz(15); });
+  document.querySelectorAll('#grid button').forEach((b) => b.onclick = () => { mode = b.dataset.m; pend = null; show('wheel'); mode = b.dataset.m; draw(); buzz(15); });
+  $('menuBtn').onclick = () => { show('menu'); buzz(15); };
+  $('back').onclick = () => { show('home'); buzz(15); };
+  $('back2').onclick = () => { show('menu'); buzz(15); };
   $('cam').onclick = () => { const ids = [...cams.keys()]; if (ids.length < 2) return; camId = ids[(ids.indexOf(cam().id) + 1) % ids.length]; localStorage.setItem('wCam', camId); pend = null; draw(); buzz(15); };
   $('rec').onclick = () => { const c = cam(); if (!c) return; send({ type: 'rcmd', id: c.id, action: 'record', args: [!c.state?.recording] }); buzz(50); };
+  // sem mexer por 10 s, volta para a tela do REC
+  setInterval(() => { if (screen !== 'home' && Date.now() - idle > 10000) show('home'); else draw(); }, 500);
+  document.addEventListener('pointerdown', () => { idle = Date.now(); }, true);
 
   // Aro giratório: no navegador do Wear OS chega como rolagem (scroll) ou roda (wheel). Sentido horário = +.
   const roll = $('roll'); let last = 0, acc = 0;
@@ -96,8 +152,7 @@
     if (Math.abs(acc) >= 24 && Date.now() - last > 70) { step(acc > 0 ? 1 : -1); acc = 0; last = Date.now(); }
   }, { passive: true });
   window.addEventListener('wheel', (e) => { e.preventDefault(); if (Date.now() - last < 70) return; last = Date.now(); step(e.deltaY > 0 ? 1 : -1); }, { passive: false });
-  // Tizen (relógios Galaxy antigos)
-  document.addEventListener('rotarydetent', (e) => step(e.detail?.direction === 'CW' ? 1 : -1));
+  document.addEventListener('rotarydetent', (e) => step(e.detail?.direction === 'CW' ? 1 : -1)); // Tizen
 
   function connect() {
     ws = new WebSocket(`ws://${location.host}/atem`);
@@ -105,19 +160,24 @@
     ws.onclose = () => { $('st').textContent = 'sem ponte, tentando…'; buzz([300, 100, 300]); setTimeout(connect, 3000); };
     ws.onmessage = (e) => {
       let d; try { d = JSON.parse(e.data); } catch (x) { return; }
-      if (d.type === 'remote') { cams.clear(); for (const c of d.cams || []) cams.set(c.id, c); if (!cams.has(camId)) camId = cams.keys().next().value || ''; draw(); }
+      if (d.type === 'remote') {
+        const old = new Map(cams); cams.clear();
+        for (const c of d.cams || []) { const o = old.get(c.id); if (o?.state) c.state = Object.assign({}, c.state, { wAud: o.state.wAud, wSat: o.state.wSat }); cams.set(c.id, c); }
+        if (!cams.has(camId)) camId = cams.keys().next().value || ''; draw();
+      }
       if (d.type === 'rupd' && cams.has(d.id)) {
         const c = cams.get(d.id), s = c.state = c.state || {};
         if (d.k === 'recFail' && d.v && !s.recFail) buzz([400, 100, 400, 100, 400]);
         if (d.k === 'link' && d.v === 'reconectando' && s.link !== 'reconectando') buzz([600, 150, 600]);
         if (d.k === 'alarm' && d.v && s.alarm !== d.v) buzz([700, 150, 700, 150, 700]);
-        if (d.k === 'recording' && d.v) { s.recFail = false; s.alarm = ''; }
+        if (d.k === 'recording' && d.v) { s.recFail = false; s.alarm = ''; if (!s.recording && !s.recT0) s.recT0 = Date.now(); }
+        if (d.k === 'recording' && !d.v) s.recT0 = 0;
         s[d.k] = d.v;
-        if (d.k !== 'timecode' || !draw.t || Date.now() - draw.t > 900) { draw.t = Date.now(); draw(); }
+        if (d.k !== 'timecode' || !draw.t || Date.now() - draw.t > 400) { draw.t = Date.now(); draw(); }
       }
     };
   }
-  draw(); connect();
+  show('home'); connect();
 </script>
 </body>
 </html>

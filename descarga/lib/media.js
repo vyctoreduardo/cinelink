@@ -9,6 +9,12 @@ const CODECS = {
 };
 const CONTAINERS = new Set(['moov', 'trak', 'mdia', 'minf', 'stbl', 'edts', 'dinf', 'udta']);
 const VIDEO_EXT = new Set(['.braw', '.mov', '.mp4', '.mxf']);
+// Gravadores de som (Zoom, Tascam, Sound Devices, lapelas): WAV/BWF na grande maioria.
+const AUDIO_EXT = new Set(['.wav', '.bwf', '.aif', '.aiff', '.m4a', '.mp3']);
+// Arquivos que o drone (DJI) grava junto do vídeo: legenda com telemetria e proxy de baixa resolução.
+const DRONE_SIDE_EXT = new Set(['.srt', '.lrf']);
+const isMedia = (file) => { const e = require('path').extname(file).toLowerCase(); return VIDEO_EXT.has(e) || AUDIO_EXT.has(e); };
+const isAudio = (file) => AUDIO_EXT.has(require('path').extname(file).toLowerCase());
 
 function readAt(fd, pos, len) {
   const b = Buffer.alloc(len);
@@ -120,6 +126,7 @@ function parseQuickTime(file) {
         }
       }
     }
+    if (!info.codec && info.audioCodec) info.codec = info.audioCodec;
     if (info.tcStartFrame != null) {
       const fps = info.tcFps;
       info.tcIn = frameToTc(info.tcStartFrame, fps, info.dropFrame);
@@ -130,6 +137,64 @@ function parseQuickTime(file) {
   } finally { fs.closeSync(fd); }
 }
 
+// WAV / BWF (Broadcast Wave) dos gravadores de som: formato, duração e timecode.
+// O timecode de entrada vem do bext (TimeReference = amostras desde a meia-noite); cena/take/FPS do TC vêm do iXML.
+function parseWav(file) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const size = fs.fstatSync(fd).size;
+    const h = readAt(fd, 0, 12);
+    if (h.length < 12) return null;
+    const riff = h.toString('latin1', 0, 4), wave = h.toString('latin1', 8, 12);
+    if (!['RIFF', 'RF64', 'BW64'].includes(riff) || wave !== 'WAVE') return null;
+    const info = {};
+    let pos = 12, fmt = null, dataSize = null, dataStart = null, ds64 = null, ref = null, ixml = '';
+    while (pos + 8 <= size) {
+      const c = readAt(fd, pos, 8);
+      if (c.length < 8) break;
+      const id = c.toString('latin1', 0, 4), len = c.readUInt32LE(4);
+      if (id === 'ds64') { const b = readAt(fd, pos + 8, 28); if (b.length >= 24) ds64 = Number(b.readBigUInt64LE(8)); }
+      else if (id === 'fmt ') { const b = readAt(fd, pos + 8, Math.min(len, 40)); fmt = { format: b.readUInt16LE(0), channels: b.readUInt16LE(2), rate: b.readUInt32LE(4), byteRate: b.readUInt32LE(8), bits: b.readUInt16LE(14) }; }
+      else if (id === 'bext' && len >= 346) { const b = readAt(fd, pos + 8, 346); ref = Number(b.readUInt32LE(338)) + Number(b.readUInt32LE(342)) * 2 ** 32; info.origDate = b.toString('latin1', 320, 330).replace(/\0/g, '').trim(); info.origTime = b.toString('latin1', 330, 338).replace(/\0/g, '').trim(); }
+      else if (id === 'iXML' && len < 1024 * 1024) ixml = readAt(fd, pos + 8, len).toString('utf8');
+      else if (id === 'data') { dataStart = pos + 8; dataSize = len === 0xffffffff && ds64 != null ? ds64 : len; }
+      if (id === 'data' && (len === 0 || len === 0xffffffff && ds64 == null)) break; // gravação interrompida: o tamanho nunca foi escrito
+      const step = id === 'data' && len === 0xffffffff ? (ds64 || 0) : len;
+      pos += 8 + step + (step & 1);
+    }
+    if (!fmt || dataStart == null) return null;
+    const avail = Math.max(0, size - dataStart);
+    if (!dataSize || dataSize > avail) { info.truncated = true; dataSize = avail; }
+    info.durationSec = fmt.byteRate ? dataSize / fmt.byteRate : 0;
+    info.sampleRate = fmt.rate; info.bits = fmt.bits; info.channels = fmt.channels;
+    info.codec = `WAV ${fmt.format === 3 ? 'float ' : ''}${+(fmt.rate / 1000).toFixed(1)} kHz ${fmt.bits} bit ${fmt.channels === 1 ? 'mono' : fmt.channels === 2 ? 'estéreo' : fmt.channels + ' canais'}`;
+    const tag = (t) => { const m = new RegExp(`<${t}>([^<]*)</${t}>`, 'i').exec(ixml); return m ? m[1].trim() : ''; };
+    if (ixml) { info.scene = tag('SCENE'); info.take = tag('TAKE'); info.note = tag('NOTE'); info.tape = tag('TAPE'); }
+    const rate = tag('TIMECODE_RATE'), [num, den] = rate.split('/').map(Number);
+    const tcFps = num && den ? num / den : num || 25;
+    info.dropFrame = /^DF$/i.test(tag('TIMECODE_FLAG'));
+    if (ref != null && fmt.rate) {
+      info.tcFps = tcFps;
+      const startFrame = Math.round(ref / fmt.rate * tcFps);
+      info.tcIn = frameToTc(startFrame, tcFps, info.dropFrame);
+      info.tcOut = frameToTc(startFrame + Math.round(info.durationSec * tcFps), tcFps, info.dropFrame);
+    }
+    return info;
+  } finally { fs.closeSync(fd); }
+}
+
+// Que tipo de cartão é: 'camera' (Blackmagic e outras câmeras), 'drone' (DJI) ou 'audio' (gravador de som).
+function mediaKindOf(rels, volumeName = '') {
+  const P = require('path');
+  const names = rels.map((r) => P.basename(r));
+  if (names.some((n) => /\.braw$/i.test(n) || parseBmdName(n).camLetter)) return 'camera';
+  if (names.some((n) => /^DJI_/i.test(n) || DRONE_SIDE_EXT.has(P.extname(n).toLowerCase())) || /DJI|DRONE|MAVIC|AVATA/i.test(volumeName)) return 'drone';
+  const video = names.filter((n) => VIDEO_EXT.has(P.extname(n).toLowerCase())).length, audio = names.filter((n) => AUDIO_EXT.has(P.extname(n).toLowerCase())).length;
+  if (audio && !video) return 'audio';
+  return 'camera';
+}
+const KIND_LABEL = { camera: 'Câmera', drone: 'Drone', audio: 'Som' };
+
 // Nome de clip das câmeras Blackmagic: A001_12111530_C001 → câmera A, rolo/cartão 001, data 11/12 15:30, clip 001.
 function parseBmdName(name) {
   const base = name.replace(/\.[^.]+$/, '');
@@ -138,10 +203,24 @@ function parseBmdName(name) {
   return { base, camLetter: m[1].toUpperCase(), reel: m[1].toUpperCase() + m[2], month: +m[3], day: +m[4], hour: +m[5], minute: +m[6], clipNo: +m[7] };
 }
 
+// null = não deu para ler (arquivo danificado). { unknown: true } = formato que o app não analisa (MP3).
 function probe(file) {
   const ext = require('path').extname(file).toLowerCase();
-  if (!VIDEO_EXT.has(ext)) return null;
-  try { return parseQuickTime(file); } catch { return null; }
+  try {
+    if (ext === '.wav' || ext === '.bwf') return parseWav(file);
+    if (ext === '.mp3' || ext === '.aif' || ext === '.aiff') return { unknown: true, codec: ext.slice(1).toUpperCase() };
+    if (VIDEO_EXT.has(ext) || ext === '.m4a') return parseQuickTime(file);
+  } catch { return null; }
+  return null;
+}
+// Motivo de um clip estar danificado (ou '' se está bom).
+function damagedWhy(m, file) {
+  const audio = isAudio(file);
+  if (!m) return audio ? 'cabeçalho de áudio ilegível (gravação interrompida ou arquivo danificado)' : 'sem cabeçalho de vídeo (gravação interrompida ou arquivo danificado no cartão)';
+  if (m.unknown) return '';
+  if (m.truncated) return 'gravação interrompida: o cabeçalho não tem o tamanho final (o som existe, mas pode faltar o fim)';
+  if (!(m.durationSec > 0)) return 'duração zero';
+  return '';
 }
 
 const fmtDur = (s) => {
@@ -151,4 +230,4 @@ const fmtDur = (s) => {
   return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`;
 };
 
-module.exports = { probe, parseBmdName, frameToTc, fmtDur, VIDEO_EXT };
+module.exports = { probe, parseBmdName, frameToTc, fmtDur, parseWav, mediaKindOf, damagedWhy, isMedia, isAudio, KIND_LABEL, VIDEO_EXT, AUDIO_EXT, DRONE_SIDE_EXT };

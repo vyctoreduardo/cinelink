@@ -36,7 +36,7 @@ function toPdf(log, file) {
     doc.moveDown(0.6);
 
     const t = log.totals;
-    const boxes = [['Clips', t.clips], ['Arquivos', t.files], ['Total', gb(t.bytes)], ['Duração', t.durationTxt], ['Verificados', `${t.verified}/${t.files}`], ['Cruzados c/ registro', `${t.matched}/${t.clips}`], ['Duplicados', t.duplicates || 0]];
+    const boxes = [['Clips', t.clips], ['Arquivos', t.files], ['Total', gb(t.bytes)], ['Duração', t.durationTxt], ['Verificados', `${t.verified}/${t.files}`], ['Cruzados c/ registro', `${t.matched}/${t.camClips ?? t.clips}`], ...(t.drone?.clips ? [['Drone', `${t.drone.clips} · ${t.drone.durationTxt}`]] : []), ...(t.audio?.clips ? [['Som', `${t.audio.clips} · ${t.audio.durationTxt}`]] : []), ['Duplicados', t.duplicates || 0]];
     const bw = W / boxes.length, y0 = doc.y;
     boxes.forEach(([k, v], i) => {
       doc.roundedRect(28 + i * bw + 2, y0, bw - 4, 40, 4).fillAndStroke('#eef4f8', '#d5dee8');
@@ -59,7 +59,7 @@ function toPdf(log, file) {
     }
     doc.moveDown(0.5);
 
-    const cols = [['camLetter', 'Cam', 26], ['name', 'Clip', 120], ['scene', 'Cena', 34], ['take', 'Take', 28], ['good', 'Bom', 24], ['tcIn', 'TC entrada', 58], ['tcOut', 'TC saída', 58],
+    const cols = [['camLetter', 'Cam', 34], ['name', 'Clip', 112], ['scene', 'Cena', 34], ['take', 'Take', 28], ['good', 'Bom', 24], ['tcIn', 'TC entrada', 58], ['tcOut', 'TC saída', 58],
       ['duration', 'Duração', 44], ['fps', 'FPS', 26], ['codec', 'Codec', 62], ['people', 'Pessoas / local', 80], ['sizeTxt', 'Tamanho', 48], ['xxh64', 'xxHash64', 82], ['status', 'Status', 50], ['matchHow', 'Cruzado por', 0]];
     const fixed = cols.reduce((s, c) => s + c[2], 0);
     cols[cols.length - 1][2] = Math.max(40, W - fixed);
@@ -81,6 +81,7 @@ function toPdf(log, file) {
         let color = ink;
         if (k === 'status') color = r.status === 'OK' ? ok : bad;
         if (k === 'matchHow' && !r.matchHow) color = bad;
+        if (k === 'matchHow' && /^não se aplica/.test(r.matchHow || '')) color = mute;
         const v = k === 'matchHow' ? (r.matchHow || 'sem registro') : k === 'people' ? [r.people, r.place].filter(Boolean).join(' · ') : (r[k] ?? '');
         doc.fillColor(color).text(String(v), x + 2, y + 1, { width: w - 4, lineBreak: false, ellipsis: true });
         x += w;

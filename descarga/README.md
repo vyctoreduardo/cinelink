@@ -34,6 +34,14 @@ Em cada cartão há o botão **▶ Ver clips**: mostra miniatura, duração, TC,
 - **HD ou cartão desplugado no meio**: o que já foi conferido fica salvo. O app avisa o que não passou e o botão **Refazer o que falta** copia só esses arquivos quando você reconectar.
 - **Clip danificado no cartão** (gravação interrompida): aparece no logger e no relatório.
 
+## Drone e som
+
+- **Drone (DJI)**: o cartão é reconhecido pelos arquivos `DJI_…` ou pelos `.SRT`/`.LRF`. Vai para `HD/Projeto/[Participante]/AAAA-MM-DD/DRONE/<nome do cartão>/`, com as pastas do cartão (DCIM/100MEDIA) e os SRT/LRF juntos.
+- **Som (gravador)**: cartão só com `.wav`/`.bwf` (também .aif, .m4a, .mp3). Vai para `.../AAAA-MM-DD/AUDIO/<nome do cartão>/`. Do WAV/BWF o app lê formato (ex.: 48 kHz 24 bit), duração, timecode de entrada/saída (bext + iXML) e cena/take. WAV que não fechou (bateria acabou) é avisado como gravação interrompida.
+- O tipo aparece no cartão (CÂMERA / DRONE / SOM) e dá para trocar em **Tipo**.
+- Drone e som não precisam de REC no VMSLink: no logger aparecem como “não se aplica” e não entram em “sem registro” nem no “gerar registro”. Cópia com xxHash, MHL, duplicados, corrompidos e “Refazer o que falta” valem para todos.
+- Na planilha, o “Log de cartões” tem a coluna **Mídia** (Câmera/Drone/Som). A ordem é câmeras A, B… e depois Drone e Som.
+
 ## Logger do dia
 A aba **Logger do dia** lista todos os clips descarregados no dia, com TC de entrada e saída, duração, FPS, codec e resolução (lidos do próprio arquivo BRAW/MOV), tamanho, xxHash e número de cópias conferidas. Cada clip é ligado ao REC do VMSLink:
 

@@ -33,7 +33,8 @@ function itemsFromOffloads(offloads) {
   const out = [];
   for (const o of offloads) {
     if (o.status === 'copiando') continue;
-    for (const f of o.files) out.push({ key: `${o.project}|${o.camLetter}|${o.card}|${f.rel}`, card: `${o.date} CAM_${o.camLetter}/${o.card}`, project: o.project, rel: f.rel, name: path.basename(f.rel), size: f.size, xxh64: f.xxh64 });
+    const slot = o.mediaKind === 'drone' ? 'DRONE' : o.mediaKind === 'audio' ? 'AUDIO' : `CAM_${o.camLetter || 'X'}`;
+    for (const f of o.files) out.push({ key: `${o.project}|${slot}|${o.card}|${f.rel}`, card: `${o.date} ${slot}/${o.card}`, project: o.project, rel: f.rel, name: path.basename(f.rel), size: f.size, xxh64: f.xxh64 });
   }
   return out;
 }

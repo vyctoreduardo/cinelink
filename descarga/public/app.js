@@ -78,14 +78,17 @@ async function loadVolumes() {
 }
 $('refresh').onclick = loadVolumes;
 
+const KIND_BADGE = { camera: 'CÂMERA', drone: 'DRONE', audio: 'SOM' };
+const slotOf = (c) => c.mediaKind === 'drone' ? 'DRONE' : c.mediaKind === 'audio' ? 'AUDIO' : 'CAM_' + (c.camLetter || 'X');
 function volTile(v, sel, num, kind) {
   const used = v.total ? 1 - v.free / v.total : 0;
   return `<div class="vol ${sel ? 'sel' : ''}" data-k="${kind}" data-p="${esc(v.path)}"><span class="num">${num || ''}</span>
-    <div class="nm">${esc(v.name)} ${v.isCard ? '<span class="badge">CARTÃO</span>' : kind === 'dest' ? '<span class="badge hd">HD</span>' : ''}</div>
-    <div class="meta">${v.isCard ? `${v.clips} clip(s) · ${gb(v.mediaBytes)}${v.reel ? ' · ' + esc(v.reel) : ''}` : v.total ? `${gb(v.free)} livres de ${gb(v.total)}` : esc(v.path)}</div>
+    <div class="nm">${esc(v.name)} ${v.isCard ? `<span class="badge">${KIND_BADGE[(sel && selCards.get(v.path).mediaKind) || v.mediaKind] || 'CARTÃO'}</span>` : kind === 'dest' ? '<span class="badge hd">HD</span>' : ''}</div>
+    <div class="meta">${v.isCard ? `${v.clips} ${v.mediaKind === 'audio' ? 'arquivo(s) de som' : 'clip(s)'} · ${gb(v.mediaBytes)}${v.reel ? ' · ' + esc(v.reel) : ''}` : v.total ? `${gb(v.free)} livres de ${gb(v.total)}` : esc(v.path)}</div>
     ${v.total ? `<div class="bar ${used > .9 ? 'full' : ''}"><i style="width:${(used * 100).toFixed(0)}%"></i></div>` : ''}
-    ${kind === 'card' ? `<button class="see" data-see="${esc(v.path)}" data-nm="${esc(v.name)}">▶ Ver clips</button>` : ''}
-    ${kind === 'card' && sel ? `<div class="row" style="margin-top:8px"><label>Câmera</label><input class="txt small" maxlength="2" data-cam="${esc(v.path)}" value="${esc(selCards.get(v.path).camLetter)}"></div>
+    ${kind === 'card' ? `<button class="see" data-see="${esc(v.path)}" data-nm="${esc(v.name)}">▶ ${v.mediaKind === 'audio' ? 'Ouvir' : 'Ver clips'}</button>` : ''}
+    ${kind === 'card' && sel ? `<div class="row" style="margin-top:8px"><label>Tipo</label><select class="txt" data-kind="${esc(v.path)}" style="min-width:0;flex:1">${[['camera', 'Câmera'], ['drone', 'Drone'], ['audio', 'Som (gravador)']].map(([k, t]) => `<option value="${k}" ${selCards.get(v.path).mediaKind === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      ${selCards.get(v.path).mediaKind === 'camera' ? `<label>Câmera</label><input class="txt small" maxlength="2" data-cam="${esc(v.path)}" value="${esc(selCards.get(v.path).camLetter)}">` : ''}</div>
       <div class="row"><label>Quem foi gravado</label><select class="txt" data-part="${esc(v.path)}" style="min-width:0;flex:1">${partOptions(selCards.get(v.path).participant)}</select></div>` : ''}
   </div>`;
 }
@@ -105,16 +108,17 @@ function drawVols() {
   $('bDests').innerHTML = dests.map((v) => volTile(v, bDests.includes(v.path), bDests.indexOf(v.path) + 1, 'bdest')).join('');
   document.querySelectorAll('[data-see]').forEach((b) => b.onclick = (ev) => { ev.stopPropagation(); showClips(b.dataset.see, b.dataset.nm); });
   document.querySelectorAll('.vol').forEach((el) => el.onclick = (ev) => {
-    if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'BUTTON') return;
+    if (['INPUT', 'BUTTON', 'SELECT', 'OPTION'].includes(ev.target.tagName)) return;
     const p = el.dataset.p, k = el.dataset.k;
     if (k === 'card') {
       if (selCards.has(p)) selCards.delete(p);
-      else { const v = cards.find((x) => x.path === p); selCards.set(p, { path: p, camLetter: v.camLetter || '', card: v.reel || v.name }); }
+      else { const v = cards.find((x) => x.path === p); selCards.set(p, { path: p, mediaKind: v.mediaKind || 'camera', camLetter: v.camLetter || '', card: v.reel || v.name }); }
     } else if (k === 'dest') { selDests = selDests.includes(p) ? selDests.filter((x) => x !== p) : [...selDests, p]; localStorage.setItem('selDests', JSON.stringify(selDests)); }
     else { bDests = bDests.includes(p) ? bDests.filter((x) => x !== p) : [...bDests, p]; $('bGo').disabled = !bDests.length; }
     drawVols();
   });
   document.querySelectorAll('[data-cam]').forEach((i) => i.oninput = () => { selCards.get(i.dataset.cam).camLetter = i.value.toUpperCase(); drawPreview(); });
+  document.querySelectorAll('[data-kind]').forEach((i) => { i.onclick = (e) => e.stopPropagation(); i.onchange = () => { selCards.get(i.dataset.kind).mediaKind = i.value; drawVols(); }; });
   document.querySelectorAll('[data-part]').forEach((i) => { i.onclick = (e) => e.stopPropagation(); i.onchange = () => {
     const c = selCards.get(i.dataset.part); let v = i.value;
     if (v === '__outro') { v = (prompt('Nome de quem foi gravado:') || '').trim(); if (!v) { drawVols(); return; } }
@@ -131,30 +135,31 @@ function drawPreview() {
   const proj = $('proj').value.trim() || 'Sem projeto';
   const dayP = [...new Set(agDay.filter((e) => e.date === $('date').value).map((e) => e.participant).filter(Boolean))];
   const part = dayP.length === 1 ? dayP[0] + '/' : dayP.length > 1 ? '(participante pela hora dos clips: ' + dayP.join(' ou ') + ')/' : '';
-  $('preview').innerHTML = `Cerca de <b>${gb(bytes)}</b> em vídeo. Os arquivos vão para:<br>` + ds.flatMap((d) => cs.map((c) => `<span class="path">${esc(d)}/${esc(proj)}/${esc(typeof c.participant === 'string' ? (c.participant ? c.participant + '/' : '') : part)}${esc($('date').value)}/CAM_${esc(c.camLetter || 'X')}/${esc(c.card)}/</span>`)).join('<br>') +
+  $('preview').innerHTML = `Cerca de <b>${gb(bytes)}</b> em mídia. Os arquivos vão para:<br>` + ds.flatMap((d) => cs.map((c) => `<span class="path">${esc(d)}/${esc(proj)}/${esc(typeof c.participant === 'string' ? (c.participant ? c.participant + '/' : '') : part)}${esc($('date').value)}/${esc(slotOf(c))}/${esc(c.card)}/</span>`)).join('<br>') +
     `<br>Cada arquivo é lido uma vez do cartão, gravado em todos os destinos e depois relido em cada destino para conferir o xxHash64.`;
 }
 async function pickFolder() { try { return (await api('escolher-pasta', {})).path; } catch (e) { const p = prompt('Caminho da pasta:'); return p && p.trim(); } }
 $('addDest').onclick = async () => { const p = await pickFolder(); if (!p) return; if (!extraDests.includes(p)) extraDests.push(p); localStorage.setItem('extraDests', JSON.stringify(extraDests)); selDests = [...selDests.filter((x) => x !== p), p]; localStorage.setItem('selDests', JSON.stringify(selDests)); drawVols(); };
 $('bAddDest').onclick = async () => { const p = await pickFolder(); if (!p) return; if (!extraDests.includes(p)) extraDests.push(p); localStorage.setItem('extraDests', JSON.stringify(extraDests)); bDests = [...bDests.filter((x) => x !== p), p]; $('bGo').disabled = false; drawVols(); };
-$('addCard').onclick = async () => { const p = await pickFolder(); if (!p) return; await api('config', { extraRoots: [...new Set([...(info.config.extraRoots || []), p.replace(/\/[^/]*$/, '') || p])] }).then((r) => info.config = r.config).catch(() => {}); const name = p.split('/').pop(); extraCards.push({ path: p, name, isCard: true, clips: '?', mediaBytes: 0 }); selCards.set(p, { path: p, camLetter: '', card: name }); drawVols(); };
+$('addCard').onclick = async () => { const p = await pickFolder(); if (!p) return; await api('config', { extraRoots: [...new Set([...(info.config.extraRoots || []), p.replace(/\/[^/]*$/, '') || p])] }).then((r) => info.config = r.config).catch(() => {}); const name = p.split('/').pop(); extraCards.push({ path: p, name, isCard: true, clips: '?', mediaBytes: 0 }); selCards.set(p, { path: p, mediaKind: 'camera', camLetter: '', card: name }); drawVols(); };
 
 // ---------- Ver clips (antes de descarregar) ----------
 const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
 async function showClips(card, name) {
   $('clipsModal').classList.add('on'); $('player').style.display = 'none'; $('player').innerHTML = '';
   $('clipsTitle').textContent = name; $('clipsGrid').innerHTML = '<p class="hint">Lendo os clips…</p>';
-  $('clipsHint').innerHTML = 'Toque num clip para assistir. ProRes toca aqui no <b>Safari</b>; BRAW abre no <b>Blackmagic RAW Player</b> do Mac (vem com o DaVinci Resolve / Blackmagic Camera Setup). Nada é alterado no cartão.';
+  $('clipsHint').innerHTML = 'Toque num clip para assistir ou ouvir. Drone (H.264/H.265) e som (WAV) tocam aqui. ProRes toca aqui no <b>Safari</b>; BRAW abre no <b>Blackmagic RAW Player</b> do Mac (vem com o DaVinci Resolve / Blackmagic Camera Setup). Nada é alterado no cartão.';
   let clips;
   try { clips = (await api('clips', { card })).clips; } catch (e) { $('clipsGrid').innerHTML = `<p class="r">${esc(e.message)}</p>`; return; }
   if (!clips.length) { $('clipsGrid').innerHTML = '<p class="hint">Nenhum clip neste cartão.</p>'; return; }
   const total = clips.reduce((s, c) => s + c.size, 0);
   $('clipsTitle').textContent = `${name} · ${clips.length} clip(s) · ${gb(total)}`;
   $('clipsGrid').innerHTML = clips.map((c, i) => `<div class="clip" data-i="${i}">
-    <div class="th" id="th${i}">${c.ext === 'braw' ? 'BRAW' : '…'}<span class="dur">${esc(c.duration)}</span></div>
-    <div class="inf"><b>${c.damaged ? '⚠ ' : ''}${esc(c.name)}</b><span>${[c.codec, c.res, c.fps && c.fps + ' fps', gb(c.size)].filter(Boolean).map(esc).join(' · ')}</span>${c.tcIn ? `<br><span>TC ${esc(c.tcIn)} → ${esc(c.tcOut)}</span>` : ''}${c.damaged ? `<div class="r">${esc(c.damaged)}</div>` : ''}</div></div>`).join('');
+    <div class="th" id="th${i}">${c.audio ? '♪ ' + esc(c.ext.toUpperCase()) : c.ext === 'braw' ? 'BRAW' : '…'}<span class="dur">${esc(c.duration)}</span></div>
+    <div class="inf"><b>${c.damaged ? '⚠ ' : ''}${esc(c.name)}</b><span>${[c.codec, c.res, c.fps && c.fps + ' fps', c.scene && 'cena ' + c.scene, c.take && 'take ' + c.take, gb(c.size)].filter(Boolean).map(esc).join(' · ')}</span>${c.tcIn ? `<br><span>TC ${esc(c.tcIn)} → ${esc(c.tcOut)}</span>` : ''}${c.damaged ? `<div class="r">${esc(c.damaged)}</div>` : ''}</div></div>`).join('');
   // miniaturas uma a uma (o Mac gera pelo Quick Look)
   for (const [i, c] of clips.entries()) {
+    if (c.audio) continue;
     const img = new Image();
     img.onload = () => { const el = $('th' + i); if (el) { el.style.backgroundImage = `url("${img.src}")`; el.firstChild.textContent = ''; } };
     img.onerror = () => { const el = $('th' + i); if (el && el.firstChild) el.firstChild.textContent = c.ext === 'braw' ? 'BRAW (sem miniatura)' : 'sem miniatura'; };
@@ -165,9 +170,10 @@ async function showClips(card, name) {
 }
 function play(c) {
   const pl = $('player'); pl.style.display = '';
-  const open = `<button data-open="padrao">Abrir no Mac${c.ext === 'braw' ? ' (Blackmagic RAW Player)' : ' (QuickTime)'}</button><button data-open="quicklook">Quick Look</button>`;
+  const open = `<button data-open="padrao">Abrir no Mac${c.ext === 'braw' ? ' (Blackmagic RAW Player)' : c.audio ? '' : ' (QuickTime)'}</button><button data-open="quicklook">Quick Look</button>`;
   const head = `<div class="row" style="justify-content:space-between"><b>${esc(c.name)}</b><span class="hint">${esc(c.codec)} · ${esc(c.res)} · TC ${esc(c.tcIn)}</span></div>`;
   if (c.ext === 'braw') pl.innerHTML = head + `<p class="hint">BRAW não toca em navegador nenhum. Abra no player do Mac:</p><div class="row">${open}</div>`;
+  else if (c.audio) pl.innerHTML = head + `<audio controls autoplay src="/api/video?f=${encodeURIComponent(c.path)}" style="width:100%"></audio><div class="row">${open}</div>`;
   else {
     pl.innerHTML = head + `<video controls autoplay playsinline src="/api/video?f=${encodeURIComponent(c.path)}"></video><div class="row">${open}<span class="hint" id="vMsg"></span></div>`;
     const v = pl.querySelector('video');
@@ -249,7 +255,7 @@ async function loadDay() {
   let d;
   try { d = await api('dia', { date: $('dDate').value, project: $('dProj').value.trim() }); } catch (e) { $('dTable').innerHTML = `<tr><td class="r">${esc(e.message)}</td></tr>`; return; }
   const t = d.totals;
-  $('dTiles').innerHTML = [['Clips', t.clips], ['Arquivos', t.files], ['Total', gb(t.bytes)], ['Duração', t.durationTxt || '0'], ['Verificados', `${t.verified}/${t.files}`, t.verified === t.files], ['Cruzados c/ VMSLink', `${t.matched}/${t.clips}`, t.matched === t.clips], ['RECs no registro', t.recs], ['Duplicados', t.duplicates, !t.duplicates], ['Clips danificados', t.damaged, !t.damaged]]
+  $('dTiles').innerHTML = [['Clips', t.clips], ['Arquivos', t.files], ['Total', gb(t.bytes)], ['Duração', t.durationTxt || '0'], ['Verificados', `${t.verified}/${t.files}`, t.verified === t.files], ['Cruzados c/ VMSLink', `${t.matched}/${t.camClips ?? t.clips}`, t.matched === (t.camClips ?? t.clips)], ...(t.drone?.clips ? [['Drone', `${t.drone.clips} · ${t.drone.durationTxt}`]] : []), ...(t.audio?.clips ? [['Som', `${t.audio.clips} · ${t.audio.durationTxt}`]] : []), ['RECs no registro', t.recs], ['Duplicados', t.duplicates, !t.duplicates], ['Clips danificados', t.damaged, !t.damaged]]
     .map(([k, v, ok]) => `<div class="tile"><small>${k}</small><b class="${ok === true ? 'g' : ok === false ? 'y' : ''}">${esc(v)}</b></div>`).join('');
   $('dWarn').innerHTML = d.warnings.map((w) => `<div class="err">⚠ ${esc(w)}</div>`).join('') +
     (d.dayAgenda?.length ? `<div class="hint" style="margin-top:6px"><b>Agenda do dia:</b> ${d.dayAgenda.map((e) => esc(`${e.start ? e.start + (e.end ? '–' + e.end : '') + ' ' : ''}${e.place}${e.people ? ' · ' + e.people : ''}`)).join(' | ')}</div>` : '');
@@ -257,7 +263,7 @@ async function loadDay() {
   const clips = d.rows.filter((r) => r.isClip);
   $('dTable').innerHTML = `<tr>${cols.map(([, h]) => `<th>${h}</th>`).join('')}</tr>` + (clips.length ? clips.map((r) => `<tr>${cols.map(([k]) => {
     if (k === 'verified') return `<td class="${r.verified === 'Sim' ? 'g' : 'r'}">${r.verified === 'Sim' ? '✓' : '✗'} ${r.copies}</td>`;
-    if (k === 'matchHow') return `<td class="${r.matchHow ? (r.matchHow === 'hora de início' || r.matchHow === 'gerado do arquivo' ? 'y' : 'g') : 'r'}">${esc(r.matchHow || 'sem registro')}</td>`;
+    if (k === 'matchHow') return `<td class="${/^não se aplica/.test(r.matchHow || '') ? '' : r.matchHow ? (r.matchHow === 'hora de início' || r.matchHow === 'gerado do arquivo' ? 'y' : 'g') : 'r'}">${esc(r.matchHow || 'sem registro')}</td>`;
     if (k === 'good') return `<td>${r.good ? '★' : ''}</td>`;
     if (k === 'name' && r.damaged) return `<td class="r" title="${esc(r.damaged)}">⚠ ${esc(r.name)}</td>`;
     return `<td class="${k === 'xxh64' ? 'mono' : ''}">${esc(r[k])}</td>`;

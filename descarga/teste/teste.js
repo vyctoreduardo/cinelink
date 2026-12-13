@@ -220,6 +220,50 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     assert.ok(fs.existsSync(path.join(VOL, 'HD3', 'P2', 'Ezequiel Gonçalves', '2026-12-11', 'CAM_B', 'B001', 'B001_12111530_C001.mov')));
     console.log('✓ participante escolhido à mão vence a agenda');
 
+    // Cartão de drone (DJI) e de gravador de som (WAV/BWF com timecode): pastas DRONE e AUDIO, sem exigir REC
+    const dji = path.join(VOL, 'DJI_MAVIC', 'DCIM', '100MEDIA'); mk(dji);
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=30', '-t', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', path.join(dji, 'DJI_0001.MP4')]);
+    fs.writeFileSync(path.join(dji, 'DJI_0001.SRT'), '1\n00:00:00,000 --> 00:00:00,033\n[iso : 100] [latitude: -23.5] [longitude: -46.6]\n');
+    fs.writeFileSync(path.join(dji, 'DJI_0001.LRF'), require('crypto').randomBytes(5000));
+    const ZOOM = path.join(VOL, 'ZOOM_F6'); mk(path.join(ZOOM, 'FOLDER01'));
+    const wav = (file, sec, opts = {}) => {
+      const rate = 48000, ch = 2, bits = 24, byteRate = rate * ch * bits / 8, data = Buffer.alloc(Math.round(sec * byteRate));
+      const chunk = (id, b) => { const h = Buffer.alloc(8); h.write(id, 0, 'latin1'); h.writeUInt32LE(opts.zeroData && id === 'data' ? 0 : b.length, 4); return Buffer.concat([h, b, b.length & 1 ? Buffer.alloc(1) : Buffer.alloc(0)]); };
+      const fmt = Buffer.alloc(16); fmt.writeUInt16LE(1, 0); fmt.writeUInt16LE(ch, 2); fmt.writeUInt32LE(rate, 4); fmt.writeUInt32LE(byteRate, 8); fmt.writeUInt16LE(ch * bits / 8, 12); fmt.writeUInt16LE(bits, 14);
+      const bext = Buffer.alloc(602); bext.write('2026-12-11', 320, 'latin1'); bext.write('14:00:00', 330, 'latin1'); bext.writeUInt32LE(opts.tcSec * rate, 338);
+      const ixml = Buffer.from(`<?xml version="1.0"?><BWFXML><SCENE>12</SCENE><TAKE>3</TAKE><SPEED><TIMECODE_RATE>25/1</TIMECODE_RATE><TIMECODE_FLAG>NDF</TIMECODE_FLAG></SPEED></BWFXML>`);
+      const body = Buffer.concat([Buffer.from('WAVE'), chunk('fmt ', fmt), chunk('bext', bext), chunk('iXML', ixml), chunk('data', data)]);
+      const h = Buffer.alloc(8); h.write('RIFF', 0, 'latin1'); h.writeUInt32LE(body.length, 4); fs.writeFileSync(file, Buffer.concat([h, body]));
+    };
+    wav(path.join(ZOOM, 'FOLDER01', '12T03.WAV'), 2, { tcSec: 10 * 3600 });
+    wav(path.join(ZOOM, 'FOLDER01', '12T04.WAV'), 1, { tcSec: 11 * 3600, zeroData: true });
+    const vols2 = (await api('volumes')).volumes;
+    assert.strictEqual(vols2.find((v) => v.name === 'DJI_MAVIC').mediaKind, 'drone');
+    assert.strictEqual(vols2.find((v) => v.name === 'ZOOM_F6').mediaKind, 'audio');
+    assert.strictEqual(vols2.find((v) => v.name === 'CARTAO_A').mediaKind, 'camera');
+    const media = require('../lib/media');
+    const w = media.probe(path.join(ZOOM, 'FOLDER01', '12T03.WAV'));
+    assert.strictEqual(w.tcIn, '10:00:00:00'); assert.strictEqual(w.tcOut, '10:00:02:00'); assert.strictEqual(w.scene, '12'); assert.strictEqual(w.take, '3'); assert.ok(/48 kHz 24 bit estéreo/.test(w.codec), w.codec);
+    const cl = (await api('clips', { card: ZOOM })).clips;
+    assert.ok(cl.every((c) => c.audio) && cl.find((c) => c.name === '12T04.WAV').damaged, JSON.stringify(cl));
+    const nPost = posted.length;
+    await api('descarregar', { cards: [{ path: path.join(VOL, 'DJI_MAVIC') }, { path: ZOOM }], dests: [path.join(VOL, 'HD1')], project: 'Teste', date: '2026-12-11' });
+    s = await idle();
+    const day0 = path.join(VOL, 'HD1', 'Teste', 'Ana', '2026-12-11'); // participante pela agenda (Ana, Beto)
+    assert.ok(fs.existsSync(path.join(day0, 'DRONE', 'DJI_MAVIC', 'DCIM', '100MEDIA', 'DJI_0001.MP4')));
+    assert.ok(fs.existsSync(path.join(day0, 'DRONE', 'DJI_MAVIC', 'DCIM', '100MEDIA', 'DJI_0001.SRT')));
+    assert.ok(fs.existsSync(path.join(day0, 'AUDIO', 'ZOOM_F6', 'FOLDER01', '12T03.WAV')));
+    assert.ok(s.progress.errors.some((e) => /12T04.*interrompida/.test(e)), s.progress.errors.join());
+    const dm = await api('dia', { date: '2026-12-11', project: 'Teste' });
+    const dr = dm.rows.find((r) => r.name === 'DJI_0001' && r.ext === 'MP4'), au = dm.rows.find((r) => r.name === '12T03');
+    assert.strictEqual(dr.camLetter, 'Drone'); assert.strictEqual(dr.codec, 'H.264'); assert.ok(/não se aplica/.test(dr.matchHow));
+    assert.strictEqual(au.camLetter, 'Som'); assert.strictEqual(au.tcIn, '10:00:00:00'); assert.strictEqual(au.scene, '12');
+    assert.strictEqual(dm.totals.drone.clips, 1); assert.strictEqual(dm.totals.audio.clips, 2);
+    assert.strictEqual(dm.totals.matched, da.totals.matched, 'drone/som não mudam o cruzamento das câmeras');
+    const gr = await api('gerar-registro', { date: '2026-12-11', project: 'Teste', enviar: false });
+    assert.strictEqual(gr.created, dm.rows.filter((r) => r.isClip && r.mediaKind === 'camera' && !r.matchHow).length, JSON.stringify(gr));
+    console.log('✓ drone (DRONE/DJI_MAVIC, H.264, SRT/LRF juntos) e som (AUDIO/ZOOM_F6, BWF TC 10:00:00:00, cena 12 take 3; WAV interrompido avisado)');
+
     // Log geral do projeto numa aba só da planilha
     const n1 = posted.length;
     const lg = await api('enviar-log', { project: 'Teste', marcarRec: true });
@@ -230,6 +274,8 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     assert.ok(logPosts[0].columns.some((c) => c[1] === 'Descarregado por'));
     const recPosts = posted.slice(n1).filter((x) => x.sheet === 'Teste');
     assert.ok(recPosts.length >= 3 && recPosts.every((x) => x.row.descStatus === 'OK' && x.row.id));
+    assert.ok(logPosts.some((x) => x.row.kindTxt === 'Drone' && x.row.camLabel === 'Drone') && logPosts.some((x) => x.row.kindTxt === 'Som'));
+    const ordem = logPosts.map((x) => x.row.kindTxt); assert.ok(ordem.lastIndexOf('Câmera') < ordem.indexOf('Drone') && ordem.lastIndexOf('Drone') < ordem.indexOf('Som'), ordem.join());
     console.log(`✓ log de cartões do projeto: ${lg.files} arquivos na aba “${lg.logSheet}”, ${lg.recs} REC(s) marcados`);
 
     const r = await api('relatorio', { date: '2026-12-11', project: 'Teste' });

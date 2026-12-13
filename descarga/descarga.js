@@ -8,7 +8,7 @@ const path = require('path');
 const os = require('os');
 const { execFile, spawn } = require('child_process');
 const { listFiles, hashFile, copyToMany } = require('./lib/copy');
-const { probe, parseBmdName, fmtDur, VIDEO_EXT } = require('./lib/media');
+const { probe, parseBmdName, fmtDur, mediaKindOf, damagedWhy, isMedia, KIND_LABEL, VIDEO_EXT } = require('./lib/media');
 const { writeMhl } = require('./lib/mhl');
 const reg = require('./lib/registro');
 const report = require('./lib/report');
@@ -91,21 +91,23 @@ function volumeRoots() {
   return [`/media/${os.userInfo().username}`, '/mnt'];
 }
 async function scanMedia(root, depth = 3) {
-  let clips = 0, bytes = 0, first = null, n = 0;
+  let clips = 0, bytes = 0, first = null, n = 0, audio = 0;
+  const names = [];
   async function walk(dir, d) {
     let ents; try { ents = await fsp.readdir(dir, { withFileTypes: true }); } catch { return; }
     for (const e of ents) {
       if (++n > 4000 || e.name.startsWith('.')) continue;
       const full = path.join(dir, e.name);
       if (e.isDirectory() && d > 0 && !/^(ascmhl|System Volume Information|\$RECYCLE\.BIN)$/.test(e.name)) await walk(full, d - 1);
-      else if (e.isFile() && VIDEO_EXT.has(path.extname(e.name).toLowerCase())) {
-        clips++; try { bytes += (await fsp.stat(full)).size; } catch {}
+      else if (e.isFile() && names.length < 300 && /\.(srt|lrf)$/i.test(e.name)) names.push(e.name);
+      else if (e.isFile() && isMedia(e.name)) {
+        clips++; if (!VIDEO_EXT.has(path.extname(e.name).toLowerCase())) audio++; if (names.length < 300) names.push(e.name); try { bytes += (await fsp.stat(full)).size; } catch {}
         if (!first || e.name < first) first = e.name;
       }
     }
   }
   await walk(root, depth);
-  return { clips, bytes, first };
+  return { clips, audio, bytes, first, names };
 }
 async function listVolumes() {
   const out = [];
@@ -116,8 +118,9 @@ async function listVolumes() {
       if (e.isSymbolicLink() || !e.isDirectory() || e.name.startsWith('.')) continue;
       let st = null; try { st = await fsp.statfs(p); } catch {}
       const m = await scanMedia(p);
-      const bmd = m.first ? parseBmdName(m.first) : {};
-      out.push({ path: p, name: e.name, total: st ? st.blocks * st.bsize : 0, free: st ? st.bavail * st.bsize : 0, clips: m.clips, mediaBytes: m.bytes, reel: bmd.reel || '', camLetter: bmd.camLetter || '', isCard: m.clips > 0 });
+      const mediaKind = m.clips ? mediaKindOf(m.names, e.name) : '';
+      const bmd = m.first && mediaKind === 'camera' ? parseBmdName(m.first) : {};
+      out.push({ mediaKind, path: p, name: e.name, total: st ? st.blocks * st.bsize : 0, free: st ? st.bavail * st.bsize : 0, clips: m.clips, mediaBytes: m.bytes, reel: bmd.reel || '', camLetter: bmd.camLetter || '', isCard: m.clips > 0 });
     }
   }
   return out;
@@ -130,8 +133,11 @@ const progress = { phase: 'parado', card: '', file: '', done: 0, total: 0, files
 const signal = { cancelled: false };
 
 // Pasta: HD/Projeto/Participante/Dia/CAM_A/A001 (participante vem da agenda; sem participante, o nível some).
+// Drone e som: .../Dia/DRONE/<cartão> e .../Dia/AUDIO/<cartão>.
+const slotOf = (o) => o.mediaKind === 'drone' ? 'DRONE' : o.mediaKind === 'audio' ? 'AUDIO' : `CAM_${o.camLetter || 'X'}`;
+const camLabelOf = (o) => o.mediaKind === 'drone' || o.mediaKind === 'audio' ? KIND_LABEL[o.mediaKind] : o.camLetter;
 function cardFolder(destRoot, o) {
-  return path.join(destRoot, safe(o.project) || 'Sem projeto', ...(o.participant ? [safe(o.participant)] : []), o.date, `CAM_${o.camLetter || 'X'}`, safe(o.card));
+  return path.join(destRoot, safe(o.project) || 'Sem projeto', ...(o.participant ? [safe(o.participant)] : []), o.date, slotOf(o), safe(o.card));
 }
 
 async function freeSpace(p) { try { const s = await fsp.statfs(p); return s.bavail * s.bsize; } catch { return Infinity; } }
@@ -141,7 +147,7 @@ async function freeSpace(p) { try { const s = await fsp.statfs(p); return s.bava
 async function pickCardFolder(o, dests, source) {
   const base = o.card;
   const prevHash = (card, rel) => {
-    for (const x of offloads) if (x !== o && x.project === o.project && x.date === o.date && x.camLetter === o.camLetter && x.card === card) { const g = x.files.find((f) => f.rel === rel); if (g?.xxh64) return g; }
+    for (const x of offloads) if (x !== o && x.project === o.project && x.date === o.date && slotOf(x) === slotOf(o) && x.card === card) { const g = x.files.find((f) => f.rel === rel); if (g?.xxh64) return g; }
     return null;
   };
   async function collides(card) {
@@ -192,14 +198,16 @@ async function runJob(job) {
   if (job.kind === 'card') {
     const files = await listFiles(job.source);
     if (!files.length) throw new Error('O cartão está vazio.');
+    const mediaKind = ['camera', 'drone', 'audio'].includes(job.mediaKind) ? job.mediaKind : mediaKindOf(files.map((f) => f.rel), path.basename(job.source));
     const firstClip = files.map((f) => path.basename(f.rel)).filter((n) => VIDEO_EXT.has(path.extname(n).toLowerCase())).sort()[0];
-    const bmd = firstClip ? parseBmdName(firstClip) : {};
-    const camLetter = (job.camLetter || bmd.camLetter || 'X').toUpperCase();
-    const card = job.card || bmd.reel || path.basename(job.source);
-    o = { id: `${Date.now()}`, kind: 'card', project: job.project || '', date: job.date || today(), operator: job.operator || config.operator || defaultOperator, camLetter, card, volume: path.basename(job.source), source: job.source,
+    const bmd = firstClip && mediaKind === 'camera' ? parseBmdName(firstClip) : {};
+    const camLetter = mediaKind === 'camera' ? (job.camLetter || bmd.camLetter || 'X').toUpperCase() : '';
+    const card = safe(job.card) || bmd.reel || safe(path.basename(job.source)) || 'CARTAO';
+    o = { id: `${Date.now()}`, kind: 'card', mediaKind, project: job.project || '', date: job.date || today(), operator: job.operator || config.operator || defaultOperator, camLetter, card, volume: path.basename(job.source), source: job.source,
       started: new Date().toISOString(), finished: null, status: 'copiando', dests: [], files: files.map((f) => ({ ...f, xxh64: null, copies: {} })) };
     // Participante pela agenda: o que mais aparece na hora de cada clip do cartão
-    const clipTimes = o.files.filter((f) => VIDEO_EXT.has(path.extname(f.rel).toLowerCase())).map((f) => new Date(f.mtime));
+    const clipTimes = o.files.filter((f) => isMedia(f.rel)).map((f) => new Date(f.mtime));
+    if (mediaKind !== 'camera') progress.notes.push(`Cartão de ${mediaKind === 'drone' ? 'drone' : 'som'}: vai para a pasta ${slotOf(o)}`);
     if (typeof job.participant === 'string') { o.participant = job.participant.trim(); o.participantManual = true; }
     else o.participant = agenda.participantOf(agendaOf(o.project), o.date, clipTimes);
     if (o.participant) progress.notes.push(`Participante ${o.participantManual ? 'escolhido' : 'pela agenda'}: ${o.participant}`);
@@ -303,11 +311,11 @@ async function runJob(job) {
       pending = failed.filter((t) => !t.gone);
       if (pending.length && attempt === RETRIES) progress.errors.push(`${f.rel}: continua corrompido em ${pending.map((t) => t.root).join(', ')} depois de ${RETRIES} tentativas. Verifique esse HD.`);
     }
-    // Integridade do clip: um .mov/.braw sem cabeçalho é gravação interrompida (bateria, cartão cheio) ou arquivo danificado.
-    if (VIDEO_EXT.has(path.extname(f.rel).toLowerCase()) && (!f.media || job.kind === 'card')) {
+    // Integridade do clip: um .mov/.braw/.mp4/.wav sem cabeçalho é gravação interrompida (bateria, cartão cheio) ou arquivo danificado.
+    if (isMedia(f.rel) && (!f.media || job.kind === 'card')) {
       const m = probe(src.file);
       f.media = m;
-      f.damaged = !m ? 'sem cabeçalho de vídeo (gravação interrompida ou arquivo danificado no cartão)' : !(m.durationSec > 0) ? 'duração zero' : null;
+      f.damaged = damagedWhy(m, f.rel) || null;
       if (f.damaged && job.kind === 'card') progress.errors.push(`${f.rel}: ${f.damaged}. A cópia é idêntica ao cartão, mas o clip pode não abrir.`);
     }
     progress.filesDone++;
@@ -326,7 +334,7 @@ async function runJob(job) {
   saveOffloads();
   for (const d of o.dests.filter((x) => x.gone)) progress.notes.push(`${d.root} foi desconectado: ${d.pending} arquivo(s) não passaram para ele. Reconecte e toque em “Refazer o que falta”.`);
   // Duplicados deste cartão contra todos os cartões do projeto
-  const mine = new Set(o.files.map((f) => `${o.project}|${o.camLetter}|${o.card}|${f.rel}`));
+  const mine = new Set(o.files.map((f) => `${o.project}|${slotOf(o)}|${o.card}|${f.rel}`));
   for (const g of dups.findDuplicates(dups.itemsFromOffloads(offloads.filter((x) => x.project === o.project)))) {
     if (!g.items.some((it) => mine.has(it.key))) continue;
     progress.notes.push(g.kind === 'idêntico'
@@ -402,7 +410,7 @@ async function buildDay(date, project) {
   // Mesmo cartão descarregado mais de uma vez (backup, repetição): junta os destinos; vale o resultado mais recente de cada pasta.
   const byCard = new Map();
   for (const o of day) {
-    const k = `${o.project}|${o.camLetter}|${o.card}`, prev = byCard.get(k);
+    const k = `${o.project}|${slotOf(o)}|${o.card}`, prev = byCard.get(k);
     if (!prev) { byCard.set(k, { ...o, dests: [...o.dests], files: o.files.map((f) => ({ ...f, copies: { ...f.copies } })) }); continue; }
     const dests = new Map(prev.dests.map((d) => [d.folder, d])); o.dests.forEach((d) => dests.set(d.folder, d));
     const old = new Map(prev.files.map((f) => [f.rel, f]));
@@ -415,23 +423,25 @@ async function buildDay(date, project) {
     const missingFiles = o.files.filter((f) => !o.dests.length || o.dests.some((d) => f.copies?.[d.folder] !== 'ok')).length;
     const cardComplete = missingFiles ? `Não (${missingFiles} de ${o.files.length} com problema)` : 'Sim';
     for (const f of o.files) {
-      const ext = path.extname(f.rel).slice(1).toUpperCase(), name = path.basename(f.rel), isClip = VIDEO_EXT.has('.' + ext.toLowerCase());
-      const bmd = parseBmdName(name), m = f.media || {};
+      const ext = path.extname(f.rel).slice(1).toUpperCase(), name = path.basename(f.rel), isClip = isMedia(name);
+      const mediaKind = o.mediaKind || 'camera', isCam = mediaKind === 'camera';
+      const bmd = isCam ? parseBmdName(name) : {}, m = f.media || {};
       const copies = o.dests.filter((d) => f.copies?.[d.folder] === 'ok').length;
       const st = o.dests.map((d) => f.copies?.[d.folder] || 'pendente');
       const status = st.length && st.every((x) => x === 'ok') ? 'OK' : st.includes('erro') ? 'CORROMPIDO' : st.includes('conflito') ? 'CONFLITO' : 'FALTOU';
       const destsTxt = o.dests.map((d, i) => `${path.basename(d.root)}: ${{ ok: 'ok', erro: 'corrompido', conflito: 'conflito', pendente: 'faltou' }[st[i]] || st[i]}`).join(' | ');
-      rows.push({ id: `${o.id}:${f.rel}`, card: o.card, project: o.project, mtime: f.mtime, reel: bmd.reel || '', camLetter: bmd.camLetter || o.camLetter, name: name.replace(/\.[^.]+$/, ''), ext, rel: f.rel, isClip,
+      rows.push({ id: `${o.id}:${f.rel}`, card: o.card, project: o.project, mtime: f.mtime, reel: bmd.reel || '', mediaKind, kindTxt: KIND_LABEL[mediaKind], camLetter: isCam ? bmd.camLetter || o.camLetter : camLabelOf(o), name: name.replace(/\.[^.]+$/, ''), ext, rel: f.rel, isClip,
         size: f.size, sizeTxt: report.gb(f.size), xxh64: f.xxh64 || '', copies, copiesTxt: `${copies}/${o.dests.length}`, status, destsTxt, retries: f.retries || 0, offloadAt: o.finished || o.started, offloadBy: o.operator || '', cardComplete, verified: copies === o.dests.length && copies > 0 ? 'Sim' : 'Não',
         tcIn: m.tcIn || '', tcOut: m.tcOut || '', duration: fmtDur(m.durationSec), durationSec: m.durationSec || 0, fps: m.fps || '', codec: m.codec || '',
-        res: m.width ? `${m.width}x${m.height}` : '', damaged: f.damaged || '', nameTime: bmd.hour != null ? { hour: bmd.hour, minute: bmd.minute } : null, startGuess: bmd.hour != null ? new Date(+o.date.slice(0, 4), bmd.month - 1, bmd.day, bmd.hour, bmd.minute).getTime() : null, date: o.date });
+        res: m.width ? `${m.width}x${m.height}` : '', damaged: f.damaged || '', ...(isCam ? {} : { matchHow: isClip ? `não se aplica (${mediaKind === 'drone' ? 'drone' : 'som'})` : '', scene: m.scene || '', take: m.take || '', note: m.note || '' }), nameTime: bmd.hour != null ? { hour: bmd.hour, minute: bmd.minute } : null, startGuess: bmd.hour != null ? new Date(+o.date.slice(0, 4), bmd.month - 1, bmd.day, bmd.hour, bmd.minute).getTime() : null, date: o.date });
     }
   }
   const names = namesOf(project);
   const recs = (await loadRegistry(project, warnings)).filter((x) => (!x.dateIso || x.dateIso === date) && (!project || !x.project || names.includes(x.project) || names.includes(x._tab)));
   const clips = rows.filter((r) => r.isClip);
-  const { byClip, orphanRecs } = reg.match(clips, recs);
-  for (const r of clips) {
+  const camClips = clips.filter((r) => r.mediaKind === 'camera');
+  const { byClip, orphanRecs } = reg.match(camClips, recs);
+  for (const r of camClips) {
     const m = byClip.get(r.id); if (!m) continue;
     const x = m.rec;
     Object.defineProperty(r, 'rec', { value: x, enumerable: false });
@@ -451,9 +461,10 @@ async function buildDay(date, project) {
     r.participant = o?.participant || ag?.participant || '';
   }
   const dayAgenda = [...new Set(cards.map((c) => c.project).concat(project ? [project] : []))].flatMap((p) => agendaOf(p).filter((e) => e.date === date));
-  const dur = clips.reduce((s, r) => s + r.durationSec, 0);
-  const totals = { clips: clips.length, files: rows.length, bytes: rows.reduce((s, r) => s + r.size, 0), duration: dur, durationTxt: fmtDur(dur), verified: rows.filter((r) => r.verified === 'Sim').length, matched: clips.filter((r) => r.matchHow).length, generated: clips.filter((r) => r.matchHow === 'gerado do arquivo').length, damaged: clips.filter((r) => r.damaged).length, notOk: rows.filter((r) => r.status !== 'OK').length, retried: rows.filter((r) => r.retries).length, recs: recs.length };
-  const cardsOut = cards.map((o) => ({ id: o.id, card: o.card, participant: o.participant || '', operator: o.operator || '', camLetter: o.camLetter, files: o.files.length, bytes: o.files.reduce((s, f) => s + f.size, 0), status: o.status, dests: o.dests.map((d) => ({ folder: d.folder, ok: d.ok, root: d.root })) }));
+  const dur = camClips.reduce((s, r) => s + r.durationSec, 0);
+  const kindTot = (k) => { const c = clips.filter((r) => r.mediaKind === k), d = c.reduce((s, r) => s + r.durationSec, 0); return { clips: c.length, bytes: rows.filter((r) => r.mediaKind === k).reduce((s, r) => s + r.size, 0), duration: d, durationTxt: fmtDur(d) }; };
+  const totals = { camClips: camClips.length, drone: kindTot('drone'), audio: kindTot('audio'), clips: clips.length, files: rows.length, bytes: rows.reduce((s, r) => s + r.size, 0), duration: dur, durationTxt: fmtDur(dur), verified: rows.filter((r) => r.verified === 'Sim').length, matched: camClips.filter((r) => r.matchHow).length, generated: clips.filter((r) => r.matchHow === 'gerado do arquivo').length, damaged: clips.filter((r) => r.damaged).length, notOk: rows.filter((r) => r.status !== 'OK').length, retried: rows.filter((r) => r.retries).length, recs: recs.length };
+  const cardsOut = cards.map((o) => ({ id: o.id, card: o.card, participant: o.participant || '', operator: o.operator || '', camLetter: camLabelOf(o), mediaKind: o.mediaKind || 'camera', files: o.files.length, bytes: o.files.reduce((s, f) => s + f.size, 0), status: o.status, dests: o.dests.map((d) => ({ folder: d.folder, ok: d.ok, root: d.root })) }));
   const dupGroups = dups.findDuplicates(dups.itemsFromOffloads(offloads.filter((o) => !project || o.project === project)))
     .map((g) => ({ ...g, items: g.items.map((it) => ({ card: it.card, rel: it.rel, size: it.size, xxh64: it.xxh64 })) }));
   totals.duplicates = dupGroups.length;
@@ -495,7 +506,7 @@ function genRecs(missing, date, project) {
 // Colunas de descarga acrescentadas na linha de cada REC (no fim da aba do projeto).
 const REC_DESC_COLS = [['descStatus', 'Descarga'], ['descCopies', 'Cópias conferidas'], ['descDests', 'Destinos'], ['descXxh', 'xxHash64'], ['descSize', 'Tamanho do arquivo'], ['descDamaged', 'Arquivo danificado'], ['descAt', 'Descarregado em']];
 // Aba "Log de cartões <projeto>": uma linha por arquivo descarregado, de todos os dias do projeto.
-const LOG_COLS = [['date', 'Dia de filmagem'], ['participant', 'Participante'], ['camLabel', 'Câmera'], ['card', 'Cartão'], ['cardComplete', 'Cartão completo'], ['file', 'Arquivo'], ['ext', 'Tipo'], ['status', 'Status'],
+const LOG_COLS = [['date', 'Dia de filmagem'], ['participant', 'Participante'], ['camLabel', 'Câmera'], ['kindTxt', 'Mídia'], ['card', 'Cartão'], ['cardComplete', 'Cartão completo'], ['file', 'Arquivo'], ['ext', 'Tipo'], ['status', 'Status'],
   ['copies', 'Cópias conferidas'], ['dests', 'Destinos'], ['retries', 'Cópias refeitas'], ['damaged', 'Danificado'], ['operator', 'Descarregado por'], ['at', 'Descarregado em'],
   ['place', 'Local'], ['people', 'Pessoas'], ['scene', 'Cena'], ['take', 'Take'], ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['codec', 'Codec'], ['res', 'Resolução'], ['fps', 'FPS'],
   ['sizeTxt', 'Tamanho'], ['size', 'Bytes'], ['xxh64', 'xxHash64'], ['matchHow', 'Cruzado com REC por'],
@@ -530,11 +541,11 @@ function allowed(p) {
 async function listClips(card) {
   if (!allowed(card) && !allowed(path.join(card, 'x'))) throw new Error('pasta não permitida');
   const files = await listFiles(card);
-  return files.filter((f) => VIDEO_EXT.has(path.extname(f.rel).toLowerCase())).map((f) => {
-    const full = path.join(card, f.rel), m = probe(full) || null;
+  return files.filter((f) => isMedia(f.rel)).map((f) => {
+    const full = path.join(card, f.rel), m = probe(full) || null, audio = !VIDEO_EXT.has(path.extname(f.rel).toLowerCase());
     return { path: full, rel: f.rel, name: path.basename(f.rel), size: f.size, mtime: f.mtime, ext: path.extname(f.rel).slice(1).toLowerCase(),
       tcIn: m?.tcIn || '', tcOut: m?.tcOut || '', duration: fmtDur(m?.durationSec), fps: m?.fps || '', codec: m?.codec || '', res: m?.width ? `${m.width}x${m.height}` : '',
-      fourcc: m?.fourcc || '', damaged: !m ? 'sem cabeçalho de vídeo' : !(m.durationSec > 0) ? 'duração zero' : '' };
+      fourcc: m?.fourcc || '', audio, scene: m?.scene || '', take: m?.take || '', damaged: damagedWhy(m, f.rel) };
   });
 }
 // Miniatura: Quick Look do Mac (ProRes/H.264 sempre; BRAW quando o Blackmagic RAW está instalado). Fora do Mac, ffmpeg.
@@ -599,7 +610,7 @@ const routes = {
     if (!b.cards?.length) throw new Error('Escolha pelo menos um cartão.');
     if (!b.dests?.length) throw new Error('Escolha pelo menos um destino.');
     for (const d of b.dests) if (!fs.existsSync(d)) throw new Error(`Destino não encontrado: ${d}`);
-    for (const c of b.cards) queue.push({ kind: 'card', source: c.path, camLetter: c.camLetter, card: c.card, participant: c.participant, dests: b.dests, project: b.project, date: b.date, operator: b.operator });
+    for (const c of b.cards) queue.push({ kind: 'card', source: c.path, camLetter: c.camLetter, mediaKind: c.mediaKind, card: c.card, participant: c.participant, dests: b.dests, project: b.project, date: b.date, operator: b.operator });
     pump(); return { queued: b.cards.length };
   },
   // Antes de copiar: nomes repetidos entre os cartões escolhidos e contra o que já foi descarregado no projeto.
@@ -630,14 +641,14 @@ const routes = {
   },
   'POST /api/cancelar': async () => { queue.length = 0; signal.cancelled = true; return {}; },
   'GET /api/estado': async () => ({ progress, current: current && { card: current.card || path.basename(current.source || '') }, queue: queue.map((j) => j.card || path.basename(j.source || '')) }),
-  'GET /api/descargas': async () => ({ offloads: offloads.slice().reverse().map((o) => ({ id: o.id, project: o.project, date: o.date, card: o.card, camLetter: o.camLetter, volume: o.volume, status: o.status, started: o.started, finished: o.finished, files: o.files.length, bytes: o.files.reduce((s, f) => s + f.size, 0), damaged: o.files.filter((f) => f.damaged).length, dests: o.dests })) }),
+  'GET /api/descargas': async () => ({ offloads: offloads.slice().reverse().map((o) => ({ id: o.id, project: o.project, date: o.date, card: o.card, camLetter: camLabelOf(o), mediaKind: o.mediaKind || 'camera', volume: o.volume, status: o.status, started: o.started, finished: o.finished, files: o.files.length, bytes: o.files.reduce((s, f) => s + f.size, 0), damaged: o.files.filter((f) => f.damaged).length, dests: o.dests })) }),
   'POST /api/abas': async () => ({ abas: config.sheetUrl ? await reg.listSheets(config.sheetUrl, config.sheetKey) : [] }),
   // Dia gravado sem o VMSLink: cria o registro a partir dos próprios arquivos (do primeiro ao último REC)
   // e grava na aba do projeto, para bater depois com o que foi descarregado.
   'POST /api/gerar-registro': async (b) => {
     const date = b.date || today(), project = b.project || '';
     const day = await buildDay(date, project);
-    const missing = day.rows.filter((r) => r.isClip && !r.matchHow);
+    const missing = day.rows.filter((r) => r.isClip && r.mediaKind === 'camera' && !r.matchHow);
     if (!missing.length) return { created: 0, sent: 0, errors: [] };
     const recs = genRecs(missing, date, project);
     const m = new Map(imported.map((e) => [e.id, e])); recs.forEach((e) => m.set(e.id, e));
@@ -675,11 +686,13 @@ const routes = {
     // Aba única de log do projeto: todos os arquivos de todos os dias (o ID inclui o dia, então reenviar só atualiza).
     const logSheet = `Log de cartões ${project || 'geral'}`.slice(0, 90);
     const p2 = (n) => String(n).padStart(2, '0');
-    const logRows = all.map(({ r, date }) => ({ date: `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`, participant: r.participant || '', camLabel: r.camLetter, card: r.card, cardComplete: r.cardComplete, file: path.basename(r.rel), ext: r.ext,
+    const logRows = all.map(({ r, date }) => ({ date: `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`, participant: r.participant || '', camLabel: r.camLetter, kindTxt: r.kindTxt, card: r.card, cardComplete: r.cardComplete, file: path.basename(r.rel), ext: r.ext,
       status: r.status, copies: r.copiesTxt, dests: r.destsTxt, retries: r.retries || '', damaged: r.damaged, operator: r.offloadBy, at: brTime(r.offloadAt),
       place: r.place || '', people: r.people || '', scene: r.scene || '', take: r.take || '', tcIn: r.tcIn, tcOut: r.tcOut, duration: r.duration, codec: r.codec, res: r.res, fps: r.fps, sizeTxt: r.sizeTxt, size: r.size,
       xxh64: r.xxh64, matchHow: r.matchHow || '', id: `${date}|${r.project}|${r.card}|${r.rel}`, dateIso: date, project: r.project, rel: r.rel }));
-    logRows.sort((a, b) => String(a.camLabel).localeCompare(String(b.camLabel), 'pt', { numeric: true }) || a.id.localeCompare(b.id));
+    // Câmeras A, B… primeiro; depois drone e som.
+    const ord = (r) => r.kindTxt === 'Drone' ? 1 : r.kindTxt === 'Som' ? 2 : 0;
+    logRows.sort((a, b) => ord(a) - ord(b) || String(a.camLabel).localeCompare(String(b.camLabel), 'pt', { numeric: true }) || a.id.localeCompare(b.id));
     const r2 = await reg.sendRows(config.sheetUrl, logSheet, logRows, progress2, LOG_COLS);
     out.files = r2.sent; out.errors.push(...r2.errors); out.logSheet = logSheet; out.batch = r2.batch;
     genProgress = null;
@@ -722,7 +735,7 @@ http.createServer(async (req, res) => {
   if (req.method === 'GET' && (url.pathname === '/api/miniatura' || url.pathname === '/api/video')) {
     const f = url.searchParams.get('f');
     if (!allowed(f) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
-    if (url.pathname === '/api/video') return streamFile(req, res, f, /\.mp4$/i.test(f) ? 'video/mp4' : 'video/quicktime');
+    if (url.pathname === '/api/video') return streamFile(req, res, f, ({ '.mp4': 'video/mp4', '.wav': 'audio/wav', '.bwf': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aif': 'audio/aiff', '.aiff': 'audio/aiff' })[path.extname(f).toLowerCase()] || 'video/quicktime');
     const t = await thumb(f).catch(() => null);
     if (!t) { res.writeHead(204); return res.end(); }
     res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' });

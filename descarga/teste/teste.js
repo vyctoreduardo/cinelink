@@ -98,11 +98,24 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     assert.ok(h2.offloads.every((o) => o.dests.length === 3 && o.dests.every((d) => d.ok)));
     console.log('✓ backup para HD2 + HD3 conferido com o hash do cartão');
 
-    // Repetir a descarga: arquivos já existem → só confere, não sobrescreve
+    // Repetir a descarga: revisa pelo xxHash (cartão + HD) e não copia o que já tenho
+    const nOff = (await api('descargas')).offloads.length;
     await api('descarregar', { cards: [{ path: path.join(VOL, 'CARTAO_B') }], dests: [path.join(VOL, 'HD1')], project: 'Teste', date: '2026-12-11' });
     s = await idle(); assert.strictEqual(s.progress.lastStatus, 'ok');
-    assert.ok(fs.readdirSync(path.join(VOL, 'HD1', 'Teste', '2026-12-11', 'CAM_B', 'B001', 'ascmhl')).some((f) => f.startsWith('0002_')));
-    console.log('✓ descarga repetida só confere (MHL geração 0002)');
+    assert.ok(/nada novo/.test(s.progress.msg), s.progress.msg);
+    assert.strictEqual((await api('descargas')).offloads.length, nOff);
+    console.log('✓ cartão repetido:', s.progress.msg);
+    // Cartão não formatado com 1 clip novo, no dia seguinte: só o novo é copiado
+    clip('CARTAO_B', 'B001_12121000_C002.mov', '11:00:00:00', 1);
+    await api('descarregar', { cards: [{ path: path.join(VOL, 'CARTAO_B') }], dests: [path.join(VOL, 'HD1'), path.join(VOL, 'HD2')], project: 'Teste', date: '2026-12-12' });
+    s = await idle(); assert.strictEqual(s.progress.lastStatus, 'ok', s.progress.msg);
+    const fB12 = path.join(VOL, 'HD1', 'Teste', '2026-12-12', 'CAM_B', 'B001');
+    assert.ok(fs.existsSync(path.join(fB12, 'B001_12121000_C002.mov')) && !fs.existsSync(path.join(fB12, 'B001_12111530_C001.mov')));
+    assert.ok(/1 arquivo\(s\) novo/.test(s.progress.msg) && /1 já estavam/.test(s.progress.msg), s.progress.msg);
+    assert.ok(s.progress.notes.some((n) => /já tinha/.test(n)));
+    fs.unlinkSync(path.join(VOL, 'CARTAO_B', 'B001_12121000_C002.mov'));
+    console.log('✓ só o que ainda não tenho:', s.progress.msg);
+    assert.ok((await api('volumes-nomes')).paths.some((p) => p.endsWith('CARTAO_B')));
 
     // Arquivo corrompido no destino é detectado
     const bad = path.join(VOL, 'HD2', 'Teste', '2026-12-11', 'CAM_A', 'A001', 'A001_12111540_C003.mov');
@@ -215,9 +228,9 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     assert.ok(fs.existsSync(path.join(VOL, 'HD3', 'P2', 'Jéssica Forlevise', '2026-12-11', 'CAM_B', 'B001', 'B001_12111530_C001.mov')));
     console.log('✓ pasta com o participante da agenda: HD3/P2/Jéssica Forlevise/2026-12-11/CAM_B/B001');
     // Escolhido à mão (gravação adiantada): vence a agenda
-    await api('descarregar', { cards: [{ path: path.join(VOL, 'CARTAO_B'), participant: 'Ezequiel Gonçalves' }], dests: [path.join(VOL, 'HD3')], project: 'P2', date: '2026-12-11' });
+    await api('descarregar', { cards: [{ path: path.join(VOL, 'CARTAO_B'), participant: 'Ezequiel Gonçalves' }], dests: [path.join(VOL, 'HD5')], project: 'P2', date: '2026-12-11' });
     s = await idle(); assert.strictEqual(s.progress.lastStatus, 'ok', s.progress.msg);
-    assert.ok(fs.existsSync(path.join(VOL, 'HD3', 'P2', 'Ezequiel Gonçalves', '2026-12-11', 'CAM_B', 'B001', 'B001_12111530_C001.mov')));
+    assert.ok(fs.existsSync(path.join(VOL, 'HD5', 'P2', 'Ezequiel Gonçalves', '2026-12-11', 'CAM_B', 'B001', 'B001_12111530_C001.mov')));
     console.log('✓ participante escolhido à mão vence a agenda');
 
     // Cartão de drone (DJI) e de gravador de som (WAV/BWF com timecode): pastas DRONE e AUDIO, sem exigir REC
@@ -270,7 +283,8 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     assert.strictEqual(lg.errors.length, 0, lg.errors.join());
     const logPosts = posted.slice(n1).filter((x) => x.sheet === 'Log de cartões Teste');
     assert.strictEqual(logPosts.length, lg.files);
-    assert.ok(logPosts.every((x) => x.row.people === 'Ana, Beto' && x.row.operator && x.row.status === 'OK' && x.row.cardComplete === 'Sim' && x.row.date === '11/12/2026'), JSON.stringify(logPosts[0].row));
+    assert.ok(logPosts.some((x) => x.row.date === '12/12/2026' && x.row.file === 'B001_12121000_C002.mov'));
+    assert.ok(logPosts.filter((x) => x.row.dateIso === '2026-12-11').every((x) => x.row.people === 'Ana, Beto' && x.row.operator && x.row.status === 'OK' && x.row.cardComplete === 'Sim' && x.row.date === '11/12/2026'), JSON.stringify(logPosts[0].row));
     assert.ok(logPosts[0].columns.some((c) => c[1] === 'Descarregado por'));
     const recPosts = posted.slice(n1).filter((x) => x.sheet === 'Teste');
     assert.ok(recPosts.length >= 3 && recPosts.every((x) => x.row.descStatus === 'OK' && x.row.id));

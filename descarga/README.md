@@ -34,6 +34,12 @@ Em cada cartão há o botão **▶ Ver clips**: mostra miniatura, duração, TC,
 - **HD ou cartão desplugado no meio**: o que já foi conferido fica salvo. O app avisa o que não passou e o botão **Refazer o que falta** copia só esses arquivos quando você reconectar.
 - **Clip danificado no cartão** (gravação interrompida): aparece no logger e no relatório.
 
+## Só o que ainda não tenho
+
+Antes de copiar, o app revisa todos os arquivos do cartão. Se um arquivo tem o mesmo nome e tamanho de um já descarregado neste projeto (em qualquer dia) e há cópia conferida em todos os HDs escolhidos, ele lê esse arquivo no cartão e no HD ao mesmo tempo e compara o xxHash64. Se bater, pula. Se não bater (outro conteúdo ou cópia estragada), copia. Arquivo sem par é novo e vai direto para a cópia. Cartão sem nada novo termina com “nada novo”.
+
+A lista de cartões e HDs se atualiza sozinha: cartão ejetado (no Finder ou no app) some, cartão novo aparece.
+
 ## Drone e som
 
 - **Drone (DJI)**: o cartão é reconhecido pelos arquivos `DJI_…` ou pelos `.SRT`/`.LRF`. Vai para `HD/Projeto/[Participante]/AAAA-MM-DD/DRONE/<nome do cartão>/`, com as pastas do cartão (DCIM/100MEDIA) e os SRT/LRF juntos.

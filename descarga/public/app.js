@@ -77,6 +77,16 @@ async function loadVolumes() {
   drawVols();
 }
 $('refresh').onclick = loadVolumes;
+// Cartão ejetado (no Finder ou aqui) ou HD desplugado some da lista sozinho; cartão novo aparece sozinho.
+let volSig = '';
+setInterval(async () => {
+  if (document.hidden) return;
+  try {
+    const sig = (await api('volumes-nomes')).paths.join('|');
+    if (volSig && sig !== volSig) loadVolumes();
+    volSig = sig;
+  } catch {}
+}, 2500);
 
 const KIND_BADGE = { camera: 'CÂMERA', drone: 'DRONE', audio: 'SOM' };
 const slotOf = (c) => c.mediaKind === 'drone' ? 'DRONE' : c.mediaKind === 'audio' ? 'AUDIO' : 'CAM_' + (c.camLetter || 'X');
@@ -214,7 +224,7 @@ async function poll() {
     $('cancel').disabled = !busy;
     if (busy) {
       const pct = p.total ? (p.done / p.total) * 100 : 0;
-      const ph = { copiando: 'Copiando', conferindo: 'Conferindo xxHash', backup: 'Backup', refazendo: 'Refazendo o que falta', mhl: 'Gravando MHL' }[p.phase] || p.phase;
+      const ph = { copiando: 'Copiando', conferindo: 'Conferindo xxHash', backup: 'Backup', refazendo: 'Refazendo o que falta', mhl: 'Gravando MHL', revisando: 'Revisando o que você já tem (xxHash)' }[p.phase] || p.phase;
       $('pTitle').textContent = `${ph} · ${p.card}`; $('pPct').textContent = pct.toFixed(1) + '%'; $('pBar').style.width = pct + '%';
       $('pFile').textContent = p.file || '-'; $('pFiles').textContent = `${p.filesDone}/${p.filesTotal}`;
       $('pSpeed').textContent = p.speed ? (p.speed / 1e6).toFixed(0) + ' MB/s' : '-'; $('pEta').textContent = p.eta ? hms(p.eta) : '-';
@@ -244,7 +254,7 @@ async function ejectDone() {
   const h = await api('descargas');
   const recent = h.offloads.filter((o) => o.status === 'ok' && o.source !== undefined || o.status === 'ok').slice(0, 6);
   const paths = [...new Set(volumes.filter((v) => v.isCard && recent.some((o) => o.volume === v.name)).map((v) => v.path))];
-  for (const p of paths) { try { await api('ejetar', { path: p }); toast('Ejetado: ' + p); } catch (e) { toast('Não ejetou ' + p + ': ' + e.message); } }
+  for (const p of paths) { try { await api('ejetar', { path: p }); toast('Ejetado: ' + p); volumes = volumes.filter((v) => v.path !== p); selCards.delete(p); drawVols(); } catch (e) { toast('Não ejetou ' + p + ': ' + e.message); } }
   loadVolumes();
 }
 if ('Notification' in window && Notification.permission === 'default') document.addEventListener('click', () => Notification.requestPermission(), { once: true });

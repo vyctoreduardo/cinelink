@@ -1775,6 +1775,42 @@
   restoreCams();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
   // recarrega uma vez quando uma versão nova do app assume
+
+  // ---------- Instalar e modo do aparelho ----------
+  let instEvt = null;
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instEvt = e; drawInst(); });
+  addEventListener('appinstalled', () => { instEvt = null; toast('VMSLink instalado. Ele se atualiza sozinho pelo GitHub.'); drawInst(); });
+  function drawInst() {
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    const ios = /iPhone|iPad/.test(navigator.userAgent);
+    $('instBtn').hidden = standalone || !instEvt;
+    $('instInfo').textContent = standalone ? 'Instalado. Atualiza sozinho a cada abertura (nunca no meio de uma gravação).'
+      : instEvt ? 'Instala como app, com ícone, em tela cheia. As atualizações chegam sozinhas, sem reinstalar.'
+      : ios ? 'iPhone: Compartilhar → Adicionar à Tela de Início. No iPhone não há Bluetooth no navegador: use como controle remoto.'
+      : location.protocol !== 'https:' ? 'Para instalar com Bluetooth, abra https://vyctoreduardo.github.io/cinelink/ no Chrome. Pela ponte (http) dá para usar, mas não instalar.'
+      : 'No Chrome: menu ⋮ → Instalar app (ou Adicionar à tela inicial).';
+    const dm = localStorage.getItem('devMode') || 'main';
+    document.querySelectorAll('#devMode [data-dm]').forEach((b) => b.classList.toggle('sel', b.dataset.dm === dm));
+    $('remRow').hidden = dm !== 'remote';
+  }
+  $('instBtn').onclick = async () => { if (!instEvt) return; instEvt.prompt(); try { await instEvt.userChoice; } catch {} instEvt = null; drawInst(); };
+  $('devMode').onclick = (e) => { const b = e.target.closest('[data-dm]'); if (!b) return; localStorage.setItem('devMode', b.dataset.dm); drawInst(); };
+  $('remHost').value = localStorage.getItem('remHost') || ''; $('remHost').oninput = () => localStorage.setItem('remHost', $('remHost').value.trim());
+  $('remGo').onclick = () => {
+    const h = $('remHost').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, ''); if (!h) return;
+    localStorage.setItem('remHost', h); location.href = 'http://' + (h.includes(':') ? h : h + ':9911') + '/';
+  };
+  $('termuxCopy').onclick = async () => { try { await navigator.clipboard.writeText($('termuxCmd').textContent); toast('Comando copiado. Cole no Termux.'); } catch { toast('Selecione e copie o comando.', true); } };
+  // modo remoto salvo: oferece abrir o aparelho principal ao iniciar (sem câmera aqui)
+  setTimeout(() => {
+    const h = localStorage.getItem('remHost');
+    if (localStorage.getItem('devMode') === 'remote' && h && !location.host.startsWith(h.split(':')[0]) && !state.cams.length) {
+      const t = document.createElement('div'); t.className = 'card warn'; t.style.cursor = 'pointer';
+      t.innerHTML = `📡 Este aparelho está como <b>controle remoto</b>. Toque para abrir as câmeras de <b>${h}</b>.`;
+      t.onclick = () => $('remGo').onclick(); document.getElementById('t-main').prepend(t);
+    }
+  }, 800);
+  drawInst();
   // nunca recarrega sozinho com câmera conectada (perderia o Bluetooth no meio do REC): avisa e espera um toque
   if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (window.__reloaded) return;

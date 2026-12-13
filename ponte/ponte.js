@@ -21,7 +21,7 @@ const server = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]);
   if (p === '/') p = '/index.html';
   const file = path.normalize(path.join(APP_DIR, p));
-  if (!file.startsWith(APP_DIR) || file.includes(`${path.sep}ponte${path.sep}`) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
+  if (!file.startsWith(APP_DIR) || file.includes(`${path.sep}ponte${path.sep}`) || file.includes(`${path.sep}wear${path.sep}`) || file.includes(`${path.sep}.git`) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
   fs.createReadStream(file).pipe(res);
 });

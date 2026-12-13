@@ -1,0 +1,22 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.vmslink.relogio'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.vmslink.relogio'
+        minSdk 30
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    // Chave de assinatura: vem dos segredos do GitHub (RELOGIO_KEYSTORE_B64 e RELOGIO_KEY_PASS), nunca do repositório.
+    // Sem eles, assina com a chave de depuração do build (funciona, mas cada build novo pede desinstalar o anterior).
+    def ks = System.getenv('RELOGIO_KEYSTORE')
+    signingConfigs {
+        rel {
+            if (ks) { storeFile file(ks); storePassword System.getenv('RELOGIO_KEY_PASS'); keyAlias 'vmslink'; keyPassword System.getenv('RELOGIO_KEY_PASS') }
+        }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig ks ? signingConfigs.rel : signingConfigs.debug } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

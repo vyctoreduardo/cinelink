@@ -36,6 +36,7 @@
   #corReset{width:40vmin;height:13vmin;border-radius:7vmin;font-size:5.4vmin;font-weight:900;color:#ff8a93;touch-action:none;
     background:linear-gradient(90deg,#ff4d5a var(--p,0%),#3a1418 var(--p,0%))}
   #corReset.arm{color:#fff}
+  #ipBtn{border-radius:6vmin;padding:2.4vmin 5vmin;font-size:4.6vmin;font-weight:800;background:#222;color:#bbb}
   #back3{width:13vmin;height:13vmin;border-radius:50%;font-size:5vmin;font-weight:800;background:#222;color:#bbb}
   #back,#back2{border-radius:6vmin;padding:2.4vmin 6vmin;font-size:4.6vmin;font-weight:800;background:#222;color:#bbb}
   /* roda de um ajuste por vez */
@@ -74,7 +75,7 @@
     <button data-m="focus">FOCO</button><button data-m="zoom">ZOOM</button>
     <button data-m="audio">ÁUDIO</button><button id="corBtn">COR ▸</button>
   </div>
-  <button id="back">◀ REC</button>
+  <div class="row2"><button id="back">◀ REC</button><button id="ipBtn" hidden>IP</button></div>
 </div>
 
 <div class="scr" id="cor">
@@ -144,7 +145,7 @@
   let ch = 0; const aud = (s) => (Array.isArray(s.wAud) ? s.wAud : [0.5, 0.5]);
   const cams = new Map(); let ws = null, camId = localStorage.getItem('wCam') || '', mode = '', screen = 'home', pend = null, idle = 0;
   const $ = (id) => document.getElementById(id);
-  const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+  const buzz = (p) => { try { if (window.Android && Android.vibrate) Android.vibrate(String([].concat(p))); else if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} };
   const send = (m) => { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(m)); return true; } return false; };
   const cam = () => cams.get(camId) || cams.values().next().value;
   const near = (list, x) => list.reduce((b, v, i) => (Math.abs(v - x) < Math.abs(list[b] - x) ? i : b), 0);
@@ -292,6 +293,10 @@
       }
     };
   }
+  // dentro do app instalado (APK do relógio): aro, botão voltar e troca de IP
+  window.vmsStep = (d) => step(d);
+  window.vmsBack = () => { if (screen === 'home') return false; show(screen === 'wheel' ? (MODES[mode]?.back || 'menu') : screen === 'cw' ? 'cor' : screen === 'cor' ? 'menu' : 'home'); return true; };
+  if (window.Android && Android.setup) { $('ipBtn').hidden = false; $('ipBtn').onclick = () => Android.setup(); }
   show('home'); connect();
 </script>
 </body>

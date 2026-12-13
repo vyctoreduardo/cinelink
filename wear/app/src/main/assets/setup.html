@@ -1,0 +1,17 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;background:#000;color:#fff;font-family:sans-serif;height:100%}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3vmin;padding:12vmin;box-sizing:border-box;text-align:center}
+h1{font-size:7vmin;margin:0}h1 span{color:#2f7dff}p{font-size:4.2vmin;color:#9ab;margin:0}
+input{width:64vmin;font-size:6vmin;padding:2vmin;border-radius:4vmin;border:0;text-align:center}
+button{font-size:6vmin;font-weight:800;padding:3vmin 8vmin;border:0;border-radius:8vmin;background:#2f7dff;color:#fff}
+#e{color:#ff4d5a;font-weight:700}</style></head><body>
+<h1>VMS<span>Link</span></h1>
+<p id="e"></p>
+<p>IP do aparelho com a ponte</p>
+<input id="h" inputmode="decimal" placeholder="192.168.0.10">
+<button id="ok">Conectar</button>
+<script>
+const h=document.getElementById('h');try{h.value=(Android.host()||'').replace(/:9911$/,'')}catch(x){}
+if(location.search.includes('erro'))document.getElementById('e').textContent='Não achei a ponte em '+h.value+'. Confira o IP e o Wi‑Fi.';
+document.getElementById('ok').onclick=()=>{let v=h.value.trim().replace(/^https?:\/\//,'').replace(/\/.*$/,'');if(!v)return;if(!v.includes(':'))v+=':9911';Android.save(v)};
+</script></body></html>

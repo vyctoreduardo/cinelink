@@ -1,0 +1,32 @@
+name: APK do relógio (Wear OS)
+on:
+  push:
+    branches: [main]
+    paths: ['wear/**', '.github/workflows/relogio-apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Chave de assinatura (segredo opcional)
+        env: { KS: '${{ secrets.RELOGIO_KEYSTORE_B64 }}' }
+        run: if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/r.keystore"; echo "RELOGIO_KEYSTORE=$RUNNER_TEMP/r.keystore" >> "$GITHUB_ENV"; fi
+      - name: Gerar APK
+        env: { RELOGIO_KEY_PASS: '${{ secrets.RELOGIO_KEY_PASS }}' }
+        run: gradle -p wear assembleRelease --no-daemon
+      - run: cp wear/app/build/outputs/apk/release/app-release.apk VMSLink-Relogio.apk
+      - name: Publicar em Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: relogio-apk
+          name: VMSLink Relógio (APK Wear OS)
+          body: APK do relógio. Instale uma vez; as telas vêm da ponte e se atualizam sozinhas.
+          files: VMSLink-Relogio.apk
+          make_latest: false

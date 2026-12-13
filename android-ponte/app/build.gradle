@@ -2,8 +2,8 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.vmslink.ponte'
     compileSdk 34
-    def ndk = System.getenv('ANDROID_NDK_LATEST_HOME') ?: System.getenv('ANDROID_NDK_HOME')
-    if (ndk) ndkPath ndk
+    def ndkDir = System.getenv('ANDROID_NDK_HOME') ?: System.getenv('ANDROID_NDK_LATEST_HOME')
+    if (ndkDir) ndkPath ndkDir
     defaultConfig {
         applicationId 'com.vmslink.ponte'
         minSdk 26

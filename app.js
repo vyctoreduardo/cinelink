@@ -217,7 +217,7 @@
   function drawCams() { if (drawCams.p) return; drawCams.p = requestAnimationFrame(() => { drawCams.p = 0; drawCamsNow(); }); }
   function drawCamsNow() {
     const bar = $('camBar');
-    const sig = JSON.stringify([state.target === 'all' ? 'all' : state.cams.indexOf(state.target), state.pending.map((p) => p.name || p.host), state.cams.map((c) => [camLbl(c), c.kind, !!c.state?.recording, !!c.reconnecting, typeof tallyOf === 'function' ? tallyOf(c) : ''])]);
+    const sig = JSON.stringify([state.target === 'all' ? 'all' : state.cams.indexOf(state.target), state.pending.map((p) => p.name || p.host), state.cams.map((c) => [camLbl(c), c.kind, !!c.state?.recording, !!c.reconnecting, !!c.recConfirming, typeof tallyOf === 'function' ? tallyOf(c) : ''])]);
     const rebuild = sig !== bar.dataset.sig;
     if (rebuild) { bar.dataset.sig = sig; bar.innerHTML = ''; }
     if (state.cams.length || !state.pending.some((p) => p.kind === 'Bluetooth')) $('btAuto').hidden = true; // some o aviso quando não há câmera BT esperando
@@ -230,7 +230,7 @@
       bar.appendChild(b);
     }
     $('dot').classList.toggle('on', state.cams.length > 0);
-    $('camName').textContent = state.cams.length ? (state.target === 'all' ? `${state.cams.length} câmera(s)` : camLbl(state.target)) : 'nenhuma câmera';
+    $('camName').innerHTML = state.cams.length ? `<span class="selPill">${state.target === 'all' && state.cams.length > 1 ? `Todas · ${state.cams.length} câmeras` : camLbl(viewCam())}</span>` : 'nenhuma câmera';
     if (!state.cams.length) return;
     const mk = (label, sel, onclick, cam) => {
       if (!rebuild) return null;
@@ -238,9 +238,9 @@
       const b = document.createElement('button'); b.className = 'chip' + (sel ? ' sel' : '') + (cam?.state?.recording ? ' rec' : '') + (t ? ' t-' + t : '');
       b.innerHTML = label; b.onclick = onclick; bar.appendChild(b); return b;
     };
-    if (state.cams.length > 1) mk('Todas', state.target === 'all', () => selectCam('all'));
+    if (state.cams.length > 1) mk(`Todas <small style="opacity:.7">${state.cams.length}</small>`, state.target === 'all', () => selectCam('all'));
     state.cams.forEach((c) => {
-      const b = mk(`${c.state?.recording ? '🔴 ' : ''}${c.reconnecting ? '↻ ' : ''}${camLbl(c)} <small style="opacity:.6">${c.kind}</small><span class="x">✕</span>`, state.target === c || state.cams.length === 1, (e) => {
+      const b = mk(`${c.recConfirming ? '⏳ ' : c.state?.recording ? '🔴 ' : ''}${c.reconnecting ? '↻ ' : ''}${camLbl(c)} <small style="opacity:.6">${c.kind}</small><span class="x">✕</span>`, state.target === c || state.cams.length === 1, (e) => {
         if (e.target.classList.contains('x')) { if (confirm('Desconectar ' + c.name + '?')) { forget(c); c.close(); } } else selectCam(c);
       }, c);
     });
@@ -374,20 +374,24 @@
   const camSay = (c) => camLbl(c).replace(/^c[aâ]m(era)?\s*/i, 'Câmera ');
   function watchRec(c, t0) {
     c.alarm = ''; c.alarmRepeat = false; c.recFail = false; c.recPress = t0; if (c.kind === 'ATEM' || c.kind === 'Remoto') return;
+    const ok = () => { const r = c.recRep; return r && r.on && r.t >= t0 - 50; };
+    // a câmera pode demorar 1–2 s para confirmar pelo Bluetooth: primeiro só avisa "confirmando"
+    setTimeout(() => { if (!c.closed && c.recPress === t0 && !ok()) { c.recConfirming = true; drawCams(); toast(`${camLbl(c)}: confirmando o REC…`); } }, 1200);
     setTimeout(() => {
+        c.recConfirming = false;
         if (c.closed || !state.cams.includes(c) || c.recPress !== t0) return;
-        const r = c.recRep;
-        if (r && r.on && r.t >= t0 - 50) return;
+        if (ok()) { drawCams(); return; }
         c.recFail = true; c.recPress = 0;
-        if (c.curAtt && c.curAtt.status === 'GRAVANDO') { c.curAtt.status = 'NÃO GRAVOU'; c.curAtt = null; saveAtt(); } else addAtt(c, 'NÃO GRAVOU');
+        if (c.curAtt && c.curAtt.status === 'GRAVANDO') { c.curAtt.status = 'NÃO GRAVOU'; c.failAtt = c.curAtt; c.curAtt = null; saveAtt(); } else c.failAtt = addAtt(c, 'NÃO GRAVOU');
+        c.failAt = Date.now();
         c.recStart = null; if (c.state) c.state.recording = false;
         bridgeSend({ type: 'upd', id: shareId(c), k: 'recFail', v: true }); bridgeSend({ type: 'upd', id: shareId(c), k: 'recording', v: false });
         if (!targets().some((x) => x.state?.recording)) setRec(false);
         drawCams(); recBeep();
         try { const u = new SpeechSynthesisUtterance(`Atenção. ${camSay(c)} não está gravando. Confira se o cartão está cheio ou travado.`); u.lang = 'pt-BR'; u.rate = 1.05; setTimeout(() => speechSynthesis.speak(u), 800); } catch {}
         toast(`${camLbl(c)} NÃO está gravando. Sem cartão, cartão cheio ou travado?`, true); navigator.vibrate?.([200, 80, 200]);
-        log('!', `${camLbl(c)}: REC enviado mas a câmera não confirmou a gravação`); notify(`${camLbl(c)} NÃO está gravando!`);
-    }, 1000);
+        log('!', `${camLbl(c)}: REC enviado mas a câmera não confirmou a gravação em 3,5 s`); notify(`${camLbl(c)} NÃO está gravando!`);
+    }, 3500);
   }
   // Alarme durante a gravação: a câmera parou sozinha, o timecode congelou ou ela parou de responder
   function cardBack(c) {
@@ -1385,7 +1389,12 @@
   const hhmmss = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   function recTransition(cam, on) {
     if (cam.kind === 'Remoto') return; // quem registra é o aparelho que tem a câmera
-    if (on) cam.curAtt = addAtt(cam, 'GRAVANDO');
+    if (on && cam.failAtt && Date.now() - (cam.failAt || 0) < 30000 && cam.failAtt.status === 'NÃO GRAVOU') {
+      cam.curAtt = cam.failAtt; cam.curAtt.status = 'GRAVANDO'; cam.failAtt = null; saveAtt();
+      cam.recFail = false; cam.alarm = ''; bridgeSend({ type: 'upd', id: shareId(cam), k: 'recFail', v: false });
+      try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(`${camSay(cam)} está gravando.`); u.lang = 'pt-BR'; speechSynthesis.speak(u); } catch {}
+      toast(`${camLbl(cam)} confirmou: está GRAVANDO. Aviso anterior cancelado.`); log('✓', `${camLbl(cam)}: confirmação atrasada, REC ok`);
+    } else if (on) { cam.failAtt = null; cam.curAtt = addAtt(cam, 'GRAVANDO'); }
     else if (cam.curAtt) { const a0 = cam.curAtt; cam.curAtt = null; if (a0.status === 'GRAVANDO') a0.status = 'OK'; if (cam.recStart) a0.dur = hhmmss0(Math.round((Date.now() - cam.recStart.t) / 1000)); saveAtt(); }
     const st = cam.state || {};
     if (on) { cam.recStart = { t: new Date(), tc: st.timecode || '', onAir: typeof tallyOf === 'function' && tallyOf(cam) === 'pgm' }; if (cam.kind !== 'Remoto') bridgeSend({ type: 'upd', id: shareId(cam), k: 'recT0', v: Date.now() }); return; }
@@ -1905,7 +1914,7 @@
   function daySummary() {
     const today = new Date().toLocaleDateString('pt-BR'), rows = recLog.filter((e) => e.date === today);
     const by = new Map();
-    const nice = (k) => (/^[A-Za-z][^:]*:/.test(k) ? camLbl({ name: k }) : k);
+    const nice = (k) => (/^[A-Za-z][^:]*:/.test(k) ? camLbl({ name: k }) : /^[A-Za-z]\d?$/.test(k) ? 'CAM ' + k.toUpperCase() : k);
     for (const e of rows) { const k = nice(e.camLabel || e.camName || '?'); const o = by.get(k) || { n: 0, s: 0, good: 0, fail: 0 }; o.n++; o.s += secOf(e.duration); if (e.goodTake === 'Sim') o.good++; by.set(k, o); }
     for (const a of atts) if (a.status !== 'OK' && a.status !== 'GRAVANDO') { const o = by.get(nice(a.cam)) || { n: 0, s: 0, good: 0, fail: 0 }; o.fail++; by.set(nice(a.cam), o); }
     return { rows, by: [...by.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR', { numeric: true })) };
@@ -1927,6 +1936,10 @@
     };
   }
   setInterval(drawDaySum, 2000); setTimeout(drawDaySum, 500);
+  const stickH = () => { const h = $('camBar') ? document.querySelector('header').offsetHeight : 0; document.documentElement.style.setProperty('--hdrH', h + 'px'); document.documentElement.style.setProperty('--camH', ($('camBar').offsetHeight || 0) + 'px'); };
+  addEventListener('resize', stickH); new MutationObserver(stickH).observe($('camBar'), { childList: true }); setTimeout(stickH, 200); stickH();
+  // app Android nativo ou navegador
+  if (window.__inAndroidApp || window.AndroidBLE) { document.documentElement.classList.add('native'); $('ver').textContent += ' · Android'; const ic = $('instBtn')?.closest('.card'); if (ic) ic.hidden = true; }
   // procura versão nova a cada 30 min com o app aberto
   setInterval(() => navigator.serviceWorker?.getRegistration().then((r) => r && r.update()).catch(() => {}), 1800000);
 })();

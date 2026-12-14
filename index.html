@@ -339,6 +339,13 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
   @media (max-width:480px){#ver{display:none} header{gap:7px;padding:10px} #connect{padding:9px 11px} .hLogo{width:24px;height:24px}}
   @media (pointer:coarse){.kbList{display:none}}
   a{color:var(--acc)}
+  #camBar{position:sticky;top:calc(var(--hdrH,57px) - 1px);z-index:4;padding-bottom:8px;background:var(--bg)}
+  #hud{top:calc(var(--hdrH,57px) + var(--camH,0px) - 2px)!important}
+  #camBar .chip.sel{background:linear-gradient(180deg,#5aa0ff,#1f63ff)!important;color:#fff!important;border-color:rgba(255,255,255,.35)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 4px 16px rgba(47,107,255,.5)!important;font-weight:700}
+  #camBar .chip.sel::before{content:"✓";font-weight:900;margin-right:2px}
+  #camBar .chip.sel small{opacity:.85!important;color:#fff}
+  #camBar .chip:not(.sel){opacity:.75}
+  .selPill{display:inline-block;padding:3px 10px;border-radius:12px;background:rgba(47,125,255,.18);border:1px solid rgba(47,125,255,.5);color:var(--fg);font-weight:700;font-size:12px}
   .kbList{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:13px;color:var(--mut);margin-top:6px}
   kbd{display:inline-block;min-width:20px;text-align:center;padding:2px 7px;border-radius:6px;border:1px solid var(--line);border-bottom-width:2px;background:var(--field);color:var(--fg);font:600 12px ui-monospace,monospace}
   #daySum{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-bottom:10px}
@@ -421,7 +428,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
 <header>
   <div class="dot" id="dot"></div>
   <img src="icon.svg" alt="" class="hLogo">
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v91</small></h1>
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v92</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button id="healthBtn" class="hbtn ok" title="Verificação">✓ OK</button>
   <button id="muteBtn" class="hbtn" title="Silenciar alarmes sonoros e voz" aria-label="Silenciar"></button>
@@ -974,10 +981,10 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="ble-android.js?v=91"></script>
-<script src="protocol.js?v=91"></script>
-<script src="outputs.js?v=91"></script>
-<script src="transports.js?v=91"></script>
-<script src="app.js?v=91"></script>
+<script src="ble-android.js?v=92"></script>
+<script src="protocol.js?v=92"></script>
+<script src="outputs.js?v=92"></script>
+<script src="transports.js?v=92"></script>
+<script src="app.js?v=92"></script>
 </body>
 </html>

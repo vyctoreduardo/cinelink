@@ -167,11 +167,17 @@
         const was = cam.reconnecting; cam.reconnecting = v === 'reconectando';
         if (cam.kind !== 'Remoto') bridgeSend({ type: 'upd', id: shareId(cam), k: 'link', v });
         if (cam.reconnecting && !was) connAlarm(cam, 'perdeu a conexão');
-        if (!cam.reconnecting && was) { cam.needRestore = !!camMem[cam.name]; if (cam.needRestore && localStorage.getItem('autoRestore') === '1') restoreCam(cam); }
+        if (!cam.reconnecting && was) { cam.reconAt = Date.now(); cam.needRestore = !!camMem[cam.name]; if (cam.needRestore && localStorage.getItem('autoRestore') === '1') restoreCam(cam); }
         drawCams(); return;
       }
       cam.state = cam.state || {};
       const wasRec = !!cam.state.recording;
+      if (k === 'recording' && v) { cam.heldOff = false; clearTimeout(cam.offT); }
+      if (k === 'recording' && !v && wasRec && cam.kind === 'Bluetooth' && !(cam.userStop && Date.now() - cam.userStop < 6000) && (cam.reconnecting || Date.now() - (cam.reconAt || 0) < 8000)) {
+        cam.heldOff = true; clearTimeout(cam.offT);
+        cam.offT = setTimeout(() => { if (cam.heldOff) { cam.heldOff = false; cam.reconAt = 0; cam.onUpdate('recording', false); } }, 8000);
+        log('…', `${camLbl(cam)}: informou parada logo após reconectar; conferindo por 8 s`); return;
+      }
       if (k === 'recording' && !!v !== wasRec) recTransition(cam, !!v);
       cam.state[k] = v;
       if (cam.kind !== 'Remoto' && cam.kind !== 'Demo') bridgeSend({ type: 'upd', id: shareId(cam), k, v });
@@ -335,6 +341,8 @@
   }
   $('muteBtn').onclick = () => setMute(!muted); $('muteOff').onclick = () => setMute(false); setTimeout(() => setMute(muted), 0);
   // o navegador só libera o som depois de um toque
+  const unlockA = () => { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state !== 'running') actx.resume(); } catch {} };
+  addEventListener('keydown', unlockA, true); document.addEventListener('visibilitychange', () => { if (!document.hidden && actx) unlockA(); });
   addEventListener('pointerdown', () => { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state !== 'running') actx.resume(); } catch {} }, true);
   // Sobre
   $('aboutBtn').onclick = () => { $('aboutVer').textContent = $('ver').textContent; $('aboutDlg').showModal(); };
@@ -1387,6 +1395,25 @@
   const recLog = JSON.parse(localStorage.getItem('recLog') || '[]');
   const pad = (n) => String(n).padStart(2, '0');
   const hhmmss = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  // Gravação em andamento guardada a cada 2 s: se o Bluetooth cair e voltar, ou a página recarregar,
+  // o mesmo REC continua (mesmo início, mesmo contador e a mesma linha no registro)
+  const recLive = (() => { try { return JSON.parse(localStorage.getItem('recLive') || '{}'); } catch { return {}; } })();
+  const saveRecLive = () => localStorage.setItem('recLive', JSON.stringify(recLive));
+  setInterval(() => {
+    let ch = false;
+    for (const c of state.cams) if (c.kind !== 'Remoto' && c.state?.recording && c.recStart) { recLive[c.name] = { t0: +c.recStart.t, tc: c.recStart.tc, onAir: c.recStart.onAir, att: c.curAtt?.n || 0, seen: Date.now() }; ch = true; }
+    if (ch) saveRecLive();
+  }, 2000);
+  function resumeRec(cam) {
+    const r = recLive[cam.name]; if (!r || Date.now() - r.seen > 90000) return false;
+    cam.recStart = { t: new Date(r.t0), tc: r.tc, onAir: r.onAir };
+    const a = atts.find((x) => x.n === r.att && x.cam === camLbl(cam));
+    cam.curAtt = a || addAtt(cam, 'GRAVANDO'); if (a) { a.status = 'GRAVANDO'; saveAtt(); }
+    cam.failAtt = null;
+    bridgeSend({ type: 'upd', id: shareId(cam), k: 'recT0', v: r.t0 });
+    toast(`${camLbl(cam)}: continua gravando (mesmo REC, desde ${hhmmss(cam.recStart.t)})`); log('✓', `${camLbl(cam)}: reconectou durante o REC; gravação retomada no mesmo registro`);
+    return true;
+  }
   function recTransition(cam, on) {
     if (cam.kind === 'Remoto') return; // quem registra é o aparelho que tem a câmera
     if (on && cam.failAtt && Date.now() - (cam.failAt || 0) < 30000 && cam.failAtt.status === 'NÃO GRAVOU') {
@@ -1394,11 +1421,12 @@
       cam.recFail = false; cam.alarm = ''; bridgeSend({ type: 'upd', id: shareId(cam), k: 'recFail', v: false });
       try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(`${camSay(cam)} está gravando.`); u.lang = 'pt-BR'; speechSynthesis.speak(u); } catch {}
       toast(`${camLbl(cam)} confirmou: está GRAVANDO. Aviso anterior cancelado.`); log('✓', `${camLbl(cam)}: confirmação atrasada, REC ok`);
-    } else if (on) { cam.failAtt = null; cam.curAtt = addAtt(cam, 'GRAVANDO'); }
+    } else if (on && resumeRec(cam)) { return; }
+    else if (on) { cam.failAtt = null; cam.curAtt = addAtt(cam, 'GRAVANDO'); }
     else if (cam.curAtt) { const a0 = cam.curAtt; cam.curAtt = null; if (a0.status === 'GRAVANDO') a0.status = 'OK'; if (cam.recStart) a0.dur = hhmmss0(Math.round((Date.now() - cam.recStart.t) / 1000)); saveAtt(); }
     const st = cam.state || {};
     if (on) { cam.recStart = { t: new Date(), tc: st.timecode || '', onAir: typeof tallyOf === 'function' && tallyOf(cam) === 'pgm' }; if (cam.kind !== 'Remoto') bridgeSend({ type: 'upd', id: shareId(cam), k: 'recT0', v: Date.now() }); return; }
-    const s0 = cam.recStart; if (!s0) return; cam.recStart = null;
+    const s0 = cam.recStart; if (!s0) return; cam.recStart = null; delete recLive[cam.name]; saveRecLive();
     const t1 = new Date(), sec = Math.round((t1 - s0.t) / 1000), sl = slateOf(cam);
     const e = {
       id: `${t1.getTime()}-${cam.name}`, date: s0.t.toLocaleDateString('pt-BR'), start: hhmmss(s0.t), end: hhmmss(t1),

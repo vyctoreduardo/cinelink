@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VMS Log</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/favicon.svg">
 <style>
   /* Tema VMSLink: escuro = preto, claro = azul. Segue o sistema; dá para fixar no botão ◐ (localStorage 'theme'). */
   :root{--bg:#000;--card:#0e0e10;--line:#26262b;--fg:#f2f4f8;--mut:#9aa3b2;--acc:#2f7dff;--accTx:#fff;--tile:#17171b;--tileSel:#10264d;--in:#0a0a0c;--btn:#1c1c21;--btnHi:#2a2a31;--hover:#141418;--head:rgba(0,0,0,.92);--headFg:#f2f4f8;--brand:#2f7dff;--navSel:#2f7dff;--navSelTx:#fff;--errTx:#ff9aa2;--rec:#ff4d5a;--ok:#2fbf71;--warn:#f5a524;--ease:cubic-bezier(.2,.8,.2,1)}
@@ -151,9 +153,9 @@
   .tree>ul{padding-left:0;border:0}
   .tree li{margin:3px 0;animation:slideIn .45s var(--ease) both;animation-delay:calc(var(--i,0) * 40ms)}
   .tree .root{font-weight:800;color:var(--acc)}
-  .tree .dir::before{content:"📁 ";}
+
   .tree .leaf{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 10px;border-radius:12px;background:var(--tile);border:1px solid var(--line)}
-  .tree .leaf b::before{content:"🗂 "}
+
   .tree .leaf small{color:var(--mut)}
   .checks{display:grid;gap:7px}
   .chk{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border-radius:14px;background:var(--tile);border:1px solid var(--line);font-size:13px;animation:up .4s var(--ease) both;animation-delay:calc(var(--i,0) * 50ms)}
@@ -173,25 +175,89 @@
   #sparkA{fill:rgba(47,125,255,.25)}#sparkL{fill:none;stroke:var(--acc);stroke-width:2}
   .recent{list-style:none;margin:0;padding:0;font-size:12.5px}
   .recent li{animation:slideIn .4s var(--ease) both;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .recent li::before{content:"✓ ";color:var(--ok);font-weight:900}.recent li.bad::before{content:"✗ ";color:var(--rec)}
+  .recent .ic{color:var(--ok)}.recent li.bad .ic{color:var(--rec)}
   .donebox{display:flex;gap:14px;align-items:flex-start;margin-top:12px;padding:14px;border-radius:20px;background:var(--tile);border:1px solid var(--line);animation:up .5s var(--ease) both}
-  .donebox svg{flex:none;width:52px;height:52px;animation:ring .5s var(--ease) both}
-  .donebox svg path{stroke-dasharray:60;stroke-dashoffset:60;animation:draw .6s .25s var(--ease) forwards}
+  .donebox>svg{flex:none;width:52px;height:52px}
+  .donebox>svg path{stroke-dasharray:60;stroke-dashoffset:60}
   .donebox .msg{font-size:15px;font-weight:700}
   .donebox .row{margin-top:8px}
+
+  /* ---------- Ícones e movimento (uma curva só, tempos curtos, nada pisca) ---------- */
+  :root{--e:cubic-bezier(.22,1,.36,1);--spring:cubic-bezier(.34,1.56,.64,1)}
+  .ic{width:1.15em;height:1.15em;vertical-align:-.2em;flex:none}
+  button .ic{margin-right:2px}
+  header h1 .logo{background:none;border:0;box-shadow:none;width:36px;height:36px}
+  header h1 .logo img{width:36px;height:36px;display:block;filter:drop-shadow(0 4px 10px rgba(47,125,255,.35))}
+  #theme .sun{display:none}
+  :root[data-theme=light] #theme .sun{display:inline}:root[data-theme=light] #theme .moon{display:none}
+  @media (prefers-color-scheme: light){:root:not([data-theme=dark]) #theme .sun{display:inline}:root:not([data-theme=dark]) #theme .moon{display:none}}
+  nav{position:relative}
+  nav button{position:relative;z-index:1;transition:color .35s var(--e)}
+  nav button.sel{background:transparent!important;box-shadow:none!important;color:#fff}
+  #navPill{position:absolute;z-index:0;top:0;left:0;height:100%;border-radius:16px;background:linear-gradient(180deg,rgba(90,150,255,.95),rgba(36,104,255,.92));box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 6px 18px rgba(47,125,255,.4);transition:transform .55s var(--e),width .55s var(--e);pointer-events:none}
+  @keyframes enter{from{opacity:0;transform:translateY(8px);filter:blur(6px)}}
+  section.on{animation:enter .55s var(--e) both}
+  button{transition:transform .3s var(--e),background .3s var(--e),box-shadow .3s var(--e),filter .3s var(--e)}
+  button:active:not(:disabled){transform:scale(.97)}
+  button.pri{position:relative;overflow:hidden}
+  button.pri::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.35) 50%,transparent 65%);transform:translateX(-120%);transition:transform .9s var(--e)}
+  button.pri:hover:not(:disabled)::after{transform:translateX(120%)}
+  button.pri:hover:not(:disabled){filter:brightness(1.08);background:linear-gradient(180deg,rgba(90,150,255,.95),rgba(36,104,255,.92))}
+  header h1 span.brand{color:#7fb0ff;text-shadow:0 0 18px rgba(47,125,255,.45)}
+  :root[data-theme=light] header h1 span.brand{color:#1462ff;text-shadow:none}
+  @media (prefers-color-scheme: light){:root:not([data-theme=dark]) header h1 span.brand{color:#1462ff;text-shadow:none}}
+  .vol,.clip{overflow:hidden}
+  .vol::after,.clip::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .4s var(--e);background:radial-gradient(220px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.16),transparent 60%)}
+  .vol:hover::after,.clip:hover::after{opacity:1}
+  .clip{position:relative}
+  .vol{transition:transform .4s var(--e),box-shadow .4s var(--e),background .4s var(--e)}
+  .vol:hover{transform:translateY(-2px)}
+  .vol.sel{animation:none}
+  @keyframes badgeIn{from{transform:scale(0);opacity:0}}
+  .vol.sel .num{animation:badgeIn .45s var(--spring) both}
+  @keyframes enterSoft{from{opacity:0;transform:translateY(6px)}}
+  .vol.new{animation:enterSoft .6s var(--e) both;animation-delay:calc(var(--i,0) * 35ms)}
+  .chk,.tree li,.recent li{animation:none}
+  .chk.in{animation:enterSoft .5s var(--e) both;animation-delay:calc(var(--i,0) * 40ms)}
+  .tree li.in{animation:enterSoft .5s var(--e) both;animation-delay:calc(var(--i,0) * 25ms)}
+  @keyframes slideSoft{from{opacity:0;transform:translateX(-8px)}}
+  .recent li.in{animation:slideSoft .45s var(--e) both}
+  .recent li{display:flex;gap:6px;align-items:center}
+  .tree .ic{color:var(--mut);margin-right:4px}.tree .root .ic{color:var(--acc)}.tree .leaf .ic{color:var(--acc)}
+  .chk i .ic{width:13px;height:13px;stroke-width:2.6}
+  .chip{transition:background .35s var(--e),color .35s var(--e),box-shadow .35s var(--e),transform .3s var(--e)}
+  .pbar i{transition:width .9s var(--e);position:relative;overflow:hidden}
+  .pbar.run i{background:linear-gradient(90deg,#3d82ff,#8a74ff);animation:none}
+  .pbar.run i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);transform:translateX(-100%);animation:sweep 2.4s var(--e) infinite}
+  @keyframes sweep{to{transform:translateX(100%)}}
+  .pct{font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+  .phase{transition:background .4s var(--e),color .4s var(--e)}
+  @keyframes scaleIn{from{opacity:0;transform:translateY(10px) scale(.97)}}
+  .modal{transition:opacity .35s var(--e)}
+  .modal.on .box{animation:scaleIn .5s var(--e) both}
+  #toast{transition:opacity .3s var(--e),transform .5s var(--spring)}
+  .donebox{animation:scaleIn .6s var(--e) both}
+  .donebox>svg{animation:badgeIn .6s var(--spring) both}
+  .donebox>svg path{animation:draw .7s .3s var(--e) forwards}
+  @keyframes glow{0%{box-shadow:0 0 0 0 rgba(47,191,113,.35)}100%{box-shadow:0 0 0 18px rgba(47,191,113,0)}}
+  .donebox.ok{animation:scaleIn .6s var(--e) both,glow 1.4s .4s var(--e) 1}
+  .vol .badge .ic{width:11px;height:11px;vertical-align:-1px;margin-right:3px;stroke-width:2.2}
+  .tile{animation:enterSoft .5s var(--e) both;animation-delay:calc(var(--i,0) * 30ms)}
+  @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <div class="bg"><i></i><i></i><i></i><i></i></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-refresh" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></symbol><symbol id="i-sun" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol><symbol id="i-play" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5v13l10.5-6.5z"/></symbol><symbol id="i-wave" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10M21 12h0"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol><symbol id="i-download" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></symbol><symbol id="i-alert" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></symbol><symbol id="i-info" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5v.01"/></symbol><symbol id="i-check" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol><symbol id="i-x" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-folder" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-card" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h8l4 4v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M9 3v4M12 3v4M15 3.5V7"/></symbol><symbol id="i-drive" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 14h.01M10.5 14h6"/></symbol><symbol id="i-eject" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5l7 8H5z"/><path d="M5 18h14"/></symbol><symbol id="i-star" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8 6.8 19.6l1-5.8L3.5 9.7l5.9-.8z"/></symbol><symbol id="i-file" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol><symbol id="i-list" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol><symbol id="i-clock" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-calendar" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol><symbol id="i-link" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></symbol><symbol id="i-offload" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9"/><path d="M8 8.5l4 4 4-4"/><rect x="3" y="15" width="18" height="6" rx="2"/><path d="M7 18h.01"/></symbol><symbol id="i-camera" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.4-2h6.6l1.4 2h1.8A2.5 2.5 0 0 1 21 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z"/><circle cx="12" cy="12.5" r="3.5"/></symbol><symbol id="i-drone" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8 8l2.5 2.5M16 8l-2.5 2.5M8 16l2.5-2.5M16 16l-2.5-2.5"/><rect x="10" y="10" width="4" height="4" rx="1"/></symbol><symbol id="i-mic" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol><symbol id="i-redo" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5"/></symbol></svg>
 <header>
-  <h1><span class="logo"><svg viewBox="0 0 48 48"><defs><linearGradient id="lg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#8fbaff"/><stop offset="1" stop-color="#2f7dff"/></linearGradient></defs><path fill="url(#lg)" d="M8 12h6l10 22 10-22h6L27 40h-6z"/><circle cx="38" cy="12" r="5" fill="#ff4d5a"/></svg></span>VMS <span>Log</span></h1><span class="ver" id="ver"></span>
+  <h1><span class="logo"><img src="/favicon.svg" alt=""></span>VMS <span class="brand">Log</span></h1><span class="ver" id="ver"></span>
   <nav>
-    <button data-tab="desc" class="sel">Descarregar</button>
-    <button data-tab="dia">Logger do dia</button>
-    <button data-tab="hist">Histórico e backup</button>
-    <button data-tab="ag">Agenda</button>
-    <button data-tab="reg">Registro do VMSLink</button>
-    <button id="theme" title="Tema claro/escuro">◐</button>
+    <button data-tab="desc" class="sel"><svg class="ic"><use href="#i-offload"/></svg> Descarregar</button>
+    <button data-tab="dia"><svg class="ic"><use href="#i-list"/></svg> Logger do dia</button>
+    <button data-tab="hist"><svg class="ic"><use href="#i-clock"/></svg> Histórico e backup</button>
+    <button data-tab="ag"><svg class="ic"><use href="#i-calendar"/></svg> Agenda</button>
+    <button data-tab="reg"><svg class="ic"><use href="#i-link"/></svg> Registro do VMSLink</button>
+    <button id="theme" title="Tema claro/escuro"><svg class="ic sun"><use href="#i-sun"/></svg><svg class="ic moon"><use href="#i-moon"/></svg></button>
   </nav>
 </header>
 <main>
@@ -202,7 +268,7 @@
         <label>Projeto</label><input id="proj" class="txt" list="projList" placeholder="Nome do projeto (igual ao do VMSLink)"><datalist id="projList"></datalist>
         <label>Dia de filmagem</label><input id="date" type="date">
         <label>Quem descarrega</label><input id="oper" class="txt" style="min-width:160px">
-        <button id="refresh">↻ Atualizar cartões e HDs</button>
+        <button id="refresh"><svg class="ic"><use href="#i-refresh"/></svg> Atualizar cartões e HDs</button>
       </div>
     </div>
     <div class="steps">
@@ -253,7 +319,7 @@
       <div class="row">
         <label>Projeto</label><input id="dProj" class="txt" list="projList" placeholder="(todos)">
         <label>Dia</label><input id="dDate" type="date">
-        <button id="dLoad">↻ Atualizar</button>
+        <button id="dLoad"><svg class="ic"><use href="#i-refresh"/></svg> Atualizar</button>
         <button class="pri" id="dReport">Gerar relatório (PDF + CSV)</button>
       </div>
       <div class="row"><button id="dSend">Enviar log de cartões do projeto para a planilha</button><span class="toggle"><input type="checkbox" id="dMark"> <label for="dMark">também marcar a descarga nas linhas de REC</label></span><span class="hint" id="dSendSt"></span></div>
@@ -283,7 +349,7 @@
     <div class="card">
       <h2>Agenda do projeto (roteiro)</h2>
       <p class="hint">Dia, local e quem é gravado. Cada clip descarregado ganha o local e as pessoas do dia; se o dia tiver horários, vale o trecho em que o clip começou. Aparece no logger, no relatório e no log de cartões da planilha.</p>
-      <div class="row"><label>Projeto</label><input id="aProj" class="txt" list="projList"><button id="aLoad">↻ Atualizar agora</button></div>
+      <div class="row"><label>Projeto</label><input id="aProj" class="txt" list="projList"><button id="aLoad"><svg class="ic"><use href="#i-refresh"/></svg> Atualizar agora</button></div>
       <p class="hint" id="aSync"></p>
       <div class="row"><input type="file" id="aFile" accept=".csv,.json,.txt"><span class="toggle"><input type="checkbox" id="aRepl" checked> <label for="aRepl">substituir a agenda atual</label></span><a href="/agenda-modelo.csv"><button>Baixar modelo (CSV)</button></a><button class="danger" id="aClear">Apagar agenda</button></div>
       <p class="hint">Mande o roteiro de viagem no chat do projeto: a agenda é publicada e chega aqui sozinha (o app confere ao abrir e a cada 5 minutos). Importar arquivo é só para quando estiver sem internet.</p>
@@ -307,7 +373,7 @@
   </section>
 </main>
 <div class="modal" id="clipsModal"><div class="box">
-  <div class="row" style="justify-content:space-between"><b id="clipsTitle" style="font-size:16px"></b><button id="clipsClose">Fechar ✕</button></div>
+  <div class="row" style="justify-content:space-between"><b id="clipsTitle" style="font-size:16px"></b><button id="clipsClose"><svg class="ic"><use href="#i-x"/></svg> Fechar</button></div>
   <p class="hint" id="clipsHint"></p>
   <div id="player" style="display:none"></div>
   <div class="clips" id="clipsGrid"></div>

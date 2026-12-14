@@ -1,5 +1,21 @@
 // VMS Log — interface
 const $ = (id) => document.getElementById(id);
+const I = (n) => `<svg class="ic"><use href="#i-${n}"/></svg>`;
+// Brilho de vidro que segue o mouse nos cartões e clips
+document.addEventListener('pointermove', (e) => { const el = e.target.closest?.('.vol,.clip'); if (!el) return; const r = el.getBoundingClientRect(); el.style.setProperty('--mx', `${e.clientX - r.left}px`); el.style.setProperty('--my', `${e.clientY - r.top}px`); }, { passive: true });
+// Pílula das abas que desliza até a aba escolhida
+function movePill() {
+  const nav = document.querySelector('nav'), sel = nav.querySelector('button.sel'); let pill = $('navPill');
+  if (!pill) { pill = document.createElement('span'); pill.id = 'navPill'; nav.prepend(pill); }
+  if (!sel) return;
+  pill.style.width = sel.offsetWidth + 'px'; pill.style.transform = `translateX(${sel.offsetLeft}px)`; pill.style.top = sel.offsetTop + 'px'; pill.style.height = sel.offsetHeight + 'px';
+}
+addEventListener('resize', movePill); addEventListener('load', movePill);
+// Número que conta até o valor (porcentagem do progresso)
+function tween(el, to, fmt) { const from = +el.dataset.v || 0; el.dataset.v = to; const t0 = performance.now(); cancelAnimationFrame(el._raf); const step = (t) => { const k = Math.min(1, (t - t0) / 600), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(from + (to - from) * e); if (k < 1) el._raf = requestAnimationFrame(step); }; el._raf = requestAnimationFrame(step); }
+// Anima só o que é novo (sem piscar quando a lista é refeita)
+function markNew(container, sel, keyOf, store) { const now = new Set(); container.querySelectorAll(sel).forEach((el) => { const k = keyOf(el); now.add(k); if (!store.has(k)) el.classList.add('in'); }); store.clear(); now.forEach((k) => store.add(k)); }
+const seenChk = new Set(), seenTree = new Set(), seenRecent = new Set();
 const esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const gb = (n) => n >= 1e12 ? (n / 1e12).toFixed(2) + ' TB' : n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(0) + ' MB' : Math.round((n || 0) / 1e3) + ' KB';
 const hms = (s) => { s = Math.max(0, Math.round(s || 0)); const p = (n) => String(n).padStart(2, '0'); return s >= 3600 ? `${Math.floor(s / 3600)}h${p(Math.floor(s / 60) % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
@@ -22,6 +38,7 @@ $('theme').onclick = () => {
 document.querySelectorAll('nav button[data-tab]').forEach((b) => b.onclick = () => {
   document.querySelectorAll('nav button[data-tab]').forEach((x) => x.classList.toggle('sel', x === b));
   document.querySelectorAll('main section').forEach((s) => s.classList.toggle('on', s.id === 't-' + b.dataset.tab));
+  movePill();
   if (b.dataset.tab === 'dia') loadDay();
   if (b.dataset.tab === 'hist') loadHist();
   if (b.dataset.tab === 'ag') { if (!$('aProj').value) $('aProj').value = $('proj').value; loadAgenda(); }
@@ -95,10 +112,10 @@ function volTile(v, sel, num, kind) {
   const used = v.total ? 1 - v.free / v.total : 0;
   const fresh = !seenVols.has(kind + v.path); seenVols.add(kind + v.path);
   return `<div class="vol ${sel ? 'sel' : ''} ${fresh ? 'new' : ''}" style="--i:${volTile.i = (volTile.i || 0) + 1}" data-k="${kind}" data-p="${esc(v.path)}"><span class="num">${num || ''}</span>
-    <div class="nm">${esc(v.name)} ${v.isCard ? `<span class="badge">${KIND_BADGE[(sel && selCards.get(v.path).mediaKind) || v.mediaKind] || 'CARTÃO'}</span>` : kind === 'dest' ? '<span class="badge hd">HD</span>' : ''}</div>
+    <div class="nm">${esc(v.name)} ${v.isCard ? `<span class="badge">${I({ camera: 'camera', drone: 'drone', audio: 'mic' }[(sel && selCards.get(v.path).mediaKind) || v.mediaKind] || 'card')}${KIND_BADGE[(sel && selCards.get(v.path).mediaKind) || v.mediaKind] || 'CARTÃO'}</span>` : kind === 'dest' ? '<span class="badge hd">HD</span>' : ''}</div>
     <div class="meta">${v.isCard ? `${v.clips} ${v.mediaKind === 'audio' ? 'arquivo(s) de som' : 'clip(s)'} · ${gb(v.mediaBytes)}${v.reel ? ' · ' + esc(v.reel) : ''}` : v.total ? `${gb(v.free)} livres de ${gb(v.total)}` : esc(v.path)}</div>
     ${v.total ? `<div class="bar ${used > .9 ? 'full' : ''}"><i style="width:${(used * 100).toFixed(0)}%"></i></div>` : ''}
-    ${kind === 'card' ? `<button class="see" data-see="${esc(v.path)}" data-nm="${esc(v.name)}">▶ ${v.mediaKind === 'audio' ? 'Ouvir' : 'Ver clips'}</button>` : ''}
+    ${kind === 'card' ? `<button class="see" data-see="${esc(v.path)}" data-nm="${esc(v.name)}">${I(v.mediaKind === 'audio' ? 'wave' : 'play')} ${v.mediaKind === 'audio' ? 'Ouvir' : 'Ver clips'}</button>` : ''}
     ${kind === 'card' && sel ? `<div class="row" style="margin-top:8px"><label>Tipo</label><select class="txt" data-kind="${esc(v.path)}" style="min-width:0;flex:1">${[['camera', 'Câmera'], ['drone', 'Drone'], ['audio', 'Som (gravador)']].map(([k, t]) => `<option value="${k}" ${selCards.get(v.path).mediaKind === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
       ${selCards.get(v.path).mediaKind === 'camera' ? `<label>Câmera</label><input class="txt small" maxlength="2" data-cam="${esc(v.path)}" value="${esc(selCards.get(v.path).camLetter)}">` : ''}</div>
       <div class="row"><label>Quem foi gravado</label><select class="txt" data-part="${esc(v.path)}" style="min-width:0;flex:1">${partOptions(selCards.get(v.path).participant)}</select></div>` : ''}
@@ -116,7 +133,7 @@ const seenVols = new Set();
 function drawVols() {
   const cards = [...volumes.filter((v) => v.isCard), ...extraCards];
   volTile.i = 0;
-  $('cards').innerHTML = cards.length ? cards.map((v) => volTile(v, selCards.has(v.path), '✓', 'card')).join('') : '<p class="hint">Nenhum cartão com clips encontrado. Coloque o cartão no leitor e toque em Atualizar.</p>';
+  $('cards').innerHTML = cards.length ? cards.map((v) => volTile(v, selCards.has(v.path), I('check'), 'card')).join('') : '<p class="hint">Nenhum cartão com clips encontrado. Coloque o cartão no leitor e toque em Atualizar.</p>';
   const dests = [...volumes.filter((v) => !v.isCard), ...extraDests.filter((p) => !volumes.some((v) => v.path === p)).map((p) => ({ path: p, name: p.split('/').pop() || p, total: 0 }))];
   $('dests').innerHTML = dests.length ? dests.map((v) => volTile(v, selDests.includes(v.path), selDests.indexOf(v.path) + 1, 'dest')).join('') : '<p class="hint">Nenhum HD encontrado. Conecte o HD ou use Escolher pasta.</p>';
   $('bDests').innerHTML = dests.map((v) => volTile(v, bDests.includes(v.path), bDests.indexOf(v.path) + 1, 'bdest')).join('');
@@ -158,7 +175,7 @@ async function loadLayouts() {
   drawLayouts();
 }
 function drawLayouts() {
-  $('layouts').innerHTML = Object.entries(layouts).map(([k, v]) => `<button class="chip ${layout === k ? 'sel' : ''}" data-lay="${k}">${esc(v.nome)}</button>`).join('') + `<button class="chip ${layout === 'custom' ? 'sel' : ''}" data-lay="custom">✎ Personalizado</button>`;
+  $('layouts').innerHTML = Object.entries(layouts).map(([k, v]) => `<button class="chip ${layout === k ? 'sel' : ''}" data-lay="${k}">${esc(v.nome)}</button>`).join('') + `<button class="chip ${layout === 'custom' ? 'sel' : ''}" data-lay="custom">${I('pencil')} Personalizado</button>`;
   $('customRow').style.display = layout === 'custom' ? '' : 'none';
   document.querySelectorAll('[data-lay]').forEach((b) => b.onclick = async () => {
     if (b.dataset.lay === 'custom') { layout = 'custom'; drawLayouts(); $('layoutCustom').focus(); if (!$('layoutCustom').value) return; }
@@ -175,8 +192,9 @@ async function runCheck() {
   let r; try { r = await api('checar-tudo', { cards: cs, dests: ds, project: $('proj').value.trim(), date: $('date').value }); } catch (e) { $('checks').innerHTML = `<p class="r">${esc(e.message)}</p>`; return; }
   if (seq !== runCheck.seq) return;
   lastCheck = r;
-  const ic = { erro: '✕', alerta: '!', aviso: 'i', ok: '✓' };
-  $('checks').innerHTML = (r.items.length ? r.items : [{ level: 'ok', text: 'Tudo certo para descarregar.' }]).map((x, i) => `<div class="chk ${x.level}" style="--i:${i}"><i>${ic[x.level]}</i><span>${esc(x.text)}</span></div>`).join('');
+  const ic = { erro: 'x', alerta: 'alert', aviso: 'info', ok: 'check' };
+  $('checks').innerHTML = (r.items.length ? r.items : [{ level: 'ok', text: 'Tudo certo para descarregar.' }]).map((x, i) => `<div class="chk ${x.level}" style="--i:${i}" data-k="${esc(x.level + x.text)}"><i>${I(ic[x.level])}</i><span>${esc(x.text)}</span></div>`).join('');
+  markNew($('checks'), '.chk', (el) => el.dataset.k, seenChk);
   drawTree(r.folders, ds.length ? ds : ['(escolha o HD)']);
   $('go').disabled = r.blocked || !ds.length;
   if (r.blocked) $('go').textContent = 'Resolva os itens em vermelho';
@@ -188,11 +206,12 @@ function drawTree(folders, roots) {
     const top = node();
     for (const f of folders) { let n = top; const parts = f.rel.split('/'); parts.forEach((p, k) => { if (!n.kids.has(p)) n.kids.set(p, node()); n = n.kids.get(p); if (k === parts.length - 1) n.leaf = f; }); }
     const walk = (n) => '<ul>' + [...n.kids.entries()].map(([name, c]) => c.leaf
-      ? `<li style="--i:${i++}"><span class="leaf"><b>${esc(name)}</b><small>${esc(c.leaf.name)} · ${c.leaf.files} arquivo(s) · ${gb(c.leaf.bytes)}${c.leaf.have ? ` · ${gb(c.leaf.have)} você já tem` : ''}</small></span></li>`
-      : `<li style="--i:${i++}"><span class="dir">${esc(name)}</span>${walk(c)}</li>`).join('') + '</ul>';
-    return `<li style="--i:${i++}"><span class="root">💽 ${esc(root.split('/').pop() || root)}</span>${walk(top)}</li>`;
+      ? `<li style="--i:${i++}" data-k="${esc(c.leaf.rel)}"><span class="leaf">${I('card')}<b>${esc(name)}</b><small>${esc(c.leaf.name)} · ${c.leaf.files} arquivo(s) · ${gb(c.leaf.bytes)}${c.leaf.have ? ` · ${gb(c.leaf.have)} você já tem` : ''}</small></span></li>`
+      : `<li style="--i:${i++}" data-k="${esc(name)}"><span class="dir">${I('folder')}${esc(name)}</span>${walk(c)}</li>`).join('') + '</ul>';
+    return `<li style="--i:${i++}" data-k="${esc(root)}"><span class="root">${I('drive')}${esc(root.split('/').pop() || root)}</span>${walk(top)}</li>`;
   }).join('');
   $('tree').innerHTML = `<ul>${html}</ul>`;
+  markNew($('tree'), 'li', (el) => [...el.parentElement.closest('li') ? [el.parentElement.closest('li').dataset.k] : [], el.dataset.k].join('/'), seenTree);
 }
 async function pickFolder() { try { return (await api('escolher-pasta', {})).path; } catch (e) { const p = prompt('Caminho da pasta:'); return p && p.trim(); } }
 $('addDest').onclick = async () => { const p = await pickFolder(); if (!p) return; if (!extraDests.includes(p)) extraDests.push(p); localStorage.setItem('extraDests', JSON.stringify(extraDests)); selDests = [...selDests.filter((x) => x !== p), p]; localStorage.setItem('selDests', JSON.stringify(selDests)); drawVols(); };
@@ -211,8 +230,8 @@ async function showClips(card, name) {
   const total = clips.reduce((s, c) => s + c.size, 0);
   $('clipsTitle').textContent = `${name} · ${clips.length} clip(s) · ${gb(total)}`;
   $('clipsGrid').innerHTML = clips.map((c, i) => `<div class="clip" data-i="${i}">
-    <div class="th" id="th${i}">${c.audio ? '♪ ' + esc(c.ext.toUpperCase()) : c.ext === 'braw' ? 'BRAW' : '…'}<span class="dur">${esc(c.duration)}</span></div>
-    <div class="inf"><b>${c.damaged ? '⚠ ' : ''}${esc(c.name)}</b><span>${[c.codec, c.res, c.fps && c.fps + ' fps', c.scene && 'cena ' + c.scene, c.take && 'take ' + c.take, gb(c.size)].filter(Boolean).map(esc).join(' · ')}</span>${c.tcIn ? `<br><span>TC ${esc(c.tcIn)} → ${esc(c.tcOut)}</span>` : ''}${c.damaged ? `<div class="r">${esc(c.damaged)}</div>` : ''}</div></div>`).join('');
+    <div class="th" id="th${i}">${c.audio ? I('wave') + ' ' + esc(c.ext.toUpperCase()) : c.ext === 'braw' ? 'BRAW' : '…'}<span class="dur">${esc(c.duration)}</span></div>
+    <div class="inf"><b>${c.damaged ? I('alert') + ' ' : ''}${esc(c.name)}</b><span>${[c.codec, c.res, c.fps && c.fps + ' fps', c.scene && 'cena ' + c.scene, c.take && 'take ' + c.take, gb(c.size)].filter(Boolean).map(esc).join(' · ')}</span>${c.tcIn ? `<br><span>TC ${esc(c.tcIn)} → ${esc(c.tcOut)}</span>` : ''}${c.damaged ? `<div class="r">${esc(c.damaged)}</div>` : ''}</div></div>`).join('');
   // miniaturas uma a uma (o Mac gera pelo Quick Look)
   for (const [i, c] of clips.entries()) {
     if (c.audio) continue;
@@ -291,22 +310,23 @@ async function poll() {
       $('pTitle').textContent = p.card;
       speeds.push(p.speed || 0); if (speeds.length > 90) speeds.shift(); drawSpark();
       const rk = (p.recent || []).map((x) => x.rel).join('|');
-      if (rk !== recentKey) { recentKey = rk; $('recent').innerHTML = (p.recent || []).map((x) => `<li class="${x.ok ? '' : 'bad'}">${esc(x.rel)} <span class="hint">${gb(x.size)}</span></li>`).join(''); } $('pPct').textContent = pct.toFixed(1) + '%'; $('pBar').style.width = pct + '%';
+      if (rk !== recentKey) { recentKey = rk; $('recent').innerHTML = (p.recent || []).map((x) => `<li class="${x.ok ? '' : 'bad'}" data-k="${esc(x.rel)}">${I(x.ok ? 'check' : 'x')}<span>${esc(x.rel)}</span> <span class="hint">${gb(x.size)}</span></li>`).join(''); markNew($('recent'), 'li', (el) => el.dataset.k, seenRecent); }
+      tween($('pPct'), pct, (v) => v.toFixed(1) + '%'); $('pBar').style.width = pct + '%';
       $('pFile').textContent = p.file || '-'; $('pFiles').textContent = `${p.filesDone}/${p.filesTotal}`;
       $('pSpeed').textContent = p.speed ? (p.speed / 1e6).toFixed(0) + ' MB/s' : '-'; $('pEta').textContent = p.eta ? hms(p.eta) : '-';
       $('pQueue').textContent = s.queue.length ? `Na fila: ${s.queue.join(', ')}` : '';
       document.title = `${pct.toFixed(0)}% · VMS Log`;
     } else document.title = 'VMS Log';
-    $('pErr').innerHTML = p.errors.slice(-8).map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join('') + (p.notes || []).slice(-6).map((e) => `<div class="hint y">ℹ ${esc(e)}</div>`).join('');
+    $('pErr').innerHTML = p.errors.slice(-8).map((e) => `<div class="err">${I('alert')} ${esc(e)}</div>`).join('') + (p.notes || []).slice(-6).map((e) => `<div class="hint y">${I('info')} ${esc(e)}</div>`).join('');
     if (wasBusy && !busy || (p.msg && p.msg !== lastMsg && !busy)) {
       lastMsg = p.msg;
       const ok = p.lastStatus === 'ok';
       const rep = p.lastReport;
-      $('done').innerHTML = `<div class="donebox">${ok ? CHECK : WARN}<div style="flex:1"><div class="msg ${ok ? 'okmsg' : 'r'}">${esc(p.msg)}</div>` + (p.errors.length ? p.errors.map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join('') : '') + (p.notes || []).map((e) => `<div class="y" style="font-size:12.5px">ℹ ${esc(e)}</div>`).join('') +
+      $('done').innerHTML = `<div class="donebox ${ok ? 'ok' : ''}">${ok ? CHECK : WARN}<div style="flex:1"><div class="msg ${ok ? 'okmsg' : 'r'}">${esc(p.msg)}</div>` + (p.errors.length ? p.errors.map((e) => `<div class="err">${I('alert')} ${esc(e)}</div>`).join('') : '') + (p.notes || []).map((e) => `<div class="y" style="font-size:12.5px">${I('info')} ${esc(e)}</div>`).join('') +
         (rep ? `<div class="hint">Relatório do dia salvo${rep.copiedTo?.length ? ` em ${rep.copiedTo.length} HD(s), na pasta _RELATORIOS do projeto` : ''}.</div>` : '') +
-        `<div class="row">${rep ? `<button class="pri" data-href="${rep.pdf}">Abrir relatório (PDF)</button><button data-href="${rep.csv}">CSV</button>` : ''}` +
-        (ok ? '<button id="ejectLast">Ejetar cartões descarregados</button>' : '') +
-        (p.lastId && (p.lastStatus === 'incompleto' || p.lastStatus === 'erro' || p.lastStatus === 'com erros') ? `<button class="pri" id="redoLast">Refazer o que falta</button>` : '') + '<button id="toLogger">Ver no logger do dia</button></div></div></div>';
+        `<div class="row">${rep ? `<button class="pri" data-href="${rep.pdf}">${I('file')} Abrir relatório (PDF)</button><button data-href="${rep.csv}">${I('download')} CSV</button>` : ''}` +
+        (ok ? `<button id="ejectLast">${I('eject')} Ejetar cartões descarregados</button>` : '') +
+        (p.lastId && (p.lastStatus === 'incompleto' || p.lastStatus === 'erro' || p.lastStatus === 'com erros') ? `<button class="pri" id="redoLast">${I('redo')} Refazer o que falta</button>` : '') + `<button id="toLogger">${I('list')} Ver no logger do dia</button>` + '</div></div></div>';
       $('done').querySelectorAll('[data-href]').forEach((b) => b.onclick = () => window.open(b.dataset.href, '_blank'));
       if ($('toLogger')) $('toLogger').onclick = () => document.querySelector('[data-tab=dia]').click();
       if (wasBusy) chime(ok);
@@ -339,29 +359,29 @@ async function loadDay() {
   const t = d.totals;
   $('dTiles').innerHTML = [['Clips', t.clips], ['Arquivos', t.files], ['Total', gb(t.bytes)], ['Duração', t.durationTxt || '0'], ['Verificados', `${t.verified}/${t.files}`, t.verified === t.files], ['Cruzados c/ VMSLink', `${t.matched}/${t.camClips ?? t.clips}`, t.matched === (t.camClips ?? t.clips)], ...(t.drone?.clips ? [['Drone', `${t.drone.clips} · ${t.drone.durationTxt}`]] : []), ...(t.audio?.clips ? [['Som', `${t.audio.clips} · ${t.audio.durationTxt}`]] : []), ['RECs no registro', t.recs], ['Duplicados', t.duplicates, !t.duplicates], ['Clips danificados', t.damaged, !t.damaged]]
     .map(([k, v, ok]) => `<div class="tile"><small>${k}</small><b class="${ok === true ? 'g' : ok === false ? 'y' : ''}">${esc(v)}</b></div>`).join('');
-  $('dWarn').innerHTML = d.warnings.map((w) => `<div class="err">⚠ ${esc(w)}</div>`).join('') +
+  $('dWarn').innerHTML = d.warnings.map((w) => `<div class="err">${I('alert')} ${esc(w)}</div>`).join('') +
     (d.dayAgenda?.length ? `<div class="hint" style="margin-top:6px"><b>Agenda do dia:</b> ${d.dayAgenda.map((e) => esc(`${e.start ? e.start + (e.end ? '–' + e.end : '') + ' ' : ''}${e.place}${e.people ? ' · ' + e.people : ''}`)).join(' | ')}</div>` : '');
   const cols = [['participant', 'Participante'], ['camLetter', 'Cam'], ['name', 'Clip'], ['place', 'Local'], ['people', 'Pessoas'], ['scene', 'Cena'], ['take', 'Take'], ['good', 'Bom'], ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['fps', 'FPS'], ['codec', 'Codec'], ['res', 'Resolução'], ['sizeTxt', 'Tamanho'], ['xxh64', 'xxHash64'], ['verified', 'Cópias'], ['matchHow', 'Cruzado por'], ['note', 'Obs.']];
   const clips = d.rows.filter((r) => r.isClip);
   $('dTable').innerHTML = `<tr>${cols.map(([, h]) => `<th>${h}</th>`).join('')}</tr>` + (clips.length ? clips.map((r) => `<tr>${cols.map(([k]) => {
-    if (k === 'verified') return `<td class="${r.verified === 'Sim' ? 'g' : 'r'}">${r.verified === 'Sim' ? '✓' : '✗'} ${r.copies}</td>`;
+    if (k === 'verified') return `<td class="${r.verified === 'Sim' ? 'g' : 'r'}">${I(r.verified === 'Sim' ? 'check' : 'x')} ${r.copies}</td>`;
     if (k === 'matchHow') return `<td class="${/^não se aplica/.test(r.matchHow || '') ? '' : r.matchHow ? (r.matchHow === 'hora de início' || r.matchHow === 'gerado do arquivo' ? 'y' : 'g') : 'r'}">${esc(r.matchHow || 'sem registro')}</td>`;
-    if (k === 'good') return `<td>${r.good ? '★' : ''}</td>`;
-    if (k === 'name' && r.damaged) return `<td class="r" title="${esc(r.damaged)}">⚠ ${esc(r.name)}</td>`;
+    if (k === 'good') return `<td>${r.good ? I('star') : ''}</td>`;
+    if (k === 'name' && r.damaged) return `<td class="r" title="${esc(r.damaged)}">${I('alert')} ${esc(r.name)}</td>`;
     return `<td class="${k === 'xxh64' ? 'mono' : ''}">${esc(r[k])}</td>`;
   }).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}" class="hint">Nenhum clip descarregado neste dia${$('dProj').value ? ' para este projeto' : ''}.</td></tr>`);
   const noRec = clips.filter((r) => !r.matchHow);
   $('dGenRow').style.display = noRec.length ? '' : 'none';
   $('dGen').textContent = `Criar registro dos ${noRec.length} clip(s) sem REC` + (info.config.sheetUrl ? ' e enviar à planilha' : '');
   const dmg = clips.filter((r) => r.damaged);
-  $('dOrph').innerHTML = (dmg.length ? `<h2>Clips danificados no cartão</h2>${dmg.map((r) => `<div class="err">⚠ ${esc(r.card)}/${esc(r.rel)}: ${esc(r.damaged)}</div>`).join('')}<p class="hint">A cópia é idêntica ao cartão (xxHash confere), mas o próprio arquivo veio incompleto da câmera. Teste no DaVinci.</p>` : '') +
+  $('dOrph').innerHTML = (dmg.length ? `<h2>Clips danificados no cartão</h2>${dmg.map((r) => `<div class="err">${I('alert')} ${esc(r.card)}/${esc(r.rel)}: ${esc(r.damaged)}</div>`).join('')}<p class="hint">A cópia é idêntica ao cartão (xxHash confere), mas o próprio arquivo veio incompleto da câmera. Teste no DaVinci.</p>` : '') +
     `<h2>Conferência com o VMSLink</h2>` +
-    (d.orphanRecs.length ? `<p class="r"><b>${d.orphanRecs.length} REC(s) registrados sem arquivo nos cartões descarregados:</b></p><table><tr><th>Câmera</th><th>Prefixo</th><th>Cena</th><th>Take</th><th>Início</th><th>TC entrada</th><th>Duração</th><th>Clip</th></tr>${d.orphanRecs.map((x) => `<tr><td>${esc(x.camera || x.camName)}</td><td>${esc(x.prefix)}</td><td>${esc(x.scene)}</td><td>${esc(x.take)}</td><td>${esc(x.start)}</td><td>${esc(x.tcIn)}</td><td>${esc(x.duration)}</td><td>${esc(x.clip)}</td></tr>`).join('')}</table>` : '<p class="g">✓ Todo REC do registro tem arquivo.</p>') +
-    (noRec.length ? `<p class="y"><b>${noRec.length} arquivo(s) sem REC no registro:</b> ${noRec.map((r) => esc(r.name)).join(', ')}</p>` : clips.length ? '<p class="g">✓ Todo arquivo tem REC no registro.</p>' : '') +
+    (d.orphanRecs.length ? `<p class="r"><b>${d.orphanRecs.length} REC(s) registrados sem arquivo nos cartões descarregados:</b></p><table><tr><th>Câmera</th><th>Prefixo</th><th>Cena</th><th>Take</th><th>Início</th><th>TC entrada</th><th>Duração</th><th>Clip</th></tr>${d.orphanRecs.map((x) => `<tr><td>${esc(x.camera || x.camName)}</td><td>${esc(x.prefix)}</td><td>${esc(x.scene)}</td><td>${esc(x.take)}</td><td>${esc(x.start)}</td><td>${esc(x.tcIn)}</td><td>${esc(x.duration)}</td><td>${esc(x.clip)}</td></tr>`).join('')}</table>` : '<p class="g">' + I('check') + ' Todo REC do registro tem arquivo.</p>') +
+    (noRec.length ? `<p class="y"><b>${noRec.length} arquivo(s) sem REC no registro:</b> ${noRec.map((r) => esc(r.name)).join(', ')}</p>` : clips.length ? '<p class="g">' + I('check') + ' Todo arquivo tem REC no registro.</p>' : '') +
     `<h2 style="margin-top:16px">Duplicados em todos os cartões${$('dProj').value ? ' do projeto' : ''}</h2>` +
     (d.dupGroups.length ? d.dupGroups.map((g) => `<div style="margin:8px 0"><b class="${g.kind === 'idêntico' ? 'y' : 'r'}">${g.kind === 'idêntico' ? `Idênticos (mesmo xxHash ${esc(g.xxh64)})${g.sameName ? '' : ', com nomes diferentes'}` : `Mesmo nome “${esc(g.name)}”, conteúdo diferente`}</b>` +
       g.items.map((it) => `<div class="mono hint">${esc(it.card)}/${esc(it.rel)} · ${gb(it.size)} · ${esc(it.xxh64 || '?')}</div>`).join('') + '</div>').join('')
-      : '<p class="g">✓ Nenhum duplicado: nenhum nome repetido com conteúdo diferente e nenhum conteúdo igual em dois lugares (comparado pelo xxHash64).</p>');
+      : '<p class="g">' + I('check') + ' Nenhum duplicado: nenhum nome repetido com conteúdo diferente e nenhum conteúdo igual em dois lugares (comparado pelo xxHash64).</p>');
 }
 $('dLoad').onclick = loadDay;
 $('dSend').onclick = async () => {
@@ -382,7 +402,7 @@ $('dGen').onclick = async () => {
   const t = setInterval(async () => { try { const g = (await api('gerar-progresso')).progress; if (g) $('dGenSt').textContent = `Enviando à planilha… ${g.done}/${g.total}`; } catch {} }, 1000);
   try {
     const r = await api('gerar-registro', { date: $('dDate').value, project: $('dProj').value.trim() });
-    $('dGenSt').innerHTML = `<span class="g">✓ ${r.created} linha(s) criadas${r.sheet ? `, ${r.sent} gravadas na planilha` : ' (só neste Mac: configure a planilha na aba Registro)'}.</span>` + r.errors.map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join('');
+    $('dGenSt').innerHTML = `<span class="g">${I('check')} ${r.created} linha(s) criadas${r.sheet ? `, ${r.sent} gravadas na planilha` : ' (só neste Mac: configure a planilha na aba Registro)'}.</span>` + r.errors.map((e) => `<div class="err">${I('alert')} ${esc(e)}</div>`).join('');
     toast(`${r.created} registro(s) criados` + (r.sheet ? `, ${r.sent} na planilha` : ''));
     await loadDay();
   } catch (e) { $('dGenSt').innerHTML = `<span class="r">${esc(e.message)}</span>`; }
@@ -392,9 +412,9 @@ $('dReport').onclick = async () => {
   $('dReport').disabled = true; $('dLinks').innerHTML = '<span class="hint">Gerando…</span>';
   try {
     const r = await api('relatorio', { date: $('dDate').value, project: $('dProj').value.trim() });
-    $('dLinks').innerHTML = `<a href="${r.pdf}"><button>⬇ PDF</button></a><a href="${r.csv}"><button>⬇ CSV</button></a>` +
+    $('dLinks').innerHTML = `<a href="${r.pdf}"><button>${I('download')} PDF</button></a><a href="${r.csv}"><button>${I('download')} CSV</button></a>` +
       (r.copiedTo.length ? `<span class="hint">Também salvo em: ${r.copiedTo.map((p) => `<span class="path">${esc(p)}</span>`).join(', ')}</span>` : '');
-    $('dWarn').innerHTML = r.warnings.map((w) => `<div class="err">⚠ ${esc(w)}</div>`).join('');
+    $('dWarn').innerHTML = r.warnings.map((w) => `<div class="err">${I('alert')} ${esc(w)}</div>`).join('');
   } catch (e) { $('dLinks').innerHTML = `<span class="r">${esc(e.message)}</span>`; }
   $('dReport').disabled = false;
 };
@@ -406,9 +426,9 @@ async function loadHist() {
   $('hTable').innerHTML = '<tr><th></th><th>Data</th><th>Projeto</th><th>Cam</th><th>Cartão</th><th>Arquivos</th><th>Tamanho</th><th>Status</th><th>Cópias</th><th></th></tr>' + (h.offloads.length ? h.offloads.map((o) => `<tr>
     <td><input type="checkbox" data-o="${o.id}" ${bSel.has(o.id) ? 'checked' : ''} ${o.dests.some((d) => d.ok) ? '' : 'disabled'}></td>
     <td>${esc(o.date)}</td><td>${esc(o.project)}</td><td>${esc(o.camLetter)}</td><td>${esc(o.card)}</td><td>${o.files}</td><td>${gb(o.bytes)}</td>
-    <td><span class="pill ${o.status === 'ok' ? 'ok' : 'bad'}">${esc(o.status)}</span>${o.damaged ? `<div class="y" style="font-size:11.5px">⚠ ${o.damaged} clip(s) danificado(s) no cartão</div>` : ''}</td>
-    <td>${o.dests.map((d) => `<div class="${d.ok ? 'g' : 'r'}">${d.ok ? '✓' : '✗'} <span class="mono">${esc(d.root)}</span>${d.ok ? '' : ` · faltam ${d.pending ?? '?'}${d.gone ? ' (HD desconectado)' : ''}`}</div>`).join('')}</td>
-    <td>${o.status !== 'ok' && o.status !== 'copiando' ? `<button data-redo="${o.id}">Refazer o que falta</button>` : ''}<button data-rep="${esc(o.date)}|${esc(o.project)}">Relatório</button></td></tr>`).join('') : '<tr><td colspan="10" class="hint">Nenhuma descarga ainda.</td></tr>');
+    <td><span class="pill ${o.status === 'ok' ? 'ok' : 'bad'}">${esc(o.status)}</span>${o.damaged ? `<div class="y" style="font-size:11.5px">${I('alert')} ${o.damaged} clip(s) danificado(s) no cartão</div>` : ''}</td>
+    <td>${o.dests.map((d) => `<div class="${d.ok ? 'g' : 'r'}">${I(d.ok ? 'check' : 'x')} <span class="mono">${esc(d.root)}</span>${d.ok ? '' : ` · faltam ${d.pending ?? '?'}${d.gone ? ' (HD desconectado)' : ''}`}</div>`).join('')}</td>
+    <td>${o.status !== 'ok' && o.status !== 'copiando' ? `<button data-redo="${o.id}">${I('redo')} Refazer o que falta</button>` : ''}<button data-rep="${esc(o.date)}|${esc(o.project)}">${I('file')} Relatório</button></td></tr>`).join('') : '<tr><td colspan="10" class="hint">Nenhuma descarga ainda.</td></tr>');
   document.querySelectorAll('[data-redo]').forEach((b) => b.onclick = () => redo([b.dataset.redo]));
   document.querySelectorAll('[data-rep]').forEach((b) => b.onclick = async () => { const [date, ...pr] = b.dataset.rep.split('|'); b.disabled = true; try { const r = await api('relatorio', { date, project: pr.join('|') }); window.open(r.pdf, '_blank'); } catch (e) { toast(e.message); } b.disabled = false; });
   document.querySelectorAll('[data-o]').forEach((c) => c.onchange = () => { c.checked ? bSel.add(c.dataset.o) : bSel.delete(c.dataset.o); });
@@ -422,7 +442,7 @@ $('bGo').onclick = async () => {
 // ---------- Agenda ----------
 async function loadAgenda(forcar) {
   const r = await api('agenda', { project: $('aProj').value.trim(), sync: true, forcar: !!forcar });
-  $('aSync').innerHTML = r.sync.at ? `${r.sync.error ? `<span class="y">⚠ ${esc(r.sync.error)}</span>` : '<span class="g">✓ Agendas do chat sincronizadas</span>'} às ${new Date(r.sync.at).toLocaleTimeString('pt-BR').slice(0, 5)}${r.sync.projects.length ? ` · disponíveis: ${r.sync.projects.map((p) => `<a href="#" data-agp="${esc(p)}">${esc(p)}</a>`).join(', ')}` : ''}` : '';
+  $('aSync').innerHTML = r.sync.at ? `${r.sync.error ? `<span class="y">${I('alert')} ${esc(r.sync.error)}</span>` : '<span class="g">' + I('check') + ' Agendas do chat sincronizadas</span>'} às ${new Date(r.sync.at).toLocaleTimeString('pt-BR').slice(0, 5)}${r.sync.projects.length ? ` · disponíveis: ${r.sync.projects.map((p) => `<a href="#" data-agp="${esc(p)}">${esc(p)}</a>`).join(', ')}` : ''}` : '';
   $('aSync').querySelectorAll('[data-agp]').forEach((a) => a.onclick = (e) => { e.preventDefault(); $('aProj').value = a.dataset.agp; loadAgenda(); });
   const fmt = (d) => d.split('-').reverse().join('/');
   $('aTable').innerHTML = '<tr><th>Dia</th><th>Horário</th><th>Participante</th><th>Local</th><th>Pessoas</th><th>Observação</th></tr>' + (r.entries.length ? r.entries.map((e) => `<tr><td>${esc(fmt(e.date))}</td><td>${esc(e.start ? e.start + (e.end ? '–' + e.end : '') : '')}</td><td><b>${esc(e.participant)}</b></td><td>${esc(e.place)}</td><td>${esc(e.people)}</td><td>${esc(e.note)}</td></tr>`).join('') : '<tr><td colspan="6" class="hint">Sem agenda para este projeto.</td></tr>');

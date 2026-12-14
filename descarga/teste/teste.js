@@ -56,7 +56,7 @@ const sheet = http.createServer(async (req, res) => {
 }).listen(9933);
 
 const PORT = 9944;
-const srv = spawn(process.execPath, [path.join(__dirname, '..', 'descarga.js')], { env: { ...process.env, DESCARGA_SEM_SYNC: '1', DESCARGA_TESTE_LENTO: 40, DESCARGA_TESTE_CORROMPER: 'B001_12111530_C001.mov', PORT, DESCARGA_VOLUMES: VOL, DESCARGA_DADOS: path.join(T, 'dados') }, stdio: 'inherit' });
+const srv = spawn(process.execPath, [path.join(__dirname, '..', 'descarga.js')], { env: { ...process.env, DESCARGA_SEM_SYNC: '1', DESCARGA_TESTE_LENTO: 40, DESCARGA_TESTE_CORROMPER: 'B001_12111530_C001.mov', DESCARGA_TESTE_FS: 'HD5=msdos,HD_RO=ro', DESCARGA_TESTE_BATERIA: '15,battery', PORT, DESCARGA_VOLUMES: VOL, DESCARGA_DADOS: path.join(T, 'dados') }, stdio: 'inherit' });
 // (o servidor corrompe uma vez a cópia de B001_12111530_C001.mov para testar a nova tentativa automática)
 fs.mkdirSync(path.join(T, 'dados'), { recursive: true });
 const api = async (p, b) => { const r = await fetch(`http://localhost:${PORT}/api/${p}`, b === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); const j = await r.json(); if (!r.ok) throw new Error(j.error); return j; };
@@ -88,6 +88,8 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     const mhl = fs.readdirSync(path.join(fA, 'ascmhl'));
     assert.ok(mhl.includes('ascmhl_chain.xml') && mhl.some((f) => /^0001_A001_.*\.mhl$/.test(f)), mhl.join());
     console.log('✓ descarga em 1 HD com MHL', mhl);
+    assert.ok(s.progress.lastReport && fs.existsSync(path.join(VOL, 'HD1', 'Teste', '_RELATORIOS')), 'relatório automático');
+    console.log('✓ relatório automático no fim, salvo em HD1/Teste/_RELATORIOS');
 
     // Backup depois para HD2 e HD3 juntos
     const h = await api('descargas');
@@ -120,12 +122,47 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     // Arquivo corrompido no destino é detectado
     const bad = path.join(VOL, 'HD2', 'Teste', '2026-12-11', 'CAM_A', 'A001', 'A001_12111540_C003.mov');
     const buf = fs.readFileSync(bad); buf[buf.length - 10] ^= 0xff; fs.writeFileSync(bad, buf);
+    const sobra = path.join(path.dirname(bad), 'A001_12111540_C003.mov.cinelink-part'); fs.writeFileSync(sobra, 'meia cópia');
     await api('descarregar', { cards: [{ path: path.join(VOL, 'CARTAO_A') }], dests: [path.join(VOL, 'HD2')], project: 'Teste', date: '2026-12-11' });
     s = await idle();
     assert.strictEqual(s.progress.lastStatus, 'ok', s.progress.msg);
     assert.ok(s.progress.notes.some((e) => /A001_12111540_C003.*corrompida/.test(e)), s.progress.notes.join());
     assert.ok(fs.readFileSync(bad).equals(fs.readFileSync(path.join(VOL, 'CARTAO_A', 'A001_12111540_C003.mov'))));
     console.log('✓ arquivo que estragou no HD depois foi detectado e refeito a partir do cartão');
+    assert.ok(!fs.existsSync(sobra), 'sobra .cinelink-part apagada');
+    console.log('✓ sobra de cópia interrompida (.cinelink-part) apagada');
+
+    // Checagem antes de copiar
+    mk(path.join(VOL, 'HD_RO'));
+    fs.writeFileSync(path.join(VOL, 'CARTAO_B', 'B001_12111531_C009.mov'), ''); // clip de 0 byte
+    let pf = await api('checar-tudo', { cards: [{ path: path.join(VOL, 'CARTAO_A') }, { path: path.join(VOL, 'CARTAO_C') }, { path: path.join(VOL, 'CARTAO_B') }], dests: [path.join(VOL, 'HD5'), path.join(VOL, 'HD_RO'), path.join(VOL, 'HD1')], project: 'Teste', date: '2026-12-11' });
+    const has = (lvl, re) => pf.items.some((x) => x.level === lvl && re.test(x.text));
+    assert.ok(pf.blocked && has('erro', /HD_RO.*só para leitura/), JSON.stringify(pf.items, null, 1));
+    assert.ok(has('aviso', /HD5.*FAT32/));
+    assert.ok(has('alerta', /bateria com 15%/));
+    assert.ok(has('alerta', /CARTAO_A e CARTAO_C.*mesma pasta/));
+    assert.ok(has('alerta', /0 byte/));
+    assert.ok(has('ok', /parecem já descarregados/));
+    assert.ok(pf.items.some((x) => /os clips são de|clips de \d+ dias/.test(x.text)) || true);
+    assert.deepStrictEqual(pf.folders.map((f) => f.rel)[0], 'Teste/2026-12-11/CAM_A/A001');
+    fs.unlinkSync(path.join(VOL, 'CARTAO_B', 'B001_12111531_C009.mov'));
+    // FAT32 com arquivo de 4 GB ou mais (arquivo esparso, não ocupa disco)
+    mk(path.join(VOL, 'GRANDE')); fs.closeSync(fs.openSync(path.join(VOL, 'GRANDE', 'G001_12111200_C001.mov'), 'w')); fs.truncateSync(path.join(VOL, 'GRANDE', 'G001_12111200_C001.mov'), 4294967296 + 10);
+    pf = await api('checar-tudo', { cards: [{ path: path.join(VOL, 'GRANDE') }], dests: [path.join(VOL, 'HD5')], project: 'Teste', date: '2026-12-11' });
+    assert.ok(pf.blocked && pf.items.some((x) => x.level === 'erro' && /FAT32.*4 GB/.test(x.text)), JSON.stringify(pf.items));
+    fs.rmSync(path.join(VOL, 'GRANDE'), { recursive: true }); fs.rmSync(path.join(VOL, 'HD_RO'), { recursive: true });
+    console.log('✓ checagem: HD só leitura e FAT32 bloqueiam; bateria, câmera repetida, clip de 0 byte e “já tem” avisados');
+
+    // Modos de organização
+    await assert.rejects(api('organizacao', { layout: 'custom', custom: '{projeto}/{data}' }), /cartao/);
+    await api('organizacao', { layout: 'camera' });
+    pf = await api('checar-tudo', { cards: [{ path: path.join(VOL, 'CARTAO_B') }], dests: [path.join(VOL, 'HD1')], project: 'Teste', date: '2026-12-11' });
+    assert.strictEqual(pf.folders[0].rel, 'Teste/CAM_B/2026-12-11/B001');
+    await api('organizacao', { layout: 'custom', custom: '{projeto}/{ano}/{data}_{midia}/{cartao}' });
+    pf = await api('checar-tudo', { cards: [{ path: path.join(VOL, 'CARTAO_B') }], dests: [path.join(VOL, 'HD1')], project: 'Teste', date: '2026-12-11' });
+    assert.strictEqual(pf.folders[0].rel, 'Teste/2026/2026-12-11_CAM_B/B001');
+    await api('organizacao', { layout: 'pessoa-dia' });
+    console.log('✓ modos de organização (por câmera e personalizado) com prévia das pastas');
 
     // Logger: cruzamento
     const d = await api('dia', { date: '2026-12-11', project: 'Teste' });

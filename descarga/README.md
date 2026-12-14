@@ -34,6 +34,14 @@ Em cada cartão há o botão **▶ Ver clips**: mostra miniatura, duração, TC,
 - **HD ou cartão desplugado no meio**: o que já foi conferido fica salvo. O app avisa o que não passou e o botão **Refazer o que falta** copia só esses arquivos quando você reconectar.
 - **Clip danificado no cartão** (gravação interrompida): aparece no logger e no relatório.
 
+## Organização, checagem e relatório (v2.0)
+
+- **Como vai ficar organizado:** escolha o modo (Projeto › Pessoa › Dia › Câmera › Cartão, Projeto › Dia › Pessoa…, sem pessoa, por câmera, ou um modelo personalizado com {projeto} {pessoa} {data} {ano} {mes} {midia} {cartao}). A árvore de pastas aparece antes de copiar, em cada HD.
+- **Conferir antes de copiar:** HD só leitura (NTFS no Mac) e FAT32 com arquivo de 4 GB ou mais bloqueiam. Também avisa: falta de espaço para todos os cartões juntos, HD quase cheio, disco interno, data dos clips diferente do dia escolhido, relógio da câmera errado, cartão com vários dias, dois cartões na mesma pasta, clip de 0 byte, nomes iguais com conteúdo diferente, descarga incompleta anterior, bateria do Mac e o que você já tem.
+- **Se o app fechar no meio:** ao abrir de novo, a descarga aparece como incompleta e o “Refazer o que falta” termina; sobras `.cinelink-part` são apagadas.
+- **Relatório automático:** no fim de cada cartão, o PDF + CSV do dia é salvo em `HD/Projeto/_RELATORIOS/`, com a árvore de pastas, tempo e velocidade de cada etapa, arquivos pulados, cópias refeitas e erros. No Histórico, cada linha tem o botão Relatório.
+- Ejetar um disco que está em uso na cópia é recusado.
+
 ## Só o que ainda não tenho
 
 Antes de copiar, o app revisa todos os arquivos do cartão. Se um arquivo tem o mesmo nome e tamanho de um já descarregado neste projeto (em qualquer dia) e há cópia conferida em todos os HDs escolhidos, ele lê esse arquivo no cartão e no HD ao mesmo tempo e compara o xxHash64. Se bater, pula. Se não bater (outro conteúdo ou cópia estragada), copia. Arquivo sem par é novo e vai direto para a cópia. Cartão sem nada novo termina com “nada novo”.

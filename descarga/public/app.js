@@ -63,6 +63,7 @@ async function init() {
   selDests = JSON.parse(localStorage.getItem('selDests') || '[]');
   await loadVolumes();
   loadAgDay();
+  loadLayouts();
   poll();
 }
 $('proj').oninput = () => { localStorage.setItem('proj', $('proj').value); $('dProj').value = $('proj').value; clearTimeout(loadAgDay.t); loadAgDay.t = setTimeout(loadAgDay, 400); drawPreview(); };
@@ -92,7 +93,8 @@ const KIND_BADGE = { camera: 'CÂMERA', drone: 'DRONE', audio: 'SOM' };
 const slotOf = (c) => c.mediaKind === 'drone' ? 'DRONE' : c.mediaKind === 'audio' ? 'AUDIO' : 'CAM_' + (c.camLetter || 'X');
 function volTile(v, sel, num, kind) {
   const used = v.total ? 1 - v.free / v.total : 0;
-  return `<div class="vol ${sel ? 'sel' : ''}" data-k="${kind}" data-p="${esc(v.path)}"><span class="num">${num || ''}</span>
+  const fresh = !seenVols.has(kind + v.path); seenVols.add(kind + v.path);
+  return `<div class="vol ${sel ? 'sel' : ''} ${fresh ? 'new' : ''}" style="--i:${volTile.i = (volTile.i || 0) + 1}" data-k="${kind}" data-p="${esc(v.path)}"><span class="num">${num || ''}</span>
     <div class="nm">${esc(v.name)} ${v.isCard ? `<span class="badge">${KIND_BADGE[(sel && selCards.get(v.path).mediaKind) || v.mediaKind] || 'CARTÃO'}</span>` : kind === 'dest' ? '<span class="badge hd">HD</span>' : ''}</div>
     <div class="meta">${v.isCard ? `${v.clips} ${v.mediaKind === 'audio' ? 'arquivo(s) de som' : 'clip(s)'} · ${gb(v.mediaBytes)}${v.reel ? ' · ' + esc(v.reel) : ''}` : v.total ? `${gb(v.free)} livres de ${gb(v.total)}` : esc(v.path)}</div>
     ${v.total ? `<div class="bar ${used > .9 ? 'full' : ''}"><i style="width:${(used * 100).toFixed(0)}%"></i></div>` : ''}
@@ -110,8 +112,10 @@ function partOptions(cur) {
   const opt = (v, t, sel) => `<option value="${esc(v)}" ${sel ? 'selected' : ''}>${esc(t)}</option>`;
   return opt('__auto', `Automático pela agenda${dayP.length ? ' (' + dayP.join(' / ') + ')' : ''}`, cur === undefined) + names.map((n) => opt(n, n, cur === n)).join('') + opt('', 'Nenhum (sem pasta de participante)', cur === '') + opt('__outro', 'Outro nome…', false);
 }
+const seenVols = new Set();
 function drawVols() {
   const cards = [...volumes.filter((v) => v.isCard), ...extraCards];
+  volTile.i = 0;
   $('cards').innerHTML = cards.length ? cards.map((v) => volTile(v, selCards.has(v.path), '✓', 'card')).join('') : '<p class="hint">Nenhum cartão com clips encontrado. Coloque o cartão no leitor e toque em Atualizar.</p>';
   const dests = [...volumes.filter((v) => !v.isCard), ...extraDests.filter((p) => !volumes.some((v) => v.path === p)).map((p) => ({ path: p, name: p.split('/').pop() || p, total: 0 }))];
   $('dests').innerHTML = dests.length ? dests.map((v) => volTile(v, selDests.includes(v.path), selDests.indexOf(v.path) + 1, 'dest')).join('') : '<p class="hint">Nenhum HD encontrado. Conecte o HD ou use Escolher pasta.</p>';
@@ -141,12 +145,54 @@ function drawPreview() {
   const bytes = cs.reduce((s, c) => s + ((volumes.find((v) => v.path === c.path) || extraCards.find((v) => v.path === c.path))?.mediaBytes || 0), 0);
   $('go').disabled = !cs.length || !ds.length;
   $('go').textContent = cs.length && ds.length ? `Descarregar ${cs.length} cartão(ões) para ${ds.length} destino(s)` : 'Descarregar';
-  if (!cs.length || !ds.length) { $('preview').textContent = 'Escolha os cartões e pelo menos um destino.'; return; }
-  const proj = $('proj').value.trim() || 'Sem projeto';
-  const dayP = [...new Set(agDay.filter((e) => e.date === $('date').value).map((e) => e.participant).filter(Boolean))];
-  const part = dayP.length === 1 ? dayP[0] + '/' : dayP.length > 1 ? '(participante pela hora dos clips: ' + dayP.join(' ou ') + ')/' : '';
-  $('preview').innerHTML = `Cerca de <b>${gb(bytes)}</b> em mídia. Os arquivos vão para:<br>` + ds.flatMap((d) => cs.map((c) => `<span class="path">${esc(d)}/${esc(proj)}/${esc(typeof c.participant === 'string' ? (c.participant ? c.participant + '/' : '') : part)}${esc($('date').value)}/${esc(slotOf(c))}/${esc(c.card)}/</span>`)).join('<br>') +
-    `<br>Cada arquivo é lido uma vez do cartão, gravado em todos os destinos e depois relido em cada destino para conferir o xxHash64.`;
+  if (!cs.length || !ds.length) { $('preview').textContent = 'Escolha os cartões e pelo menos um destino.'; scheduleCheck(); return; }
+  $('preview').innerHTML = `${cs.length} cartão(ões), cerca de <b>${gb(bytes)}</b>, para ${ds.length} destino(s). Cada arquivo é lido uma vez do cartão, gravado em todos os destinos ao mesmo tempo e relido em cada um para conferir o xxHash64. O que você já tem é conferido e pulado. No fim, o relatório (PDF + CSV) é salvo sozinho nos HDs.`;
+  scheduleCheck();
+}
+
+// ---------- Organização + checagem antes de copiar ----------
+let layouts = {}, layout = 'pessoa-dia', layoutCustom = '', lastCheck = null;
+async function loadLayouts() {
+  try { const r = await api('organizacao'); layouts = r.layouts; layout = r.layout; layoutCustom = r.custom; } catch {}
+  $('layoutCustom').value = layoutCustom;
+  drawLayouts();
+}
+function drawLayouts() {
+  $('layouts').innerHTML = Object.entries(layouts).map(([k, v]) => `<button class="chip ${layout === k ? 'sel' : ''}" data-lay="${k}">${esc(v.nome)}</button>`).join('') + `<button class="chip ${layout === 'custom' ? 'sel' : ''}" data-lay="custom">✎ Personalizado</button>`;
+  $('customRow').style.display = layout === 'custom' ? '' : 'none';
+  document.querySelectorAll('[data-lay]').forEach((b) => b.onclick = async () => {
+    if (b.dataset.lay === 'custom') { layout = 'custom'; drawLayouts(); $('layoutCustom').focus(); if (!$('layoutCustom').value) return; }
+    try { const r = await api('organizacao', { layout: b.dataset.lay, custom: $('layoutCustom').value.trim() }); layout = r.layout; drawLayouts(); scheduleCheck(); toast('Organização: ' + (layouts[layout]?.nome || 'personalizada')); } catch (e) { toast(e.message); }
+  });
+}
+$('layoutSave').onclick = async () => { try { await api('organizacao', { layout: 'custom', custom: $('layoutCustom').value.trim() }); layout = 'custom'; drawLayouts(); scheduleCheck(); toast('Modelo personalizado salvo'); } catch (e) { toast(e.message); } };
+function scheduleCheck() { clearTimeout(scheduleCheck.t); scheduleCheck.t = setTimeout(runCheck, 350); }
+async function runCheck() {
+  const cs = [...selCards.values()], ds = selDests.filter((p) => volumes.some((v) => v.path === p) || extraDests.includes(p));
+  if (!cs.length) { lastCheck = null; $('tree').innerHTML = '<p class="hint">Escolha os cartões e os destinos para ver as pastas.</p>'; $('checks').innerHTML = '<p class="hint">Escolha os cartões e os destinos. Eu confiro espaço, formato do HD (FAT32/NTFS), data dos clips, câmera repetida, bateria e o que você já tem.</p>'; return; }
+  const seq = runCheck.seq = (runCheck.seq || 0) + 1;
+  $('checks').innerHTML = '<p class="hint">Conferindo…</p>';
+  let r; try { r = await api('checar-tudo', { cards: cs, dests: ds, project: $('proj').value.trim(), date: $('date').value }); } catch (e) { $('checks').innerHTML = `<p class="r">${esc(e.message)}</p>`; return; }
+  if (seq !== runCheck.seq) return;
+  lastCheck = r;
+  const ic = { erro: '✕', alerta: '!', aviso: 'i', ok: '✓' };
+  $('checks').innerHTML = (r.items.length ? r.items : [{ level: 'ok', text: 'Tudo certo para descarregar.' }]).map((x, i) => `<div class="chk ${x.level}" style="--i:${i}"><i>${ic[x.level]}</i><span>${esc(x.text)}</span></div>`).join('');
+  drawTree(r.folders, ds.length ? ds : ['(escolha o HD)']);
+  $('go').disabled = r.blocked || !ds.length;
+  if (r.blocked) $('go').textContent = 'Resolva os itens em vermelho';
+}
+function drawTree(folders, roots) {
+  let i = 0;
+  const node = () => ({ kids: new Map(), leaf: null });
+  const html = roots.map((root) => {
+    const top = node();
+    for (const f of folders) { let n = top; const parts = f.rel.split('/'); parts.forEach((p, k) => { if (!n.kids.has(p)) n.kids.set(p, node()); n = n.kids.get(p); if (k === parts.length - 1) n.leaf = f; }); }
+    const walk = (n) => '<ul>' + [...n.kids.entries()].map(([name, c]) => c.leaf
+      ? `<li style="--i:${i++}"><span class="leaf"><b>${esc(name)}</b><small>${esc(c.leaf.name)} · ${c.leaf.files} arquivo(s) · ${gb(c.leaf.bytes)}${c.leaf.have ? ` · ${gb(c.leaf.have)} você já tem` : ''}</small></span></li>`
+      : `<li style="--i:${i++}"><span class="dir">${esc(name)}</span>${walk(c)}</li>`).join('') + '</ul>';
+    return `<li style="--i:${i++}"><span class="root">💽 ${esc(root.split('/').pop() || root)}</span>${walk(top)}</li>`;
+  }).join('');
+  $('tree').innerHTML = `<ul>${html}</ul>`;
 }
 async function pickFolder() { try { return (await api('escolher-pasta', {})).path; } catch (e) { const p = prompt('Caminho da pasta:'); return p && p.trim(); } }
 $('addDest').onclick = async () => { const p = await pickFolder(); if (!p) return; if (!extraDests.includes(p)) extraDests.push(p); localStorage.setItem('extraDests', JSON.stringify(extraDests)); selDests = [...selDests.filter((x) => x !== p), p]; localStorage.setItem('selDests', JSON.stringify(selDests)); drawVols(); };
@@ -203,12 +249,13 @@ $('go').onclick = async () => {
   if (!project && !confirm('Sem nome de projeto. Continuar assim?')) return;
   try {
     await api('config', { project });
-    $('go').disabled = true; $('preview').innerHTML += '<br><span class="hint">Procurando nomes repetidos nos cartões…</span>';
-    const chk = await api('checar', { cards: [...selCards.values()], project });
-    $('go').disabled = false;
-    const alerts = chk.warnings.filter((w) => w.level === 'alerta');
-    $('done').innerHTML = chk.warnings.length ? `<div><b class="${alerts.length ? 'r' : 'y'}">Nomes repetidos encontrados:</b>${chk.warnings.map((w) => `<div class="${w.level === 'alerta' ? 'err' : 'hint'}">${w.level === 'alerta' ? '⚠' : 'ℹ'} ${esc(w.text)}</div>`).join('')}${chk.more ? `<div class="hint">…e mais ${chk.more}</div>` : ''}</div>` : '';
-    if (alerts.length && !confirm(`${alerts.length} arquivo(s) com o mesmo nome de outro, mas com conteúdo diferente (veja a lista). Nada é sobrescrito: o cartão repetido vai para uma pasta separada. Continuar?`)) return;
+    $('go').disabled = true;
+    clearTimeout(scheduleCheck.t); await runCheck();
+    const chk = lastCheck || { items: [] };
+    if (chk.blocked) { toast('Resolva os itens em vermelho antes de descarregar.'); $('checks').scrollIntoView({ behavior: 'smooth' }); return; }
+    const alerts = chk.items.filter((w) => w.level === 'alerta');
+    if (alerts.length && !confirm(`Atenção:\n\n${alerts.map((a) => '• ' + a.text).join('\n')}\n\nDescarregar mesmo assim?`)) { $('go').disabled = false; return; }
+    $('done').innerHTML = '';
     const r = await api('descarregar', { cards: [...selCards.values()], dests: selDests, project, date: $('date').value, operator: $('oper').value.trim() });
     toast(`${r.queued} cartão(ões) na fila`);
     selCards.clear(); drawVols();
@@ -216,7 +263,22 @@ $('go').onclick = async () => {
 };
 $('cancel').onclick = async () => { if (confirm('Cancelar a descarga em andamento? O arquivo pela metade é apagado do destino.')) await api('cancelar', {}); };
 
-let wasBusy = false, lastMsg = '';
+let wasBusy = false, lastMsg = '', recentKey = '';
+const speeds = [];
+function drawSpark() {
+  const max = Math.max(1, ...speeds), n = speeds.length; if (n < 2) return;
+  const pts = speeds.map((v, i) => `${(i / (n - 1) * 300).toFixed(1)},${(42 - v / max * 38).toFixed(1)}`);
+  $('sparkL').setAttribute('d', 'M' + pts.join(' L')); $('sparkA').setAttribute('d', `M0,44 L${pts.join(' L')} L300,44 Z`);
+}
+// Som no fim (sem arquivo de áudio): duas notas subindo = deu certo; uma nota grave = deu problema.
+function chime(ok) {
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    (ok ? [660, 990] : [220, 180]).forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; o.type = 'sine'; o.connect(g); g.connect(ac.destination); const t = ac.currentTime + i * 0.16; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35); o.start(t); o.stop(t + 0.4); });
+  } catch {}
+}
+const CHECK = '<svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" fill="rgba(47,191,113,.18)" stroke="#2fbf71" stroke-width="2"/><path d="M15 27l7 7 15-16" fill="none" stroke="#2fbf71" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const WARN = '<svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" fill="rgba(255,77,90,.16)" stroke="#ff4d5a" stroke-width="2"/><path d="M26 14v16M26 37v1" fill="none" stroke="#ff4d5a" stroke-width="4" stroke-linecap="round"/></svg>';
 async function poll() {
   try {
     const s = await api('estado'), p = s.progress, busy = p.phase !== 'parado';
@@ -224,8 +286,12 @@ async function poll() {
     $('cancel').disabled = !busy;
     if (busy) {
       const pct = p.total ? (p.done / p.total) * 100 : 0;
-      const ph = { copiando: 'Copiando', conferindo: 'Conferindo xxHash', backup: 'Backup', refazendo: 'Refazendo o que falta', mhl: 'Gravando MHL', revisando: 'Revisando o que você já tem (xxHash)' }[p.phase] || p.phase;
-      $('pTitle').textContent = `${ph} · ${p.card}`; $('pPct').textContent = pct.toFixed(1) + '%'; $('pBar').style.width = pct + '%';
+      const ph = { copiando: 'Copiando', conferindo: 'Conferindo xxHash', backup: 'Backup', refazendo: 'Refazendo', mhl: 'Gravando MHL', revisando: 'Revisando o que já tem', relatorio: 'Relatório' }[p.phase] || p.phase;
+      $('pPhase').textContent = ph; $('pPhase').className = 'phase ' + p.phase;
+      $('pTitle').textContent = p.card;
+      speeds.push(p.speed || 0); if (speeds.length > 90) speeds.shift(); drawSpark();
+      const rk = (p.recent || []).map((x) => x.rel).join('|');
+      if (rk !== recentKey) { recentKey = rk; $('recent').innerHTML = (p.recent || []).map((x) => `<li class="${x.ok ? '' : 'bad'}">${esc(x.rel)} <span class="hint">${gb(x.size)}</span></li>`).join(''); } $('pPct').textContent = pct.toFixed(1) + '%'; $('pBar').style.width = pct + '%';
       $('pFile').textContent = p.file || '-'; $('pFiles').textContent = `${p.filesDone}/${p.filesTotal}`;
       $('pSpeed').textContent = p.speed ? (p.speed / 1e6).toFixed(0) + ' MB/s' : '-'; $('pEta').textContent = p.eta ? hms(p.eta) : '-';
       $('pQueue').textContent = s.queue.length ? `Na fila: ${s.queue.join(', ')}` : '';
@@ -235,12 +301,18 @@ async function poll() {
     if (wasBusy && !busy || (p.msg && p.msg !== lastMsg && !busy)) {
       lastMsg = p.msg;
       const ok = p.lastStatus === 'ok';
-      $('done').innerHTML = `<span class="${ok ? 'okmsg' : 'r'}">${ok ? '✓' : '⚠'} ${esc(p.msg)}</span>` + (p.errors.length ? p.errors.map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join('') : '') + (p.notes || []).map((e) => `<div class="y" style="font-size:12.5px">ℹ ${esc(e)}</div>`).join('') +
-        (ok ? ' <button id="ejectLast">Ejetar cartões descarregados</button>' : '') +
-        (p.lastId && (p.lastStatus === 'incompleto' || p.lastStatus === 'erro' || p.lastStatus === 'com erros') ? ` <button class="pri" id="redoLast">Refazer o que falta</button>` : '');
+      const rep = p.lastReport;
+      $('done').innerHTML = `<div class="donebox">${ok ? CHECK : WARN}<div style="flex:1"><div class="msg ${ok ? 'okmsg' : 'r'}">${esc(p.msg)}</div>` + (p.errors.length ? p.errors.map((e) => `<div class="err">⚠ ${esc(e)}</div>`).join('') : '') + (p.notes || []).map((e) => `<div class="y" style="font-size:12.5px">ℹ ${esc(e)}</div>`).join('') +
+        (rep ? `<div class="hint">Relatório do dia salvo${rep.copiedTo?.length ? ` em ${rep.copiedTo.length} HD(s), na pasta _RELATORIOS do projeto` : ''}.</div>` : '') +
+        `<div class="row">${rep ? `<button class="pri" data-href="${rep.pdf}">Abrir relatório (PDF)</button><button data-href="${rep.csv}">CSV</button>` : ''}` +
+        (ok ? '<button id="ejectLast">Ejetar cartões descarregados</button>' : '') +
+        (p.lastId && (p.lastStatus === 'incompleto' || p.lastStatus === 'erro' || p.lastStatus === 'com erros') ? `<button class="pri" id="redoLast">Refazer o que falta</button>` : '') + '<button id="toLogger">Ver no logger do dia</button></div></div></div>';
+      $('done').querySelectorAll('[data-href]').forEach((b) => b.onclick = () => window.open(b.dataset.href, '_blank'));
+      if ($('toLogger')) $('toLogger').onclick = () => document.querySelector('[data-tab=dia]').click();
+      if (wasBusy) chime(ok);
       if ($('ejectLast')) $('ejectLast').onclick = ejectDone;
       if ($('redoLast')) $('redoLast').onclick = () => redo([p.lastId]);
-      if (wasBusy) { loadVolumes(); try { new Notification('VMS Log', { body: p.msg }); } catch {} }
+      if (wasBusy) { speeds.length = 0; loadVolumes(); try { new Notification('VMS Log', { body: p.msg }); } catch {} }
     }
     wasBusy = busy;
   } catch {}
@@ -336,8 +408,9 @@ async function loadHist() {
     <td>${esc(o.date)}</td><td>${esc(o.project)}</td><td>${esc(o.camLetter)}</td><td>${esc(o.card)}</td><td>${o.files}</td><td>${gb(o.bytes)}</td>
     <td><span class="pill ${o.status === 'ok' ? 'ok' : 'bad'}">${esc(o.status)}</span>${o.damaged ? `<div class="y" style="font-size:11.5px">⚠ ${o.damaged} clip(s) danificado(s) no cartão</div>` : ''}</td>
     <td>${o.dests.map((d) => `<div class="${d.ok ? 'g' : 'r'}">${d.ok ? '✓' : '✗'} <span class="mono">${esc(d.root)}</span>${d.ok ? '' : ` · faltam ${d.pending ?? '?'}${d.gone ? ' (HD desconectado)' : ''}`}</div>`).join('')}</td>
-    <td>${o.status !== 'ok' && o.status !== 'copiando' ? `<button data-redo="${o.id}">Refazer o que falta</button>` : ''}</td></tr>`).join('') : '<tr><td colspan="10" class="hint">Nenhuma descarga ainda.</td></tr>');
+    <td>${o.status !== 'ok' && o.status !== 'copiando' ? `<button data-redo="${o.id}">Refazer o que falta</button>` : ''}<button data-rep="${esc(o.date)}|${esc(o.project)}">Relatório</button></td></tr>`).join('') : '<tr><td colspan="10" class="hint">Nenhuma descarga ainda.</td></tr>');
   document.querySelectorAll('[data-redo]').forEach((b) => b.onclick = () => redo([b.dataset.redo]));
+  document.querySelectorAll('[data-rep]').forEach((b) => b.onclick = async () => { const [date, ...pr] = b.dataset.rep.split('|'); b.disabled = true; try { const r = await api('relatorio', { date, project: pr.join('|') }); window.open(r.pdf, '_blank'); } catch (e) { toast(e.message); } b.disabled = false; });
   document.querySelectorAll('[data-o]').forEach((c) => c.onchange = () => { c.checked ? bSel.add(c.dataset.o) : bSel.delete(c.dataset.o); });
   drawVols();
 }

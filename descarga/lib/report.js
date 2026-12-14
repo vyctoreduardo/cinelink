@@ -51,11 +51,38 @@ function toPdf(log, file) {
       for (const e of log.dayAgenda) doc.text(`${e.start ? e.start + (e.end ? '–' + e.end : '') + '  ' : ''}${e.participant ? e.participant + '  ·  ' : ''}${e.place || ''}${e.people ? '  ·  ' + e.people : ''}${e.note ? '  ·  ' + e.note : ''}`);
       doc.moveDown(0.5);
     }
+    // Como ficou organizado: árvore de pastas em cada HD
+    if (log.tree?.length) {
+      doc.fillColor(ink).fontSize(10).text('Como ficou organizado');
+      doc.fontSize(8);
+      for (const t of log.tree) {
+        doc.fillColor(teal).text(t.root);
+        const seen = new Set();
+        for (const f of t.folders) {
+          const parts = f.rel.split('/');
+          parts.forEach((p, i) => {
+            const key = parts.slice(0, i + 1).join('/');
+            if (seen.has(key)) return; seen.add(key);
+            const last = i === parts.length - 1;
+            doc.fillColor(last ? (f.ok ? ok : bad) : ink).text(`${'    '.repeat(i + 1)}${last ? '» ' : ''}${p}${last ? `   ${f.files} arquivos · ${gb(f.bytes)} · ${f.ok ? 'conferido' : 'INCOMPLETO'}` : '/'}`);
+          });
+        }
+      }
+      doc.moveDown(0.5);
+    }
     doc.fillColor(ink).fontSize(10).text('Cartões e destinos', { underline: false });
     doc.fontSize(8).fillColor(mute);
+    const hms = (sec) => { sec = Math.round(sec || 0); return sec >= 3600 ? `${Math.floor(sec / 3600)}h${String(Math.floor(sec / 60) % 60).padStart(2, '0')}` : sec >= 60 ? `${Math.floor(sec / 60)} min ${sec % 60} s` : `${sec} s`; };
+    const KIND = { card: 'descarga', backup: 'backup', refazer: 'refazer' };
     for (const c of log.cards) {
-      doc.fillColor(ink).text(`${c.participant ? c.participant + '  ·  ' : ''}${c.card}  ·  ${c.files} arquivos  ·  ${gb(c.bytes)}  ·  ${c.status === 'ok' ? 'completo' : c.status}${c.operator ? '  ·  descarregado por ' + c.operator : ''}`, { continued: false });
+      doc.fillColor(ink).text(`${c.participant ? c.participant + '  ·  ' : ''}${c.camLetter ? c.camLetter + '  ·  ' : ''}${c.card}${c.volume && c.volume !== c.card ? ' (' + c.volume + ')' : ''}  ·  ${c.files} arquivos  ·  ${gb(c.bytes)}  ·  ${c.status === 'ok' ? 'completo' : c.status}${c.operator ? '  ·  descarregado por ' + c.operator : ''}`, { continued: false });
       for (const d of c.dests) doc.fillColor(d.ok ? ok : bad).text(`    ${d.ok ? 'OK' : 'FALHOU'}  ${d.folder}`);
+      const extra = [c.skipped ? `${c.skipped} arquivo(s) já estavam no HD (iguais pelo xxHash) e foram pulados` : '', c.retries ? `${c.retries} cópia(s) refeitas por erro` : '', c.damaged ? `${c.damaged} clip(s) danificados no cartão` : '', c.recovered ? 'o app foi fechado no meio desta descarga e ela foi retomada' : ''].filter(Boolean);
+      if (extra.length) doc.fillColor(mute).text(`    ${extra.join('  ·  ')}`);
+      for (const r of c.runs || []) {
+        doc.fillColor(mute).text(`    ${new Date(r.at).toLocaleString('pt-BR')}  ${KIND[r.kind] || r.kind}: ${r.files} arquivo(s), ${gb(r.bytes)} lidos/gravados em ${hms(r.seconds)} (${(r.speed / 1e6).toFixed(0)} MB/s)  ·  ${r.status}`);
+        for (const e of r.errors || []) doc.fillColor(bad).text(`        ! ${e}`);
+      }
     }
     doc.moveDown(0.5);
 

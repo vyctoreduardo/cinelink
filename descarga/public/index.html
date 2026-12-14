@@ -89,7 +89,7 @@
   /* ---------- Liquid glass (mesmo visual do app VMSLink) ---------- */
   :root{--bg:#03050b;--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.14);--tile:rgba(255,255,255,.07);--tileSel:rgba(47,125,255,.22);--in:rgba(0,0,0,.28);--btn:rgba(255,255,255,.1);--btnHi:rgba(255,255,255,.18);--hover:rgba(255,255,255,.05);--mut:rgba(235,242,255,.62);
     --gl1:rgba(255,255,255,.16);--gl2:rgba(255,255,255,.05);--glEdge:rgba(255,255,255,.22);--glHi:rgba(255,255,255,.45);--glShadow:0 20px 50px rgba(0,0,0,.45);--shine:rgba(255,255,255,.3);
-    --b1:#1d5bff;--b2:#7a3cff;--b3:#00c2ff;--b4:#ff4d6d;--bgOp:.9;--solid:#0b1020;--headGl:rgba(10,14,28,.5)}
+    --b1:#1d5bff;--b2:#7a3cff;--b3:#00c2ff;--b4:#ff4d6d;--bgOp:.9;--brand:#6aa8ff;--solid:#0b1020;--headGl:rgba(10,14,28,.5)}
   @media (prefers-color-scheme: light){:root:not([data-theme=dark]){--bg:#e6eeff;--card:rgba(255,255,255,.55);--line:rgba(20,60,160,.14);--tile:rgba(255,255,255,.55);--tileSel:rgba(20,98,255,.16);--in:rgba(255,255,255,.75);--btn:rgba(255,255,255,.6);--btnHi:rgba(255,255,255,.9);--hover:rgba(20,98,255,.05);--mut:#4d5e7c;
     --gl1:rgba(255,255,255,.75);--gl2:rgba(255,255,255,.4);--glEdge:rgba(255,255,255,.9);--glHi:rgba(255,255,255,1);--glShadow:0 18px 44px rgba(20,60,160,.16);--shine:rgba(255,255,255,.7);
     --b1:#5d95ff;--b2:#a98bff;--b3:#5fd8ff;--b4:#ffa3b5;--bgOp:.55;--solid:#fff;--headGl:rgba(255,255,255,.45);--headFg:#0d1b33;--brand:#1462ff;--navSel:#1462ff;--navSelTx:#fff}}
@@ -131,7 +131,54 @@
   th{background:var(--solid)}
   .modal{background:rgba(3,5,11,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
   .modal .box{border-radius:28px}
-  #toast{border-radius:18px}
+  #toast{border-radius:18px;transition:opacity .25s,transform .35s var(--ease);transform:translate(-50%,10px)}
+  #toast.on{transform:translate(-50%,0)}
+  /* ---------- Organização, checagem, progresso e animações ---------- */
+  @keyframes up{from{opacity:0;transform:translateY(12px)}}
+  @keyframes pop{0%{transform:scale(.96)}60%{transform:scale(1.02)}100%{transform:scale(1)}}
+  @keyframes slideIn{from{opacity:0;transform:translateX(-14px)}}
+  @keyframes shimmer{to{background-position:200% 0}}
+  @keyframes draw{to{stroke-dashoffset:0}}
+  @keyframes ring{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+  section.on{animation:up .45s var(--ease) both}
+  .vol.new{animation:up .5s var(--ease) both;animation-delay:calc(var(--i,0) * 45ms)}
+  .vol.sel{animation:pop .35s var(--ease)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+  .chip{border-radius:20px;padding:7px 13px;font-size:13px}
+  .chip.sel{background:linear-gradient(180deg,rgba(90,150,255,.95),rgba(36,104,255,.92));color:#fff;border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 6px 16px rgba(47,125,255,.35)}
+  .tree{font-size:13px;line-height:1.5;max-height:420px;overflow:auto}
+  .tree ul{list-style:none;margin:0;padding-left:18px;border-left:1px dashed var(--line)}
+  .tree>ul{padding-left:0;border:0}
+  .tree li{margin:3px 0;animation:slideIn .45s var(--ease) both;animation-delay:calc(var(--i,0) * 40ms)}
+  .tree .root{font-weight:800;color:var(--acc)}
+  .tree .dir::before{content:"📁 ";}
+  .tree .leaf{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 10px;border-radius:12px;background:var(--tile);border:1px solid var(--line)}
+  .tree .leaf b::before{content:"🗂 "}
+  .tree .leaf small{color:var(--mut)}
+  .checks{display:grid;gap:7px}
+  .chk{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border-radius:14px;background:var(--tile);border:1px solid var(--line);font-size:13px;animation:up .4s var(--ease) both;animation-delay:calc(var(--i,0) * 50ms)}
+  .chk i{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:900;font-size:12px;color:#fff}
+  .chk.erro i{background:var(--rec)}.chk.alerta i{background:var(--warn)}.chk.aviso i{background:#5b7cff}.chk.ok i{background:var(--ok)}
+  .chk.erro{border-color:rgba(255,77,90,.5)}
+  .phase{display:inline-block;border-radius:20px;padding:3px 10px;font-size:11.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;background:var(--btnHi)}
+  .phase.copiando,.phase.backup,.phase.refazendo{background:rgba(47,125,255,.25);color:var(--acc)}
+  .phase.conferindo,.phase.revisando{background:rgba(154,124,255,.25);color:#9a7cff}
+  .phase.mhl,.phase.relatorio{background:rgba(47,191,113,.2);color:var(--ok)}
+  .pct{font-size:22px;font-variant-numeric:tabular-nums}
+  .pbar{height:16px;border-radius:10px}
+  .pbar.run i{background:linear-gradient(90deg,#2f7dff,#7aa8ff,#9a7cff,#2f7dff);background-size:200% 100%;animation:shimmer 1.6s linear infinite}
+  .live{display:grid;grid-template-columns:minmax(160px,300px) 1fr;gap:14px;margin-top:10px;align-items:start}
+  @media (max-width:700px){.live{grid-template-columns:1fr}}
+  #spark{width:100%;height:44px;border-radius:10px;background:var(--in)}
+  #sparkA{fill:rgba(47,125,255,.25)}#sparkL{fill:none;stroke:var(--acc);stroke-width:2}
+  .recent{list-style:none;margin:0;padding:0;font-size:12.5px}
+  .recent li{animation:slideIn .4s var(--ease) both;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .recent li::before{content:"✓ ";color:var(--ok);font-weight:900}.recent li.bad::before{content:"✗ ";color:var(--rec)}
+  .donebox{display:flex;gap:14px;align-items:flex-start;margin-top:12px;padding:14px;border-radius:20px;background:var(--tile);border:1px solid var(--line);animation:up .5s var(--ease) both}
+  .donebox svg{flex:none;width:52px;height:52px;animation:ring .5s var(--ease) both}
+  .donebox svg path{stroke-dasharray:60;stroke-dashoffset:60;animation:draw .6s .25s var(--ease) forwards}
+  .donebox .msg{font-size:15px;font-weight:700}
+  .donebox .row{margin-top:8px}
 </style>
 </head>
 <body>
@@ -172,17 +219,31 @@
         <p class="hint">Cada cartão é copiado para todos os destinos marcados ao mesmo tempo. Com só 1 HD agora, faça o backup depois em <b>Histórico e backup</b>.</p>
       </div>
     </div>
+    <div class="steps">
+      <div class="card">
+        <h2>3 · Como vai ficar organizado</h2>
+        <div class="chips" id="layouts"></div>
+        <div class="row" id="customRow" style="display:none"><input id="layoutCustom" class="txt" style="flex:1" placeholder="{projeto}/{data}/{midia}/{cartao}"><button id="layoutSave">Usar este modelo</button>
+          <span class="hint">Palavras: {projeto} {pessoa} {data} {ano} {mes} {midia} {cartao}. Partes vazias somem.</span></div>
+        <div id="tree" class="tree"><p class="hint">Escolha os cartões e os destinos para ver as pastas.</p></div>
+      </div>
+      <div class="card">
+        <h2>4 · Conferir antes de copiar</h2>
+        <div id="checks" class="checks"><p class="hint">Escolha os cartões e os destinos. Eu confiro espaço, formato do HD (FAT32/NTFS), data dos clips, câmera repetida, bateria e o que você já tem.</p></div>
+      </div>
+    </div>
     <div class="card">
-      <h2>3 · Copiar e conferir</h2>
+      <h2>5 · Copiar e conferir</h2>
       <p class="hint" id="preview">Escolha os cartões e os destinos.</p>
       <div class="row"><button class="pri big" id="go" disabled>Descarregar</button><button class="danger" id="cancel" disabled>Cancelar</button></div>
-      <div id="prog" style="margin-top:10px;display:none">
-        <div class="row" style="justify-content:space-between"><b id="pTitle"></b><span id="pPct" class="hint"></span></div>
-        <div class="pbar"><i id="pBar"></i></div>
+      <div id="prog" style="margin-top:12px;display:none">
+        <div class="row" style="justify-content:space-between"><span><span class="phase" id="pPhase"></span> <b id="pTitle"></b></span><b id="pPct" class="pct"></b></div>
+        <div class="pbar run"><i id="pBar"></i></div>
         <div class="stats"><span>Arquivo <b id="pFile">-</b></span><span><b id="pFiles">0/0</b> arquivos</span><span><b id="pSpeed">-</b></span><span>falta <b id="pEta">-</b></span><span id="pQueue"></span></div>
+        <div class="live"><svg id="spark" viewBox="0 0 300 44" preserveAspectRatio="none"><path id="sparkA"/><path id="sparkL"/></svg><ul id="recent" class="recent"></ul></div>
         <div id="pErr"></div>
       </div>
-      <div id="done" class="row"></div>
+      <div id="done"></div>
     </div>
   </section>
 

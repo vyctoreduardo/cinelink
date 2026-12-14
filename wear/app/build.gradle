@@ -6,8 +6,8 @@ android {
         applicationId 'com.vmslink.relogio'
         minSdk 30
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
     }
     // Chave de assinatura: vem dos segredos do GitHub (RELOGIO_KEYSTORE_B64 e RELOGIO_KEY_PASS), nunca do repositório.
     // Sem eles, assina com a chave de depuração do build (funciona, mas cada build novo pede desinstalar o anterior).

@@ -3,6 +3,31 @@
   const P = window.BMProto;
   const $ = (id) => document.getElementById(id);
   const fmt = (v, d = 2) => v.toFixed(d).replace('.', ',');
+  const svgI = (d) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ICO = {
+    sound: svgI('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>'),
+    mute: svgI('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'),
+  };
+  // ---------- Rede de segurança: erros, memória cheia, bateria do aparelho ----------
+  const appErrs = { n: 0, last: 0 };
+  let storeFull = false, devBat = null;
+  try {
+    const si = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      try { si.call(this, k, v); if (storeFull && k === 'recLog') storeFull = false; }
+      catch (e) { if (!storeFull) { storeFull = true; setTimeout(() => toast('Memória do navegador cheia: exporte o CSV do Registro REC.', true), 0); } }
+    };
+  } catch {}
+  const onErr = (msg, src) => {
+    if (src && !String(src).startsWith(location.origin) && !String(src).startsWith('file:')) return; // extensões do navegador
+    if (/ResizeObserver|Script error/i.test(msg)) return;
+    appErrs.n++; try { const el = $('log'); if (el) el.textContent = `${new Date().toLocaleTimeString()} ✕ erro interno: ${msg}\n` + el.textContent.slice(0, 8000); } catch {}
+    if (Date.now() - appErrs.last > 15000) { appErrs.last = Date.now(); setTimeout(() => toast('Erro interno, o app continua funcionando. Detalhes no log.', true), 0); }
+  };
+  addEventListener('error', (e) => onErr(e.message || String(e.error), e.filename));
+  addEventListener('unhandledrejection', (e) => { const m = String(e.reason?.message || e.reason || ''); if (/NotFoundError|User cancelled|NotAllowedError|AbortError/i.test(m)) return; onErr(m); });
+  try { navigator.storage?.persist?.(); } catch {} // pede ao navegador para não apagar o registro de REC
+  try { navigator.getBattery?.().then((b) => { devBat = b; }).catch(() => {}); } catch {}
 
   const T = window.CamTransports;
   const state = {
@@ -306,7 +331,7 @@
   function setMute(on) {
     muted = !!on; localStorage.setItem('mute', muted ? '1' : '0');
     if (muted) try { speechSynthesis.cancel(); } catch {}
-    $('muteBtn').textContent = muted ? '🔇' : '🔊'; $('muteBtn').classList.toggle('muted', muted); $('muteBar').hidden = !muted;
+    $('muteBtn').innerHTML = muted ? ICO.mute : ICO.sound; $('muteBtn').classList.toggle('muted', muted); $('muteBar').hidden = !muted;
   }
   $('muteBtn').onclick = () => setMute(!muted); $('muteOff').onclick = () => setMute(false); setTimeout(() => setMute(muted), 0);
   // o navegador só libera o som depois de um toque
@@ -1217,10 +1242,10 @@
   };
 
   // ---------- Registro de REC do dia: REC 1 ok, REC 2 ok, REC 3 travou ----------
-  const attDay = new Date().toLocaleDateString('pt-BR');
+  let attDay = new Date().toLocaleDateString('pt-BR');
   let atts = (() => { try { const s = JSON.parse(localStorage.getItem('recAtt') || '{}'); return s.day === attDay ? s.list : []; } catch { return []; } })();
   function saveAtt() { localStorage.setItem('recAtt', JSON.stringify({ day: attDay, list: atts.slice(-200) })); drawAtt(); }
-  function addAtt(c, status) { const a = { n: atts.length + 1, cam: camLbl(c), t: new Date().toTimeString().slice(0, 8), dur: '', status }; atts.push(a); saveAtt(); return a; }
+  function addAtt(c, status) { const d = new Date().toLocaleDateString('pt-BR'); if (d !== attDay) { attDay = d; atts = []; } const a = { n: atts.length + 1, cam: camLbl(c), t: new Date().toTimeString().slice(0, 8), dur: '', status }; atts.push(a); saveAtt(); return a; }
   function drawAtt() {
     const ok = atts.filter((a) => a.status === 'OK').length, bad = atts.filter((a) => a.status !== 'OK' && a.status !== 'GRAVANDO').length;
     $('attSum').textContent = atts.length ? `· ${ok} ok${bad ? ' · ' + bad + ' com problema' : ''}` : '';
@@ -1562,7 +1587,7 @@
   setInterval(keepAwake, 5000);
   const tcSec = (tc) => { const m = String(tc || '').match(/(\d+):(\d+):(\d+)[:;.](\d+)/); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] + (+m[4]) / 30 : null; };
   function checks() {
-    const L = [], now = Date.now(), add = (lvl, txt, sub = '') => L.push({ lvl, txt, sub });
+    const L = [], now = Date.now(), add = (lvl, txt, sub = '', say = null) => L.push({ lvl, txt, sub, say });
     const cams = state.cams;
     if (!cams.length) add('warn', 'Nenhuma câmera conectada', navigator.bluetooth ? 'Toque em + Câmera.' : 'Este navegador não tem Bluetooth; use Rede, ATEM ou o Chrome.');
     const anyRec = cams.some((c) => c.state?.recording);
@@ -1575,11 +1600,11 @@
       if (c.noCard) add('bad', `${n}: sem cartão`);
       if (anyRec && !st.recording && state.target === 'all' && !c.alarm && c.kind !== 'Remoto') add('bad', `${n}: NÃO está gravando`, 'Outras câmeras estão gravando.');
       const cd = Array.isArray(st.cards) ? st.cards[0] : null;
-      if (cd?.rem != null && cd.rem < 600) add('bad', `${n}: cartão acaba em ${Math.floor(cd.rem / 60)} min`);
-      else if (cd?.rem != null && cd.rem < 1800) add('warn', `${n}: cartão com ${Math.floor(cd.rem / 60)} min livres`);
+      if (cd?.rem != null && cd.rem < 600) add('bad', `${n}: cartão acaba em ${Math.floor(cd.rem / 60)} min`, 'Troque o cartão no próximo intervalo.', ['card10:' + c.name, `${camSay(c)}, cartão acaba em menos de 10 minutos.`]);
+      else if (cd?.rem != null && cd.rem < 1800) add('warn', `${n}: cartão com ${Math.floor(cd.rem / 60)} min livres`, '', ['card30:' + c.name, `${camSay(c)}, cartão com menos de meia hora.`]);
       else if (cd?.free != null && cd.free < 2e9) add('warn', `${n}: cartão quase cheio`);
       const b = st.battery;
-      if (b?.pct != null && b.pct <= 100) { if (b.pct <= 10) add('bad', `${n}: bateria ${b.pct}%`, 'Troque a bateria antes de gravar.'); else if (b.pct <= 20) add('warn', `${n}: bateria ${b.pct}%`); }
+      if (b?.pct != null && b.pct <= 100) { if (b.pct <= 10) add('bad', `${n}: bateria ${b.pct}%`, 'Troque a bateria antes de gravar.', ['bat10:' + c.name, `${camSay(c)}, bateria acabando.`]); else if (b.pct <= 20) add('warn', `${n}: bateria ${b.pct}%`, '', ['bat20:' + c.name, `${camSay(c)}, bateria em ${b.pct} por cento.`]); }
       if (c.needRestore) add('warn', `${n}: reconectou`, 'A câmera pode ter voltado ao padrão. Toque em Reaplicar ajustes.');
       if (typeof tallyOf === 'function' && tallyOf(c) === 'pgm' && !st.recording && c.kind !== 'Remoto') add('warn', `${n}: no ar sem gravar`);
     }
@@ -1589,13 +1614,31 @@
       const t = live.map((c) => tcSec(c.state.timecode) + (now - c.tcAt) / 1000), diff = Math.max(...t) - Math.min(...t);
       if (diff > 1 && diff < 86000) add('warn', `Timecodes diferentes entre as câmeras (${diff.toFixed(1)} s)`, 'Toque em Sincronizar horário e deixe as câmeras em Free Run.');
     }
+    // câmeras com formato diferente entre si (atrapalha a montagem multicâmera)
+    if (localStorage.getItem('chkMatch') !== '0') {
+      const own = cams.filter((c) => c.state);
+      const cmp = (lbl, get, lvl, sub) => {
+        const v = own.map((c) => [c, get(c.state)]).filter(([, x]) => x != null && x !== '' && x !== '—');
+        if (v.length < 2 || new Set(v.map(([, x]) => String(x))).size < 2) return;
+        add(lvl, `${lbl} diferente entre as câmeras`, v.map(([c, x]) => `${camLbl(c)}: ${x}`).join(' · ') + (sub ? '. ' + sub : ''));
+      };
+      cmp('FPS', (s) => s.fps, 'warn', 'Na montagem, as câmeras vão ficar fora de sincronia.');
+      cmp('Resolução', (s) => resTxt(s.res) || null, 'warn');
+      cmp('Codec', (s) => codecTxt(s.codec) || null, 'warn');
+      cmp('Obturador', (s) => s.shutter, 'info');
+      cmp('WB', (s) => (s.wb ? s.wb + 'K' : null), 'info');
+      cmp('ISO', (s) => s.iso, 'info');
+    }
     // aparelho e navegador
-    if (muted) add('warn', 'Som dos alarmes desligado', 'Toque em 🔇 para ligar.');
+    if (devBat && !devBat.charging && devBat.level <= 0.2) add(devBat.level <= 0.1 ? 'bad' : 'warn', `Bateria deste aparelho: ${Math.round(devBat.level * 100)}%`, 'Se ele desligar, os alarmes e a ponte param. Ligue na tomada.', devBat.level <= 0.1 ? ['devbat', 'A bateria deste aparelho está acabando.'] : null);
+    if (storeFull) add('bad', 'Memória do navegador cheia', 'Os RECs novos podem não ser guardados. Exporte o CSV e limpe o registro antigo.', ['store', 'Memória do aparelho cheia.']);
+    if (appErrs.n) add('info', `${appErrs.n} erro(s) interno(s) do app`, 'O app continua funcionando. Se algo parecer estranho, toque em Copiar log no Setup e mande para mim.');
+    if (muted) add('warn', 'Som dos alarmes desligado', 'Toque no botão de som, no topo, para ligar.');
     if (!muted && (!actx || actx.state !== 'running')) add('warn', 'Som ainda não liberado', 'Toque uma vez em qualquer lugar da tela.');
     if (cams.length && !wake) add('warn', 'A tela pode apagar', wakeErr === 'sem suporte' ? 'Este navegador não mantém a tela acesa: desligue o bloqueio automático.' : 'Com a tela apagada, os alarmes atrasam. Mantenha o app aberto.');
     if (lastHidden && now - lastHidden.t < 300000) add('warn', `O app ficou ${lastHidden.d} s em segundo plano durante o REC`, 'Nesse tempo os alertas podem ter atrasado.');
     const wantBridge = location.port === '9911' || !!localStorage.getItem('atemIp') || cams.some((c) => c.kind === 'ATEM' || c.kind === 'Remoto');
-    if (wantBridge && !(typeof atem !== 'undefined' && atem.ws?.readyState === 1)) add('bad', 'Ponte desconectada', 'ATEM, celular, relógio e Stream Deck param. Abra a ponte no notebook.');
+    if (wantBridge && !(typeof atem !== 'undefined' && atem.ws?.readyState === 1)) add('bad', 'Ponte desconectada', 'ATEM, celular, relógio e Stream Deck param. Abra a ponte no notebook.', now - BOOT > 10000 ? ['ponte', 'A ponte desconectou.'] : null);
     if (typeof atem !== 'undefined' && atem.data && atem.data.atemIp && !atem.data.connected) add('warn', 'ATEM não conectada', 'Confira o IP da ATEM e o cabo de rede.');
     // planilha
     const url = $('sheetUrl')?.value.trim();
@@ -1606,6 +1649,7 @@
     return L;
   }
   let lastHealthSig = '';
+  const spoken = new Set(), BOOT = Date.now();
   function drawHealth() {
     const L = checks(), bad = L.filter((x) => x.lvl === 'bad').length, warn = L.filter((x) => x.lvl === 'warn').length;
     const hb = $('healthBtn'); hb.className = 'hbtn ' + (bad ? 'bad' : warn ? 'warn' : 'ok'); hb.textContent = bad ? `✕ ${bad}` : warn ? `⚠ ${warn}` : '✓ OK';
@@ -1613,6 +1657,15 @@
     const okLine = state.cams.length && !bad && !warn ? `<div class="it ok"><i>✓</i><span>Tudo certo: ${state.cams.length} câmera(s) respondendo${state.cams.some((c) => c.state?.recording) ? ', gravando' : ''}.</span></div>` : '';
     const html = `<h3><span>Verificação</span><span>${bad ? bad + ' problema(s)' : warn ? warn + ' aviso(s)' : 'tudo ok'}</span></h3>` + okLine + L.map((x) => `<div class="it ${x.lvl}"><i>${ic[x.lvl]}</i><span>${x.txt}${x.sub ? `<small>${x.sub}</small>` : ''}</span></div>`).join('');
     if (html !== lastHealthSig) { lastHealthSig = html; $('health').innerHTML = html; }
+    const lvl = bad ? 'bad' : warn ? 'warn' : 'ok';
+    if (lvl !== drawHealth.lvl) { if (drawHealth.lvl) { hb.classList.remove('pop'); void hb.offsetWidth; hb.classList.add('pop'); } drawHealth.lvl = lvl; }
+    // fala cada aviso importante uma vez (volta a falar se ele sumir e reaparecer)
+    const keys = new Set();
+    for (const x of L) if (x.say) {
+      keys.add(x.say[0]);
+      if (!spoken.has(x.say[0])) { spoken.add(x.say[0]); if (x.lvl === 'bad') recBeep(); try { const u = new SpeechSynthesisUtterance('Atenção. ' + x.say[1]); u.lang = 'pt-BR'; setTimeout(() => speechSynthesis.speak(u), 600); } catch {} toast(x.txt, x.lvl === 'bad'); }
+    }
+    for (const k of [...spoken]) if (!keys.has(k)) spoken.delete(k);
   }
   $('healthBtn').onclick = () => { goTab('main'); setTimeout(() => $('health').scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); };
   setInterval(drawHealth, 1000); setTimeout(drawHealth, 300);
@@ -1817,6 +1870,63 @@
     if (!state.cams.length) { window.__reloaded = true; location.reload(); return; }
     toast('Versão nova do VMSLink baixada. Ela entra quando você recarregar (sem gravar).');
   });
+  // ---------- Alertas e atalhos ----------
+  const optBox = (id, key) => { const el = $(id); el.checked = localStorage.getItem(key) !== '0'; el.onchange = () => { localStorage.setItem(key, el.checked ? '1' : '0'); drawHealth(); }; return el; };
+  optBox('chkMatch', 'chkMatch'); const exitGuard = optBox('exitGuard', 'exitGuard'), kbOn = optBox('kbOn', 'kbOn');
+  // fechar a aba no meio do REC derruba o Bluetooth: pede confirmação
+  addEventListener('beforeunload', (e) => {
+    if (window.__reloaded || !exitGuard.checked || !state.cams.some((c) => c.kind !== 'Remoto')) return;
+    e.preventDefault(); e.returnValue = '';
+  });
+  let spaceArm = 0;
+  document.addEventListener('keydown', (e) => {
+    if (!kbOn.checked || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    const t = e.target; if (t.closest && t.closest('input,textarea,select,[contenteditable],dialog[open]')) return;
+    if (document.querySelector('dialog[open]')) return;
+    const k = e.key.toLowerCase();
+    if (k === ' ') {
+      e.preventDefault(); if (!state.cams.length) { toast('Nenhuma câmera conectada.'); return; }
+      if (!state.recording) { $('rec').click(); return; }
+      if (Date.now() - spaceArm < 2000) { spaceArm = 0; $('rec').click(); } else { spaceArm = Date.now(); toast('Aperte Espaço de novo para PARAR o REC.'); }
+    } else if (/^[0-9]$/.test(k)) {
+      const n = +k; if (n === 0) selectCam('all'); else if (state.cams[n - 1]) selectCam(state.cams[n - 1]); else return;
+      toast(n === 0 ? 'Todas as câmeras' : camLbl(state.cams[n - 1]));
+    } else if (k === 'm') $('muteBtn').click();
+    else if (k === 's') goTab('main');
+    else if (k === 'b') {
+      const cams = targets(); let n = 0;
+      for (const c of cams) { const ev = [...recLog].reverse().find((x) => x.camName === c.name); if (ev) { ev.goodTake = ev.goodTake === 'Sim' ? '' : 'Sim'; sendLive(ev); n++; toast(`${camLbl(c)}: take ${ev.take || ''} ${ev.goodTake ? 'marcado como BOM ★' : 'desmarcado'}`); } }
+      if (n) { saveLog(); drawLog(); } else toast('Nenhum REC registrado ainda para marcar.');
+    }
+  });
+  // ---------- Resumo do dia (por câmera) ----------
+  const secOf = (d) => { const m = /^(\d+):(\d+):(\d+)$/.exec(d || ''); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : 0; };
+  const hm = (s) => s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor(s / 60) % 60).padStart(2, '0')} min` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;
+  function daySummary() {
+    const today = new Date().toLocaleDateString('pt-BR'), rows = recLog.filter((e) => e.date === today);
+    const by = new Map();
+    const nice = (k) => (/^[A-Za-z][^:]*:/.test(k) ? camLbl({ name: k }) : k);
+    for (const e of rows) { const k = nice(e.camLabel || e.camName || '?'); const o = by.get(k) || { n: 0, s: 0, good: 0, fail: 0 }; o.n++; o.s += secOf(e.duration); if (e.goodTake === 'Sim') o.good++; by.set(k, o); }
+    for (const a of atts) if (a.status !== 'OK' && a.status !== 'GRAVANDO') { const o = by.get(nice(a.cam)) || { n: 0, s: 0, good: 0, fail: 0 }; o.fail++; by.set(nice(a.cam), o); }
+    return { rows, by: [...by.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR', { numeric: true })) };
+  }
+  let daySig = '';
+  const pl = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+  function drawDaySum() {
+    const { rows, by } = daySummary();
+    const tot = by.reduce((a, [, o]) => ({ n: a.n + o.n, s: a.s + o.s, good: a.good + o.good, fail: a.fail + o.fail }), { n: 0, s: 0, good: 0, fail: 0 });
+    const html = !by.length ? '' : `<div class="ds tot"><b>Hoje: ${pl(tot.n, 'take', 'takes')}</b><small>${hm(tot.s)} gravados${tot.good ? ` · ${pl(tot.good, 'bom', 'bons')} ★` : ''}${tot.fail ? ` · <span style="color:var(--rec)">${pl(tot.fail, 'falha', 'falhas')}</span>` : ''}</small></div>` +
+      by.map(([k, o], i) => `<div class="ds" style="animation-delay:${(i + 1) * 45}ms"><b>${k.replace(/</g, '&lt;')}</b><small>${pl(o.n, 'take', 'takes')} · ${hm(o.s)}${o.good ? `<br>${pl(o.good, 'bom', 'bons')} ★` : ''}${o.fail ? `<br><span style="color:var(--rec)">${pl(o.fail, 'falha', 'falhas')}</span>` : ''}</small></div>`).join('') +
+      `<button class="cp" id="daySumCopy">📋 Copiar resumo do dia</button>`;
+    if (html === daySig) return; daySig = html; $('daySum').innerHTML = html;
+    if (!html) return;
+    $('daySumCopy').onclick = async () => {
+      const p = activeProject(), lines = [`*Resumo do dia ${new Date().toLocaleDateString('pt-BR')}*${p ? ' · ' + p : ''}`, `${pl(tot.n, 'take', 'takes')}, ${hm(tot.s)} gravados${tot.good ? `, ${pl(tot.good, 'bom', 'bons')}` : ''}${tot.fail ? `, ${pl(tot.fail, 'falha', 'falhas')}` : ''}`, ...by.map(([k, o]) => `• ${k}: ${pl(o.n, 'take', 'takes')}, ${hm(o.s)}${o.good ? `, ${pl(o.good, 'bom', 'bons')}` : ''}${o.fail ? `, ${pl(o.fail, 'falha', 'falhas')}` : ''}`)];
+      const first = rows[0], last = rows[rows.length - 1]; if (first) lines.push(`Primeiro REC ${first.start}, último ${last.end}`);
+      try { await navigator.clipboard.writeText(lines.join('\n')); toast('Resumo copiado. Cole no WhatsApp ou e-mail.'); } catch { toast('Não consegui copiar.', true); }
+    };
+  }
+  setInterval(drawDaySum, 2000); setTimeout(drawDaySum, 500);
   // procura versão nova a cada 30 min com o app aberto
   setInterval(() => navigator.serviceWorker?.getRegistration().then((r) => r && r.update()).catch(() => {}), 1800000);
 })();

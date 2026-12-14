@@ -35,7 +35,8 @@
 
   /* ---------- boas-vindas ---------- */
   .logo{width:96px;height:96px;border-radius:30px;display:grid;place-items:center;margin:6vh auto 22px}
-  .logo svg{width:60px;height:60px}
+  .logo,.mini{overflow:hidden;padding:0!important}
+  .logo svg,.mini svg{width:100%;height:100%;display:block}
   .hero h1{font-size:40px;line-height:1;margin:0;text-align:center;letter-spacing:-.5px;font-weight:800}
   .hero h1 span{background:linear-gradient(90deg,#6aa8ff,#2f7dff 40%,#9a7cff);-webkit-background-clip:text;background-clip:text;color:transparent}
   .hero p{color:var(--mut);text-align:center;font-size:16px;line-height:1.45;margin:12px auto 26px;max-width:330px}
@@ -52,7 +53,7 @@
 
   /* ---------- escolha do modo ---------- */
   .top{display:flex;align-items:center;gap:12px;margin-bottom:22px}
-  .top .mini{width:44px;height:44px;border-radius:15px;display:grid;place-items:center}.top .mini svg{width:28px;height:28px}
+  .top .mini{width:44px;height:44px;border-radius:15px;display:grid;place-items:center}.top .mini svg{width:100%;height:100%}
   .top h2{margin:0;font-size:26px;font-weight:800;letter-spacing:-.3px}.top small{display:block;color:var(--mut);font-size:13px;font-weight:500}
   .mode{width:100%;text-align:left;padding:22px;border-radius:30px;margin-bottom:16px;display:block}
   .mode .row{display:flex;align-items:center;gap:14px}
@@ -69,6 +70,7 @@
   .pager::-webkit-scrollbar{display:none}
   .slide{flex:0 0 100%;scroll-snap-align:center;padding:4px 22px 8px;display:flex}
   .card{flex:1;border-radius:34px;padding:26px 22px 22px;display:flex;flex-direction:column;transition:transform .5s var(--ease),opacity .5s var(--ease)}
+  .feat .ic svg{width:24px;height:24px;color:#fff}.mode .ic svg{width:30px;height:30px;color:#fff}.card .big svg{width:46px;height:46px;color:#fff}
   .card .big{width:84px;height:84px;border-radius:26px;display:grid;place-items:center;font-size:44px;margin-bottom:18px}
   .card.a .big{background:linear-gradient(160deg,rgba(80,150,255,.95),rgba(30,90,255,.75));box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 12px 30px rgba(47,125,255,.5)}
   .card.b .big{background:linear-gradient(160deg,rgba(160,120,255,.95),rgba(90,60,230,.75));box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 12px 30px rgba(122,92,255,.5)}
@@ -111,9 +113,9 @@
   <div class="glass logo fade" id="logo1"></div>
   <div class="hero fade"><h1>VMS<span>Link</span></h1><p>Suas câmeras de cinema na palma da mão: controle, REC com alarme, registro e planilha, tudo sincronizado.</p></div>
   <div class="feats fade">
-    <div class="glass feat"><div class="ic">🎬</div><div><b>Controle completo</b><small>ISO, íris, obturador, WB, foco, zoom, cor e áudio</small></div></div>
-    <div class="glass feat"><div class="ic">🔴</div><div><b>REC que avisa</b><small>Alarme na hora se a câmera não gravar ou parar</small></div></div>
-    <div class="glass feat"><div class="ic">⌚</div><div><b>Celular, relógio e ATEM</b><small>Tudo conectado pela ponte, na mesma rede</small></div></div>
+    <div class="glass feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3"/><circle cx="9" cy="12" r="2.5"/></svg></div><div><b>Controle completo</b><small>ISO, íris, obturador, WB, foco, zoom, cor e áudio</small></div></div>
+    <div class="glass feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4" fill="#ff4d5a" stroke="none"/></svg></div><div><b>REC que avisa</b><small>Alarme na hora se a câmera não gravar ou parar</small></div></div>
+    <div class="glass feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="4"/><path d="M9 6l.8-3.5h4.4L15 6M9 18l.8 3.5h4.4L15 18M12 9.5V12l1.6 1.2"/></svg></div><div><b>Celular, relógio e ATEM</b><small>Tudo conectado pela ponte, na mesma rede</small></div></div>
   </div>
   <div class="cta fade"><button class="btn pri press" id="start">Começar <span>→</span></button><div class="dots"><i class="on"></i><i></i></div></div>
 </section>
@@ -124,7 +126,7 @@
   <div class="pager" id="pager">
     <div class="slide">
       <div class="glass card a">
-        <div class="big">📷</div>
+        <div class="big"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3"/><circle cx="9" cy="12" r="2.5"/></svg></div>
         <span class="tag">Sem ponte</span>
         <h3>Câmeras direto</h3>
         <p>O VMSLink completo aqui no app, com as câmeras no Bluetooth deste celular.</p>
@@ -134,7 +136,7 @@
     </div>
     <div class="slide">
       <div class="glass card b">
-        <div class="big">🔗</div>
+        <div class="big"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg></div>
         <span class="tag">Central</span>
         <h3>Ser a ponte</h3>
         <p>Este celular vira a central: os outros aparelhos se conectam a ele pela rede.</p>
@@ -167,7 +169,7 @@
   // Fala com o app Android (AndroidHome). Fora do app, um simulador deixa a página funcionar para testes.
   const A = window.AndroidHome || { direct() {}, bridge() {}, stop() {}, update() {}, open() {}, status: () => JSON.stringify({ status: 'ligada', updated: '13/12 22:10', ips: ['192.168.0.42'], log: 'VMSLink Ponte rodando.\n  Neste computador: http://localhost:9911' }), mode: () => '', setMode() {}, version: () => 'simulador' };
   const $ = (id) => document.getElementById(id);
-  const LOGO = '<svg viewBox="0 0 48 48"><defs><linearGradient id="g" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#8fbaff"/><stop offset="1" stop-color="#2f7dff"/></linearGradient></defs><path fill="url(#g)" d="M8 12h6l10 22 10-22h6L27 40h-6z"/><circle cx="38" cy="12" r="5" fill="#ff4d5a"/></svg>';
+  const LOGO = '<svg preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"> <defs> <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f9bff"/><stop offset=".55" stop-color="#2f6bff"/><stop offset="1" stop-color="#6d45ff"/></linearGradient> <radialGradient id="lh" cx=".3" cy=".05" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient> <radialGradient id="lr" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#ff8a93"/><stop offset="1" stop-color="#ff2d43"/></radialGradient> </defs> <rect width="512" height="512" rx="114" fill="url(#lg)"/> <rect width="512" height="512" rx="114" fill="url(#lh)"/> <rect x="6" y="6" width="500" height="500" rx="108" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="4"/> <circle cx="256" cy="268" r="156" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="14"/> <path d="M170 192 L256 344 L342 192" fill="none" stroke="#fff" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/> <circle cx="372" cy="146" r="36" fill="url(#lr)" stroke="#fff" stroke-width="9"/></svg>';
   $('logo1').innerHTML = LOGO; $('logo2').innerHTML = LOGO;
   const pages = ['pWelcome', 'pChoose', 'pBridge'];
   function go(id) { pages.forEach((p) => $(p).classList.toggle('off', p !== id)); cur = id; if (id === 'pBridge') tick(); }

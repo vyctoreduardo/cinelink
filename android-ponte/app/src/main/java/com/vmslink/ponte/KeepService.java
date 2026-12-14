@@ -18,7 +18,7 @@ public class KeepService extends Service {
         nm.createNotificationChannel(new NotificationChannel("app", "VMSLink ativo", NotificationManager.IMPORTANCE_LOW));
         PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, WebActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT), PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, "app").setContentTitle("VMSLink ativo").setContentText("Câmeras conectadas continuam ligadas")
-            .setSmallIcon(R.drawable.ic_ponte).setContentIntent(pi).setOngoing(true).build();
+            .setSmallIcon(R.drawable.ic_stat).setContentIntent(pi).setOngoing(true).build();
         startForeground(2, n, Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0);
         return START_STICKY;
     }

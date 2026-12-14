@@ -69,7 +69,7 @@ public class PonteService extends Service {
         nm.createNotificationChannel(new NotificationChannel("ponte", "Ponte VMSLink", NotificationManager.IMPORTANCE_LOW));
         PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, "ponte").setContentTitle("VMSLink Ponte ligada")
-            .setContentText("Câmeras, ATEM, celular e relógio pela porta 9911").setSmallIcon(R.drawable.ic_ponte)
+            .setContentText("Câmeras, ATEM, celular e relógio pela porta 9911").setSmallIcon(R.drawable.ic_stat)
             .setContentIntent(pi).setOngoing(true).build();
     }
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<link rel="icon" href="icon.svg">
+<link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <title>VMSLink · Controle de câmera</title>
 <style>
@@ -161,6 +161,21 @@
   input[type=range]{transition:filter .15s}
   input[type=range]:active{filter:drop-shadow(0 0 6px rgba(var(--accRgb),.5))}
   .chip{transition:background .2s var(--ease),border-color .2s var(--ease)}
+  /* movimento refinado: entradas em cascata, molas suaves, REC respirando */
+  :root{--spring:cubic-bezier(.34,1.4,.5,1);--out:cubic-bezier(.16,1,.3,1)}
+  section.act{animation:secIn .45s var(--out)}
+  section.act>.card{animation:cardIn .55s var(--out) both}
+  section.act>.card:nth-child(2){animation-delay:40ms}section.act>.card:nth-child(3){animation-delay:80ms}section.act>.card:nth-child(4){animation-delay:120ms}section.act>.card:nth-child(5){animation-delay:160ms}section.act>.card:nth-child(n+6){animation-delay:200ms}
+  @keyframes cardIn{from{opacity:0;transform:translateY(14px) scale(.985);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+  #rec.on{animation:recBreath 2.2s ease-in-out infinite}
+  @keyframes recBreath{0%,100%{box-shadow:0 0 0 0 rgba(255,77,90,.55),0 10px 30px rgba(255,77,90,.35)}50%{box-shadow:0 0 0 10px rgba(255,77,90,0),0 10px 40px rgba(255,77,90,.55)}}
+  #toast{transition:opacity .35s var(--out),transform .5s var(--spring)}
+  #toast:not(.show){transform:translate(-50%,30px) scale(.94)}
+  dialog[open]{animation:dlgIn .45s var(--spring)}
+  dialog[open]::backdrop{animation:fadeIn .3s var(--out)}
+  @keyframes dlgIn{from{opacity:0;transform:translateY(18px) scale(.94)}to{opacity:1;transform:none}}
+  #tabs button{transition:background .3s var(--out),color .3s var(--out),box-shadow .3s var(--out),opacity .3s var(--out),transform .15s var(--out)}
+  .hbtn{transition:background .3s var(--out),color .3s var(--out),border-color .3s var(--out)}
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
   /* ---- v24: gaveta, blocos e presets ---- */
   #hud button[data-sheet]::after{content:'';position:absolute;bottom:2px;left:50%;width:14px;height:2px;margin-left:-7px;border-radius:2px;background:var(--line)}
@@ -316,6 +331,25 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
   #cardAlert .al b{display:block;font-size:22px;letter-spacing:1px}
   #cardAlert .al small{display:block;font-size:12px;font-weight:600;opacity:.9}
   #cardAlert .al + .al{margin-top:10px;padding-top:10px;border-top:1px solid #fff5}
+  .ico{width:18px;height:18px;display:block}
+  .hbtn:has(.ico){padding:6px 8px;display:grid;place-items:center}
+  .hbtn.muted{color:var(--rec)}
+  .hLogo{width:28px;height:28px;border-radius:8px;flex:none;box-shadow:0 4px 14px rgba(47,107,255,.35)}
+  .aboutLogo{width:72px;height:72px;border-radius:18px;display:block;margin:4px auto 10px;box-shadow:0 10px 30px rgba(47,107,255,.4);animation:dlgIn .6s var(--spring)}
+  @media (max-width:480px){#ver{display:none} header{gap:7px;padding:10px} #connect{padding:9px 11px} .hLogo{width:24px;height:24px}}
+  @media (pointer:coarse){.kbList{display:none}}
+  a{color:var(--acc)}
+  .kbList{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:13px;color:var(--mut);margin-top:6px}
+  kbd{display:inline-block;min-width:20px;text-align:center;padding:2px 7px;border-radius:6px;border:1px solid var(--line);border-bottom-width:2px;background:var(--field);color:var(--fg);font:600 12px ui-monospace,monospace}
+  #daySum{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-bottom:10px}
+  #daySum:empty{display:none}
+  #daySum .ds{padding:10px 12px;border-radius:12px;background:var(--field);border:1px solid var(--line);animation:secIn .35s var(--ease) both}
+  #daySum .ds b{display:block;font-size:15px}
+  #daySum .ds small{display:block;color:var(--mut);font-size:12px;margin-top:2px;line-height:1.35}
+  #daySum .ds.tot{background:rgba(var(--accRgb),.1);border-color:rgba(var(--accRgb),.35)}
+  #daySum .cp{grid-column:1/-1;justify-self:start;font-size:13px;padding:7px 12px}
+  .hbtn.pop{animation:hpop .5s var(--ease)}
+  @keyframes hpop{0%{transform:scale(1)}35%{transform:scale(1.18)}100%{transform:scale(1)}}
   #attList .att{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:var(--field);margin-bottom:4px;font-size:14px}
   #attList .att b{min-width:62px}
   #attList .att .st{margin-left:auto;font-weight:800;font-size:12px;padding:3px 8px;border-radius:10px}
@@ -386,11 +420,12 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
 <body>
 <header>
   <div class="dot" id="dot"></div>
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v90</small></h1>
+  <img src="icon.svg" alt="" class="hLogo">
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v91</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button id="healthBtn" class="hbtn ok" title="Verificação">✓ OK</button>
-  <button id="muteBtn" class="hbtn" title="Silenciar alarmes sonoros e voz">🔊</button>
-  <button id="aboutBtn" class="hbtn" title="Sobre o VMSLink">ⓘ</button>
+  <button id="muteBtn" class="hbtn" title="Silenciar alarmes sonoros e voz" aria-label="Silenciar"></button>
+  <button id="aboutBtn" class="hbtn" title="Sobre o VMSLink" aria-label="Sobre"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg></button>
   <button class="pri" id="connect">+ Câmera</button>
 </header>
 <div id="muteBar" hidden>🔇 Som dos alarmes desligado (voz e bipes). Os avisos na tela e a vibração continuam. <button id="muteOff">Ligar o som</button></div>
@@ -407,10 +442,10 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
 <div id="sheet" hidden><div class="sheetBg"></div><div class="sheetIn"><div class="grab"></div><div id="sheetBody"></div>
   <div class="sheetFoot"><button id="sheetTab">Abrir a aba</button><button class="pri" id="sheetOk">Pronto</button></div></div></div>
 <dialog id="aboutDlg">
-  <h2 style="margin-top:0">VMS<span style="color:var(--acc)">Link</span> <small id="aboutVer" style="font-size:12px;color:var(--mut)"></small></h2>
+  <img src="icon.svg" alt="" class="aboutLogo"><h2 style="margin-top:0">VMS<span style="color:var(--acc)">Link</span> <small id="aboutVer" style="font-size:12px;color:var(--mut)"></small></h2>
   <p>Controle e monitoramento de câmeras de cinema pelo navegador: Bluetooth, rede (REST), pela ATEM e pelo app de câmera do celular. Com registro de REC, planilha, alarmes de gravação e relógio.</p>
   <p><b>Criado por</b> Vyctor Eduardo.</p>
-  <p class="hint"><b>Conexões:</b> Bluetooth (Web Bluetooth, Chrome/Edge/Bluefy) · Rede/REST (câmeras com firmware 8.6+ e o app de câmera do celular 3.4+) · ATEM (pela ponte, entradas SDI/HDMI) · celular e relógio pela ponte · Stream Deck (Companion) · VMSLink Descarga.</p>
+  <p class="hint"><b>Conexões:</b> Bluetooth (Web Bluetooth, Chrome/Edge/Bluefy) · Rede/REST (câmeras com firmware 8.6+ e o app de câmera do celular 3.4+) · ATEM (pela ponte, entradas SDI/HDMI) · celular e relógio pela ponte · Stream Deck (Companion) · VMS Log (descarga de cartões).</p>
   <p class="hint"><b>Créditos:</b> protocolo de controle de câmera e REST conforme a documentação pública do fabricante; metadados do repositório aberto coral/blackmagic-camera-protocol; ponte com a biblioteca aberta atem-connection (Sofie/NRK, MIT) e ws.</p>
   <p class="hint">App independente, sem ligação com a Blackmagic Design. Blackmagic, Pocket Cinema Camera e ATEM são marcas dos seus donos.</p>
   <p class="hint">Código: <a href="https://github.com/vyctoreduardo/cinelink" target="_blank" rel="noopener">github.com/vyctoreduardo/cinelink</a></p>
@@ -487,6 +522,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
     </div>
     <div class="card">
       <h2>Registro de REC <span id="attSum" style="text-transform:none;font-weight:600"></span></h2>
+      <div id="daySum"></div>
       <div id="attList"></div>
       <div hidden><button id="qAF"></button><button id="qAI"></button><button id="qAWB"></button><button id="qBars"></button></div>
     </div>
@@ -893,6 +929,13 @@ function gravar(d) {
       <div class="grid tiles g3" id="themeGrid"><button data-th="auto">Automático</button><button data-th="dark">Escuro (preto)</button><button data-th="light">Claro (azul)</button></div>
     </div>
     <div class="card">
+      <h2>Alertas e atalhos</h2>
+      <div class="row"><span class="toggle"><input type="checkbox" id="chkMatch" checked><label for="chkMatch">Avisar quando as câmeras estiverem com FPS, resolução ou codec diferentes</label></span></div>
+      <div class="row"><span class="toggle"><input type="checkbox" id="exitGuard" checked><label for="exitGuard">Pedir confirmação antes de fechar a página com câmera conectada</label></span></div>
+      <div class="row"><span class="toggle"><input type="checkbox" id="kbOn" checked><label for="kbOn">Atalhos de teclado (computador)</label></span></div>
+      <div class="kbList"><span><kbd>Espaço</kbd> REC (para parar, aperte 2 vezes)</span><span><kbd>0</kbd> Todas</span><span><kbd>1</kbd>–<kbd>9</kbd> câmera</span><span><kbd>M</kbd> silêncio</span><span><kbd>S</kbd> Status</span><span><kbd>B</kbd> bom take</span></div>
+    </div>
+    <div class="card">
       <h2>Ponte ATEM</h2>
       <p class="hint">O tally da ATEM chega pelo programa "VMSLink Ponte" rodando num computador da mesma rede (pasta <code>ponte</code> do projeto).</p>
       <div class="row"><label>Ponte</label><input id="bridgeIn" class="txt" placeholder="localhost:9911"><button id="bridgeBtn">Conectar</button></div>
@@ -931,10 +974,10 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<script src="ble-android.js?v=90"></script>
-<script src="protocol.js?v=90"></script>
-<script src="outputs.js?v=90"></script>
-<script src="transports.js?v=90"></script>
-<script src="app.js?v=90"></script>
+<script src="ble-android.js?v=91"></script>
+<script src="protocol.js?v=91"></script>
+<script src="outputs.js?v=91"></script>
+<script src="transports.js?v=91"></script>
+<script src="app.js?v=91"></script>
 </body>
 </html>

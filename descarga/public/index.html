@@ -244,6 +244,11 @@
   .vol .badge .ic{width:11px;height:11px;vertical-align:-1px;margin-right:3px;stroke-width:2.2}
   .tile{animation:enterSoft .5s var(--e) both;animation-delay:calc(var(--i,0) * 30ms)}
   @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+  .avisos{margin-top:14px;border-radius:16px;border:1px solid var(--line);background:var(--tile);padding:10px 14px}
+  .avisos summary{cursor:pointer;font-weight:700;list-style:none;display:flex;gap:8px;align-items:center}
+  .avisos summary::-webkit-details-marker{display:none}
+  .avisos[open] summary{margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -310,6 +315,14 @@
         <div id="pErr"></div>
       </div>
       <div id="done"></div>
+      <details class="avisos" id="avisosBox"><summary><svg class="ic"><use href="#i-info"/></svg> Avisos quando terminar <span class="hint" id="avResumo"></span></summary>
+        <div class="row"><input type="checkbox" id="avMac"><label for="avMac">Notificação do Mac, com som (aparece mesmo com o navegador fechado)</label></div>
+        <div class="row"><input type="checkbox" id="avVoz"><label for="avVoz">Voz do Mac (“Descarga terminada, pode ejetar”)</label></div>
+        <div class="row"><input type="checkbox" id="avPonte"><label for="avPonte">Celular e relógio pela ponte do VMSLink (com a ponte ligada e o VMSLink aberto neles)</label></div>
+        <div class="row"><label>Celular em qualquer lugar (app <b>ntfy</b>, grátis)</label><input id="avNtfy" class="txt mono" placeholder="tópico (deixe vazio para não usar)"><button id="avNtfyGen">Gerar tópico</button></div>
+        <p class="hint" id="avNtfyHint">Instale o app <b>ntfy</b> no celular (Android ou iPhone), toque em + e assine o mesmo tópico. Use um nome difícil: quem souber o tópico vê os avisos.</p>
+        <div class="row"><button class="pri" id="avTest">Testar aviso agora</button><span class="hint" id="avSt"></span></div>
+      </details>
     </div>
   </section>
 

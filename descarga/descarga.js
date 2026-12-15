@@ -449,7 +449,8 @@ async function pump() {
     const o = await runJob(current);
     if (current.kind === 'card' && !o.files.length) {
       progress.msg = `${o.card}: nada novo. Os ${o.skipped?.length || 0} arquivos deste cartão você já tinha (conferido pelo xxHash64).`;
-      progress.lastStatus = 'ok'; progress.lastId = null; progress.phase = 'parado'; progress.file = ''; current = null; return pump();
+      progress.lastStatus = 'ok'; progress.lastId = null; progress.phase = 'parado'; progress.file = '';
+      batch.push({ card: o.card, ok: true, msg: progress.msg, files: 0 }); current = null; if (!queue.length) notifyBatch(); return pump();
     }
     const pend = o.dests.reduce((s, d) => s + (d.pending || 0), 0);
     const skip = o.skipped?.length ? ` ${o.skipped.length} já estavam no HD e foram pulados.` : '';
@@ -472,8 +473,54 @@ async function pump() {
       await autoReport(o);
     }
   }
-  progress.phase = 'parado'; progress.file = ''; current = null;
+  progress.phase = 'parado'; progress.file = '';
+  batch.push({ card: current.o?.card || current.card || path.basename(current.source || ''), ok: progress.lastStatus === 'ok', msg: progress.msg, files: current.o?.files?.length || 0, errors: progress.errors.length });
+  if (progress.lastStatus !== 'ok' && queue.length) notify({ title: 'VMS Log: problema na descarga', body: progress.msg, ok: false });
+  current = null;
+  if (!queue.length) notifyBatch();
   pump();
+}
+
+// ---------- Avisos quando termina ----------
+// Notificação do Mac (com som), voz, celular/relógio pela ponte do VMSLink e celular pelo app ntfy (opcional).
+const batch = [];
+function notifyBatch() {
+  if (!batch.length) return;
+  const list = batch.splice(0), bad = list.filter((x) => !x.ok);
+  const files = list.reduce((n, x) => n + (x.files || 0), 0);
+  const title = bad.length ? `VMS Log: ${bad.length} cartão(ões) com problema` : 'VMS Log: descarga terminada';
+  const body = bad.length ? bad.map((x) => x.msg).join('\n') : `${list.length} cartão(ões) (${list.map((x) => x.card).join(', ')}): ${files} arquivo(s) copiados e conferidos pelo xxHash. Pode ejetar.`;
+  const voice = bad.length ? `Atenção. A descarga terminou com problema em ${bad.length === 1 ? 'um cartão' : bad.length + ' cartões'}.` : `Descarga terminada. ${list.length === 1 ? 'Um cartão' : list.length + ' cartões'} conferidos. Pode ejetar.`;
+  notify({ title, body, ok: !bad.length, voice });
+}
+const lastNotify = { at: null, title: '', channels: [] };
+async function notify({ title, body, ok, voice }) {
+  const n = { mac: true, voz: true, ponte: true, ntfy: '', ...(config.avisos || {}) }, ch = [];
+  if (process.env.DESCARGA_TESTE_AVISO) { Object.assign(lastNotify, { at: new Date().toISOString(), title, body, ok, channels: ['teste'] }); return lastNotify; }
+  if (process.platform === 'darwin' && n.mac) {
+    const q = (t) => String(t).replace(/\\/g, '\\\\').replace(/"/g, '\\"').slice(0, 220);
+    execFile('osascript', ['-e', `display notification "${q(body)}" with title "${q(title)}" sound name "${ok ? 'Glass' : 'Basso'}"`], () => {});
+    ch.push('Mac');
+  }
+  if (process.platform === 'darwin' && n.voz && voice) { execFile('say', ['-v', 'Luciana', voice], (e) => { if (e) execFile('say', [voice], () => {}); }); ch.push('voz'); }
+  if (n.ponte) {
+    const sent = await new Promise((resolve) => {
+      let ws; const t = setTimeout(() => { try { ws?.close(); } catch {} resolve(false); }, 2000);
+      try { ws = new WebSocket(process.env.DESCARGA_PONTE || 'ws://localhost:9911/atem'); } catch { clearTimeout(t); return resolve(false); }
+      ws.onopen = () => { ws.send(JSON.stringify({ type: 'aviso', origem: 'VMS Log', titulo: title, texto: body, ok, voz: voice || '' })); setTimeout(() => { clearTimeout(t); try { ws.close(); } catch {} resolve(true); }, 300); };
+      ws.onerror = () => { clearTimeout(t); resolve(false); };
+    });
+    if (sent) ch.push('ponte');
+  }
+  if (n.ntfy) {
+    try {
+      // JSON: aceita acentos no título. O tópico é um nome difícil que só você conhece (app ntfy no celular → assinar o tópico).
+      const r = await fetch('https://ntfy.sh/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic: n.ntfy, title, message: body, tags: [ok ? 'white_check_mark' : 'warning'], priority: ok ? 3 : 5 }), signal: AbortSignal.timeout(8000) });
+      if (r.ok) ch.push('celular (ntfy)');
+    } catch {}
+  }
+  Object.assign(lastNotify, { at: new Date().toISOString(), title, body, ok, channels: ch });
+  return lastNotify;
 }
 const dests0 = (o, job) => (job.dests || o.dests.map((d) => d.root)).map((root) => (o.dests.find((d) => d.root === root)?.folder) || cardFolder(root, o));
 
@@ -855,6 +902,9 @@ const routes = {
     return {};
   },
   'POST /api/checar-tudo': async (b) => preflight(b),
+  'GET /api/avisos': async () => ({ avisos: { mac: true, voz: true, ponte: true, ntfy: '', ...(config.avisos || {}) }, last: lastNotify, mac: process.platform === 'darwin' }),
+  'POST /api/avisos': async (b) => { config.avisos = { mac: true, voz: true, ponte: true, ntfy: '', ...(config.avisos || {}), ...b }; config.avisos.ntfy = String(config.avisos.ntfy || '').trim().replace(/[^\w-]/g, ''); jwrite('config.json', config); return { avisos: config.avisos }; },
+  'POST /api/avisos/testar': async () => notify({ title: 'VMS Log: teste de aviso', body: 'Se você recebeu isto, o aviso de fim da descarga vai chegar aqui.', ok: true, voice: 'Teste de aviso do V M S Log.' }),
   // Endereços do VMSLink onde a chave pode estar guardada: o site e a ponte deste computador (se estiver ligada).
   'GET /api/chave-origens': async () => {
     const out = [];

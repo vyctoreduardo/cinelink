@@ -456,6 +456,27 @@ $('aFile').onchange = async () => {
 };
 $('aClear').onclick = async () => { if (!confirm('Apagar a agenda importada deste projeto?')) return; await api('agenda/limpar', { project: $('aProj').value.trim() }); loadAgenda(); };
 
+// ---------- Avisos quando terminar ----------
+async function loadAvisos() {
+  try {
+    const r = await api('avisos'); const a = r.avisos;
+    $('avMac').checked = a.mac; $('avVoz').checked = a.voz; $('avPonte').checked = a.ponte; $('avNtfy').value = a.ntfy || '';
+    if (!r.mac) { $('avMac').disabled = $('avVoz').disabled = true; }
+    drawAvResumo(a);
+  } catch {}
+}
+function drawAvResumo(a) {
+  const on = [a.mac && 'Mac', a.voz && 'voz', a.ponte && 'ponte', a.ntfy && 'celular (ntfy)'].filter(Boolean);
+  $('avResumo').textContent = on.length ? '· ' + on.join(', ') : '· desligados';
+  $('avNtfyHint').innerHTML = a.ntfy ? `No app <b>ntfy</b> do celular: toque em + e assine <b class="mono">${esc(a.ntfy)}</b> (ou abra <span class="mono">ntfy.sh/${esc(a.ntfy)}</span>). Quem souber o tópico vê os avisos.` : 'Instale o app <b>ntfy</b> no celular (Android ou iPhone), toque em + e assine o mesmo tópico. Use um nome difícil: quem souber o tópico vê os avisos.';
+}
+async function saveAvisos() { const r = await api('avisos', { mac: $('avMac').checked, voz: $('avVoz').checked, ponte: $('avPonte').checked, ntfy: $('avNtfy').value }); $('avNtfy').value = r.avisos.ntfy; drawAvResumo(r.avisos); }
+['avMac', 'avVoz', 'avPonte'].forEach((id) => $(id).onchange = saveAvisos);
+$('avNtfy').onchange = saveAvisos;
+$('avNtfyGen').onclick = () => { $('avNtfy').value = 'vmslog-' + Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join(''); saveAvisos(); };
+$('avTest').onclick = async () => { $('avSt').textContent = 'Enviando…'; try { const r = await api('avisos/testar', {}); $('avSt').textContent = r.channels.length ? 'Enviado: ' + r.channels.join(', ') + '.' : 'Nenhum aviso saiu: ligue uma opção acima (a ponte precisa estar ligada).'; } catch (e) { $('avSt').textContent = e.message; } };
+loadAvisos();
+
 // ---------- Registro ----------
 // Achar a chave sozinho: abre por um instante o VMSLink (site e ponte), que entrega a chave guardada ali; o app testa cada uma no script.
 $('rKeyFind').onclick = async () => {

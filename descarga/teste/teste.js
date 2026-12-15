@@ -65,7 +65,7 @@ ponte.on('upgrade', (req, sock) => {
   sock.on('error', () => {});
 });
 const PORT = 9944;
-const srv = spawn(process.execPath, [path.join(__dirname, '..', 'descarga.js')], { env: { ...process.env, DESCARGA_SEM_SYNC: '1', DESCARGA_TESTE_LENTO: 40, DESCARGA_TESTE_CORROMPER: 'B001_12111530_C001.mov', DESCARGA_TESTE_FS: 'HD5=msdos,HD_RO=ro', DESCARGA_TESTE_BATERIA: '15,battery', DESCARGA_PONTE: 'ws://localhost:9977/atem', PORT, DESCARGA_VOLUMES: VOL, DESCARGA_DADOS: path.join(T, 'dados') }, stdio: 'inherit' });
+const srv = spawn(process.execPath, [path.join(__dirname, '..', 'descarga.js')], { env: { ...process.env, DESCARGA_SEM_SYNC: '1', DESCARGA_TESTE_LENTO: 40, DESCARGA_TESTE_CORROMPER: 'B001_12111530_C001.mov', DESCARGA_TESTE_FS: 'HD5=msdos,HD_RO=ro', DESCARGA_TESTE_BATERIA: '15,battery', DESCARGA_PONTE: 'ws://localhost:9977/atem', DESCARGA_TESTE_AVISO: '1', PORT, DESCARGA_VOLUMES: VOL, DESCARGA_DADOS: path.join(T, 'dados') }, stdio: 'inherit' });
 // (o servidor corrompe uma vez a cópia de B001_12111530_C001.mov para testar a nova tentativa automática)
 fs.mkdirSync(path.join(T, 'dados'), { recursive: true });
 const api = async (p, b) => { const r = await fetch(`http://localhost:${PORT}/api/${p}`, b === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); const j = await r.json(); if (!r.ok) throw new Error(j.error); return j; };
@@ -108,6 +108,8 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     console.log('✓ descarga em 1 HD com MHL', mhl);
     assert.ok(s.progress.lastReport && fs.existsSync(path.join(VOL, 'HD1', 'Teste', '_RELATORIOS')), 'relatório automático');
     console.log('✓ relatório automático no fim, salvo em HD1/Teste/_RELATORIOS');
+    const av = await api('avisos'); assert.ok(av.last.at && /terminada/.test(av.last.title) && /2 cartão/.test(av.last.body), JSON.stringify(av.last));
+    console.log('✓ aviso de fim (um só para a fila inteira):', av.last.body);
 
     // Backup depois para HD2 e HD3 juntos
     const h = await api('descargas');

@@ -742,6 +742,28 @@ async function preflight(b) {
   return { items, folders, tpl, blocked: items.some((i) => i.level === 'erro') };
 }
 
+// ---------- Planilha pela ponte do VMSLink ----------
+// A ponte (localhost:9911) guarda o endereço da planilha e a chave do script que o VMSLink mandou ('ctx').
+// O VMS Log lê dali: sem copiar chave à mão.
+function ponteCtx(url = process.env.DESCARGA_PONTE || 'ws://localhost:9911/atem') {
+  return new Promise((resolve) => {
+    let ws, done = false;
+    const end = (v) => { if (done) return; done = true; try { ws?.close(); } catch {} resolve(v); };
+    const t = setTimeout(() => end(null), 1500);
+    try { ws = new WebSocket(url); } catch { clearTimeout(t); return end(null); }
+    ws.onmessage = (ev) => { try { const m = JSON.parse(ev.data); if (m.type === 'ctx' && (m.gsKey || m.sheetUrl)) { clearTimeout(t); end({ gsKey: m.gsKey || '', sheetUrl: m.sheetUrl || '' }); } } catch {} };
+    ws.onerror = () => { clearTimeout(t); end(null); };
+  });
+}
+// Ao abrir: se a planilha ainda não está configurada (ou a chave falta), pega da ponte sozinho.
+setTimeout(async () => {
+  if (config.sheetUrl && config.sheetKey) return;
+  const c = await ponteCtx(); if (!c) return;
+  if (c.sheetUrl && !config.sheetUrl) config.sheetUrl = c.sheetUrl;
+  if (c.gsKey && !config.sheetKey) config.sheetKey = reg.cleanKey(c.gsKey);
+  jwrite('config.json', config); console.log('Planilha configurada pela ponte do VMSLink.');
+}, 800);
+
 // ---------- Mac: escolher pasta, ejetar, não dormir ----------
 function chooseFolder() {
   return new Promise((resolve, reject) => {
@@ -833,6 +855,34 @@ const routes = {
     return {};
   },
   'POST /api/checar-tudo': async (b) => preflight(b),
+  // Endereços do VMSLink onde a chave pode estar guardada: o site e a ponte deste computador (se estiver ligada).
+  'GET /api/chave-origens': async () => {
+    const out = [];
+    for (const o of ['http://localhost:9911/']) { try { const r = await fetch(o + 'chave.html', { signal: AbortSignal.timeout(1500) }); if (r.ok) out.push(o, o.replace('localhost', '127.0.0.1')); } catch {} }
+    out.push('https://vyctoreduardo.github.io/cinelink/'); // por último: sem internet a corrente para aqui
+    return { origins: out };
+  },
+  'POST /api/ponte-planilha': async () => {
+    const c = await ponteCtx();
+    if (!c?.gsKey && !c?.sheetUrl) throw new Error('A ponte do VMSLink não está ligada neste computador, ou ainda não recebeu a planilha.');
+    if (c.sheetUrl && !config.sheetUrl) config.sheetUrl = c.sheetUrl;
+    const abas = await reg.listSheets(c.sheetUrl || config.sheetUrl, c.gsKey);
+    Object.assign(config, { sheetUrl: c.sheetUrl || config.sheetUrl, sheetKey: reg.cleanKey(c.gsKey) }); jwrite('config.json', config);
+    return { key: config.sheetKey, url: config.sheetUrl, abas };
+  },
+  'POST /api/achar-chave': async (b) => {
+    const pc = await ponteCtx();
+    if (pc?.sheetUrl && !config.sheetUrl) { config.sheetUrl = pc.sheetUrl; jwrite('config.json', config); }
+    if (!config.sheetUrl) throw new Error('Cole primeiro o endereço do Apps Script (o mesmo do VMSLink).');
+    const keys = [...new Set([pc?.gsKey, ...(b.keys || [])].map(reg.cleanKey).filter(Boolean))];
+    for (const k of keys) {
+      try { const abas = await reg.listSheets(config.sheetUrl, k); config.sheetKey = k; jwrite('config.json', config); return { key: k, url: config.sheetUrl, abas }; }
+      catch (e) { if (!/chave/i.test(e.message)) throw e; }
+    }
+    throw new Error(keys.length
+      ? `Nenhuma das ${keys.length} chave(s) do VMSLink bate com a do script. O código do script foi copiado de outro aparelho (ex.: o celular). Nesse aparelho, abra o VMSLink → Registro REC → Copiar chave e cole aqui.`
+      : 'Não achei chave no VMSLink deste computador. Abra o VMSLink no aparelho de onde você copiou o código do script → Registro REC → Copiar chave e cole aqui.');
+  },
   'GET /api/organizacao': async () => ({ layouts: LAYOUTS, layout: config.layout || 'pessoa-dia', custom: config.layoutCustom || '' }),
   'POST /api/organizacao': async (b) => {
     if (b.layout === 'custom') checkTpl(b.custom);

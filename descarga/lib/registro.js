@@ -86,7 +86,9 @@ async function sheetGet(url, params) {
   if ('chave' in params) params = { ...params, chave: cleanKey(params.chave) };
   const u = new URL(String(url).trim());
   for (const [k, v] of Object.entries(params)) if (v) u.searchParams.set(k, v);
-  const r = await fetch(u, { redirect: 'follow' });
+  let r;
+  try { r = await fetch(u, { redirect: 'follow', signal: AbortSignal.timeout(20000) }); }
+  catch { throw new Error('Não consegui falar com o script do Google. Confira a internet e o endereço do script.'); }
   const t = await r.text();
   let j;
   try { j = JSON.parse(t); } catch { throw new Error('O Apps Script não devolveu os dados. No VMSLink (v44 ou mais novo), copie o código novo do script e publique como nova versão.'); }

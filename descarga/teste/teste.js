@@ -55,8 +55,17 @@ const sheet = http.createServer(async (req, res) => {
   res.end(JSON.stringify({ linhas }));
 }).listen(9933);
 
+// Ponte do VMSLink simulada: WebSocket mínimo que entrega o 'ctx' com a planilha e a chave
+const ponte = http.createServer((q, r) => { r.writeHead(404); r.end(); }).listen(9977);
+ponte.on('upgrade', (req, sock) => {
+  const acc = require('crypto').createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acc}\r\n\r\n`);
+  const msg = Buffer.from(JSON.stringify({ type: 'ctx', sheetUrl: 'http://localhost:9933/exec', gsKey: 'abc123' }));
+  sock.write(Buffer.concat([Buffer.from([0x81, 126, msg.length >> 8, msg.length & 255]), msg]));
+  sock.on('error', () => {});
+});
 const PORT = 9944;
-const srv = spawn(process.execPath, [path.join(__dirname, '..', 'descarga.js')], { env: { ...process.env, DESCARGA_SEM_SYNC: '1', DESCARGA_TESTE_LENTO: 40, DESCARGA_TESTE_CORROMPER: 'B001_12111530_C001.mov', DESCARGA_TESTE_FS: 'HD5=msdos,HD_RO=ro', DESCARGA_TESTE_BATERIA: '15,battery', PORT, DESCARGA_VOLUMES: VOL, DESCARGA_DADOS: path.join(T, 'dados') }, stdio: 'inherit' });
+const srv = spawn(process.execPath, [path.join(__dirname, '..', 'descarga.js')], { env: { ...process.env, DESCARGA_SEM_SYNC: '1', DESCARGA_TESTE_LENTO: 40, DESCARGA_TESTE_CORROMPER: 'B001_12111530_C001.mov', DESCARGA_TESTE_FS: 'HD5=msdos,HD_RO=ro', DESCARGA_TESTE_BATERIA: '15,battery', DESCARGA_PONTE: 'ws://localhost:9977/atem', PORT, DESCARGA_VOLUMES: VOL, DESCARGA_DADOS: path.join(T, 'dados') }, stdio: 'inherit' });
 // (o servidor corrompe uma vez a cópia de B001_12111530_C001.mov para testar a nova tentativa automática)
 fs.mkdirSync(path.join(T, 'dados'), { recursive: true });
 const api = async (p, b) => { const r = await fetch(`http://localhost:${PORT}/api/${p}`, b === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); const j = await r.json(); if (!r.ok) throw new Error(j.error); return j; };
@@ -80,6 +89,10 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     assert.strictEqual(ck.config.sheetKey, 'abc123');
     assert.deepStrictEqual((await api('abas', {})).abas, ['Teste']);
     console.log('✓ Google Planilhas (simulado): chave e abas');
+    await api('config', { sheetKey: 'errada', sheetUrl: '' });
+    const ak = await api('achar-chave', { keys: [] });
+    assert.strictEqual(ak.key, 'abc123'); assert.strictEqual(ak.url, 'http://localhost:9933/exec');
+    console.log('✓ planilha e chave pegas sozinhas da ponte do VMSLink');
 
     // Mac com 2 portas: só HD1 agora
     await api('descarregar', { cards: [{ path: path.join(VOL, 'CARTAO_A') }, { path: path.join(VOL, 'CARTAO_B') }], dests: [path.join(VOL, 'HD1')], project: 'Teste', date: '2026-12-11' });
@@ -341,5 +354,5 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
     console.log('✓ relatório PDF + CSV salvo em', r.copiedTo.length, 'HDs');
     console.log('\nTUDO OK');
   } catch (e) { console.error('✗', e); process.exitCode = 1; }
-  srv.kill(); sheet.close();
+  srv.kill(); sheet.close(); ponte.close();
 })();

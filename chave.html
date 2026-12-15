@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>VMSLink · chave</title><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;display:grid;place-items:center;height:100vh;background:#03050b;color:#f4f7ff;font:15px system-ui,-apple-system,sans-serif">
+<p>Passando a chave da planilha para o VMS Log…</p>
+<script>
+// Página usada só pelo VMS Log (localhost:9922): manda a chave da planilha deste endereço do VMSLink e segue para o próximo.
+// A chave só é entregue a uma janela do VMS Log neste computador (targetOrigin fixo).
+(function () {
+  var k = '';
+  try { k = localStorage.getItem('gsKey') || ''; } catch (e) {}
+  if (window.opener) ['http://localhost:9922', 'http://127.0.0.1:9922'].forEach(function (o) { try { window.opener.postMessage({ vmslinkChave: k, origem: location.origin }, o); } catch (e) {} });
+  var m = /next=([^&]*)/.exec(location.hash), next = m ? decodeURIComponent(m[1]).split(',').filter(Boolean) : [];
+  setTimeout(function () {
+    if (next.length) location.href = next[0] + '#next=' + encodeURIComponent(next.slice(1).join(','));
+    else window.close();
+  }, 350);
+})();
+</script>
+</body></html>

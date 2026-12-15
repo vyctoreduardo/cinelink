@@ -457,12 +457,38 @@ $('aFile').onchange = async () => {
 $('aClear').onclick = async () => { if (!confirm('Apagar a agenda importada deste projeto?')) return; await api('agenda/limpar', { project: $('aProj').value.trim() }); loadAgenda(); };
 
 // ---------- Registro ----------
+// Achar a chave sozinho: abre por um instante o VMSLink (site e ponte), que entrega a chave guardada ali; o app testa cada uma no script.
+$('rKeyFind').onclick = async () => {
+  if ($('rSheet').value.trim()) await api('config', { sheetUrl: $('rSheet').value.trim() });
+  const st = $('rSheetSt'); st.className = 'hint'; st.textContent = 'Procurando a chave no VMSLink…';
+  // 1º: a ponte do VMSLink neste computador (sem abrir nada)
+  try { const r = await api('achar-chave', { keys: $('rKey').value.trim() ? [$('rKey').value.trim()] : [] }); if (r.url) $('rSheet').value = r.url; $('rKey').value = r.key; st.className = 'g'; st.innerHTML = `${I('check')} Chave encontrada e salva. Planilha conectada: ${r.abas.length} aba(s).`; loadTabs().catch(() => {}); return; } catch {}
+  let origins = []; try { origins = (await api('chave-origens')).origins; } catch {}
+  const pages = origins.map((o) => o + 'chave.html');
+  const w = window.open(pages[0] + '#next=' + encodeURIComponent(pages.slice(1).join(',')), 'vmskey', 'width=420,height=180,left=120,top=120');
+  if (!w) { st.className = 'r'; st.textContent = 'O navegador bloqueou a janelinha. Permita pop-ups para localhost:9922 e toque de novo.'; return; }
+  const keys = new Set($('rKey').value.trim() ? [$('rKey').value.trim()] : []);
+  const onMsg = (e) => { if (e.data && typeof e.data.vmslinkChave === 'string' && e.data.vmslinkChave) keys.add(e.data.vmslinkChave); };
+  addEventListener('message', onMsg);
+  await new Promise((r) => { const t0 = Date.now(); const iv = setInterval(() => { if (w.closed || Date.now() - t0 > 9000) { clearInterval(iv); r(); } }, 200); });
+  removeEventListener('message', onMsg); try { w.close(); } catch {}
+  st.textContent = `Testando ${keys.size} chave(s) no script…`;
+  try {
+    const r = await api('achar-chave', { keys: [...keys] });
+    $('rKey').value = r.key; st.className = 'g'; st.innerHTML = `${I('check')} Chave encontrada e salva. Planilha conectada: ${r.abas.length} aba(s).`;
+    loadTabs().catch(() => {});
+  } catch (e) { st.className = 'r'; st.textContent = e.message; }
+};
 $('rSheetSave').onclick = async () => {
   const c = await api('config', { sheetUrl: $('rSheet').value.trim(), sheetKey: $('rKey').value.trim() });
   $('rKey').value = c.config.sheetKey || '';
   $('rSheetSt').textContent = 'Testando…'; $('rSheetSt').className = 'hint';
   try { const a = await loadTabs(); $('rSheetSt').textContent = `✓ conectado: ${a.length} aba(s) (${a.slice(0, 5).join(', ')})`; $('rSheetSt').className = 'g'; }
-  catch (e) { $('rSheetSt').textContent = '✗ ' + e.message; $('rSheetSt').className = 'r'; }
+  catch (e) {
+    // chave errada: tenta sozinho a chave que a ponte do VMSLink conhece
+    if (/chave/i.test(e.message)) { try { const r = await api('achar-chave', { keys: [] }); $('rKey').value = r.key; $('rSheetSt').innerHTML = `${I('check')} A chave certa veio da ponte do VMSLink e foi salva: ${r.abas.length} aba(s).`; $('rSheetSt').className = 'g'; loadTabs().catch(() => {}); return; } catch {} }
+    $('rSheetSt').textContent = '✗ ' + e.message + (/chave/i.test(e.message) ? ' Ou toque em “Achar a chave sozinho”.' : ''); $('rSheetSt').className = 'r';
+  }
 };
 async function loadTabs() { const a = (await api('abas', {})).abas; $('projList').innerHTML = a.map((x) => `<option value="${esc(x)}">`).join(''); return a; }
 $('rFile').onchange = async () => {

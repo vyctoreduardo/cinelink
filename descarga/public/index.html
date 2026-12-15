@@ -365,7 +365,7 @@
       <p><b>1. Ponte do VMSLink neste Mac</b> · <span id="rPonte"></span></p>
       <p><b>2. Google Planilhas</b> · o mesmo endereço do Apps Script que está no VMSLink. A aba lida é a do projeto.</p>
       <div class="row"><input id="rSheet" class="txt" style="flex:1" placeholder="https://script.google.com/macros/s/.../exec"></div>
-      <div class="row"><label>Chave</label><input id="rKey" class="txt mono" style="min-width:300px" placeholder="chave do script (const CHAVE = '…')"><button class="pri" id="rSheetSave">Salvar e testar</button><span id="rSheetSt" class="hint"></span></div>
+      <div class="row"><label>Chave</label><input id="rKey" class="txt mono" style="min-width:300px" placeholder="chave do script (const CHAVE = '…')"><button class="pri" id="rKeyFind">Achar a chave sozinho</button><button id="rSheetSave">Salvar e testar</button><span id="rSheetSt" class="hint"></span></div>
       <p class="hint">A chave certa é a que está <b>dentro do script do Google</b>: abra <b>script.google.com</b> → seu projeto, procure a linha <code>const CHAVE = '…'</code> e cole aqui (pode colar a linha inteira). A chave mostrada no VMSLink só é a mesma se o código foi copiado daquele mesmo navegador/endereço. Mesmo sem chave, o envio para a planilha funciona; a chave só serve para o VMS Log <b>ler</b> a planilha.</p>
       <p><b>3. Arquivo CSV</b> baixado do VMSLink (botão “Baixar planilha”).</p>
       <div class="row"><input type="file" id="rFile" accept=".csv,.tsv,.txt" multiple><button id="rClear">Esquecer CSVs importados</button><span class="hint" id="rImp"></span></div>

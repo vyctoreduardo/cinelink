@@ -1138,7 +1138,7 @@
     const ws = new WebSocket(`${proto}://${host}/atem`); atem.ws = ws;
     ws.onopen = () => { shareCams(); bridgeSend({ type: 'ctxAsk' }); publishSoon(0); if (localStorage.getItem('gsKeyUser') === '1') setTimeout(() => bridgeSend({ type: 'ctx', sheetUrl: localStorage.getItem('sheetUrl') || '', gsKey: localStorage.getItem('gsKey') || '' }), 1500); };
     $('atemStatus').textContent = 'conectando à ponte…';
-    ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') T.atemBus.deliver(d); if (d.type === 'remote') onRemoteList(d.cams || []); if (d.type === 'rupd') { const c = state.cams.find((x) => x.kind === 'Remoto' && x.rid === d.id); if (c) c.onUpdate(d.k, d.v); } if (d.type === 'rcmd') onRemoteCmd(d); if (d.type === 'companion') onCompanion(d); if (d.type === 'ctx') applyCtx(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };
+    ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') T.atemBus.deliver(d); if (d.type === 'remote') onRemoteList(d.cams || []); if (d.type === 'rupd') { const c = state.cams.find((x) => x.kind === 'Remoto' && x.rid === d.id); if (c) c.onUpdate(d.k, d.v); } if (d.type === 'rcmd') onRemoteCmd(d); if (d.type === 'companion') onCompanion(d); if (d.type === 'ctx') applyCtx(d); if (d.type === 'aviso') onAviso(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };
     ws.onclose = () => { if (atem.ws !== ws) return; state.cams.filter((c) => c.kind === 'Remoto').forEach((c) => c.close()); atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
   }
   $('bridgeBtn').onclick = connectBridge;
@@ -1322,6 +1322,16 @@
   function activePart() { return localStorage.getItem('activePart') || ''; }
   function sheetName() { return activePart() || activeProject() || 'REC'; }
   let ctxQuiet = false;
+  // Aviso vindo de outro programa pela ponte (ex.: VMS Log: descarga terminou)
+  function onAviso(d) {
+    const tit = d.titulo || 'Aviso', txt = d.texto || '', who = d.origem ? d.origem + ': ' : '';
+    toast(`${d.ok ? '✓' : '⚠'} ${who}${tit}${txt ? ' · ' + txt : ''}`, !d.ok); log(d.ok ? '✓' : '!', `${who}${tit} ${txt}`);
+    navigator.vibrate?.(d.ok ? [150, 80, 150] : [400, 120, 400, 120, 400]);
+    if (d.ok) { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (!muted) [0, 0.18].forEach((t, i) => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = i ? 1175 : 880; g.gain.value = 0.2; o.connect(g); g.connect(actx.destination); o.start(actx.currentTime + t); o.stop(actx.currentTime + t + 0.14); }); } catch {} }
+    else recBeep();
+    try { const u = new SpeechSynthesisUtterance(d.voz || tit); u.lang = 'pt-BR'; setTimeout(() => speechSynthesis.speak(u), 500); } catch {}
+    try { notify(`${who}${tit}`); } catch {}
+  }
   function sendCtx() { if (!ctxQuiet) bridgeSend({ type: 'ctx', project: activeProject(), part: activePart(), sheetUrl: localStorage.getItem('sheetUrl') || '', gsKey: window.__gsKey?.() || '' }); }
   function applyCtx(d) {
     ctxQuiet = true;

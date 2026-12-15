@@ -169,6 +169,8 @@ wss.on('connection', (ws, req) => {
       if (m.type === 'rcmd') {
         for (const [o, s] of shares) if (s.cams.some((c) => c.id === String(m.id)) && o.readyState === 1) { o.send(JSON.stringify(m)); console.log(`[REMOTO] ${m.action} → ${m.id}`); }
       }
+      // avisos de outros programas (ex.: VMS Log terminou a descarga): vão para todos os aparelhos e o relógio
+      if (m.type === 'aviso') { const av = { type: 'aviso', origem: String(m.origem || ''), titulo: String(m.titulo || ''), texto: String(m.texto || ''), ok: m.ok !== false, voz: String(m.voz || ''), t: Date.now() }; console.log(`[AVISO] ${av.origem}: ${av.titulo} ${av.texto}`); others(ws, av); }
       if (m.type === 'ctx') { const add = Object.fromEntries(Object.entries(m).filter(([k, v]) => v != null && !((k === 'sheetUrl' || k === 'gsKey') && !v))); lastCtx = { ...(lastCtx || {}), ...add }; others(ws, lastCtx); }
     } catch {}
   });

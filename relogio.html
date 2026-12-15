@@ -67,6 +67,11 @@
   #cam{box-shadow:none;border:0;background:none}
   #cam{background:linear-gradient(90deg,#6ea8ff,#a98bff);-webkit-background-clip:text;background-clip:text;color:transparent}
   #corReset{border-color:rgba(255,77,90,.45)}
+  #aviso{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2vmin;padding:14vmin;text-align:center;background:radial-gradient(circle at 50% 30%,#0f5132,#000 75%);color:#fff;animation:avIn .4s ease-out}
+  #aviso.bad{background:radial-gradient(circle at 50% 30%,#6b0d16,#000 75%)}
+  #aviso[hidden]{display:none}
+  #aviso b{font-size:8vmin;font-weight:900;line-height:1.1}#aviso span{font-size:5vmin;color:#cde}#aviso i{font-style:normal;font-size:12vmin}
+  @keyframes avIn{from{opacity:0;transform:scale(.9)}}
 </style>
 </head>
 <body>
@@ -290,6 +295,12 @@
     ws.onclose = () => { $('st').textContent = 'sem ponte em ' + location.host + ', tentando…'; buzz([300, 100, 300]); setTimeout(connect, 3000); };
     ws.onmessage = (e) => {
       let d; try { d = JSON.parse(e.data); } catch (x) { return; }
+      if (d.type === 'aviso') {
+        const av = $('aviso'), esc = (x) => String(x || '').replace(/</g, '&lt;');
+        av.className = d.ok === false ? 'bad' : ''; av.innerHTML = `<i>${d.ok === false ? '⚠' : '✓'}</i><b>${esc(d.titulo || 'Aviso')}</b><span>${esc(d.texto)}</span>`; av.hidden = false;
+        buzz(d.ok === false ? [500, 150, 500, 150, 500] : [200, 100, 200, 100, 400]);
+        clearTimeout(av.t); av.t = setTimeout(() => { av.hidden = true; }, 12000); av.onclick = () => { av.hidden = true; };
+      }
       if (d.type === 'remote') {
         const old = new Map(cams); cams.clear();
         for (const c of d.cams || []) { const o = old.get(c.id); if (o?.state) { const keep = {}; for (const k of ['wAud', 'wCtr', 'wPiv', 'wSat', 'wHue', 'wLmix']) if (o.state[k] != null) keep[k] = o.state[k]; c.state = Object.assign({}, c.state, keep); } cams.set(c.id, c); }
@@ -313,5 +324,6 @@
   if (window.Android && Android.setup) { $('ipBtn').hidden = false; $('ipBtn').onclick = () => Android.setup(); }
   show('home'); connect();
 </script>
+<div id="aviso" hidden></div>
 </body>
 </html>

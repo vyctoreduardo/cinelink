@@ -821,7 +821,7 @@ const body = (req) => new Promise((resolve) => { let b = ''; req.on('data', (c) 
 const routes = {
   'GET /api/info': async () => ({ version: VERSION, defaultOperator, platform: process.platform, host: os.hostname(), today: today(), config, ponteReg: fs.existsSync(PONTE_REG), imported: imported.length }),
   'GET /api/volumes': async () => ({ volumes: await listVolumes() }),
-  'POST /api/config': async (b) => { config = { ...config, ...b }; jwrite('config.json', config); return { config }; },
+  'POST /api/config': async (b) => { if ('sheetKey' in b) b.sheetKey = reg.cleanKey(b.sheetKey); if ('sheetUrl' in b) b.sheetUrl = String(b.sheetUrl || '').trim(); config = { ...config, ...b }; jwrite('config.json', config); return { config }; },
   'POST /api/escolher-pasta': async () => ({ path: await chooseFolder() }),
   'POST /api/clips': async (b) => ({ clips: await listClips(b.card) }),
   // Abre o clip no Mac: Quick Look (barra de espaço do Finder) ou o app padrão (QuickTime / Blackmagic RAW Player).

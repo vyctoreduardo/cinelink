@@ -458,7 +458,8 @@ $('aClear').onclick = async () => { if (!confirm('Apagar a agenda importada dest
 
 // ---------- Registro ----------
 $('rSheetSave').onclick = async () => {
-  await api('config', { sheetUrl: $('rSheet').value.trim(), sheetKey: $('rKey').value.trim() });
+  const c = await api('config', { sheetUrl: $('rSheet').value.trim(), sheetKey: $('rKey').value.trim() });
+  $('rKey').value = c.config.sheetKey || '';
   $('rSheetSt').textContent = 'Testando…'; $('rSheetSt').className = 'hint';
   try { const a = await loadTabs(); $('rSheetSt').textContent = `✓ conectado: ${a.length} aba(s) (${a.slice(0, 5).join(', ')})`; $('rSheetSt').className = 'g'; }
   catch (e) { $('rSheetSt').textContent = '✗ ' + e.message; $('rSheetSt').className = 'r'; }

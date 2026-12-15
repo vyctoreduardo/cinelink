@@ -80,14 +80,20 @@ const fromCsv = (text) => fromTable(parseCsv(text)).map(normalize);
 
 // Google Planilhas: o Apps Script do VMSLink (v44+) devolve a aba como JSON.
 // GET /exec?ler=<aba>&chave=<CHAVE> → {"linhas":[[cabeçalho...],...]}; ?abas=1&chave= → {"abas":[...]}
+// Aceita a chave sozinha ou a linha inteira do script (const CHAVE = '...').
+const cleanKey = (k) => { const t = String(k || '').trim(); const m = /const\s+CHAVE\s*=\s*['"]([^'"]*)['"]/.exec(t) || /\b([0-9a-f]{24})\b/i.exec(t); return m ? m[1] : t.replace(/^['"]|['"]$/g, ''); };
 async function sheetGet(url, params) {
+  if ('chave' in params) params = { ...params, chave: cleanKey(params.chave) };
   const u = new URL(String(url).trim());
   for (const [k, v] of Object.entries(params)) if (v) u.searchParams.set(k, v);
   const r = await fetch(u, { redirect: 'follow' });
   const t = await r.text();
   let j;
   try { j = JSON.parse(t); } catch { throw new Error('O Apps Script não devolveu os dados. No VMSLink (v44 ou mais novo), copie o código novo do script e publique como nova versão.'); }
-  if (j.erro) throw new Error(j.erro === 'chave inválida' ? 'chave inválida: copie a chave no VMSLink (aba Registro REC → Copiar chave)' : j.erro);
+  if (j.erro === 'chave inválida') throw new Error(params.chave
+    ? 'A chave não bate com a do script do Google. O script guarda a chave do dia em que o código foi copiado, e cada navegador ou endereço do VMSLink gera uma chave diferente. Abra o script (script.google.com → seu projeto), procure a linha const CHAVE = \'…\' e cole aqui essa chave (pode colar a linha inteira).'
+    : 'Falta a chave: abra o script (script.google.com → seu projeto), copie o que está em const CHAVE = \'…\' e cole aqui.');
+  if (j.erro) throw new Error(j.erro === 'aba não encontrada' ? `A aba “${params.ler}” não existe na planilha.` : j.erro);
   return j;
 }
 async function fromSheet(url, sheet, chave) {
@@ -161,4 +167,4 @@ function match(clips, recs) {
   return { byClip: result, orphanRecs: recs.filter((x) => !used.has(x.id)) };
 }
 
-module.exports = { SHEET_COLS, sendRow, sendRows, parseCsv, fromCsv, fromSheet, listSheets, fromPonteDir, match, tcToSec, HEAD };
+module.exports = { cleanKey, SHEET_COLS, sendRow, sendRows, parseCsv, fromCsv, fromSheet, listSheets, fromPonteDir, match, tcToSec, HEAD };

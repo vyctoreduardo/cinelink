@@ -74,6 +74,11 @@ const idle = async () => { for (;;) { const s = await api('estado'); if (s.progr
 
     await api('config', { sheetUrl: 'http://localhost:9933/exec', sheetKey: 'abc123' });
     assert.deepStrictEqual((await api('abas', {})).abas, ['Teste']);
+    await api('config', { sheetKey: 'outra' });
+    await assert.rejects(api('abas', {}), /const CHAVE/);
+    const ck = await api('config', { sheetKey: "  const CHAVE = 'abc123';  " });
+    assert.strictEqual(ck.config.sheetKey, 'abc123');
+    assert.deepStrictEqual((await api('abas', {})).abas, ['Teste']);
     console.log('✓ Google Planilhas (simulado): chave e abas');
 
     // Mac com 2 portas: só HD1 agora

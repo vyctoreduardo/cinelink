@@ -169,7 +169,7 @@ wss.on('connection', (ws, req) => {
       if (m.type === 'rcmd') {
         for (const [o, s] of shares) if (s.cams.some((c) => c.id === String(m.id)) && o.readyState === 1) { o.send(JSON.stringify(m)); console.log(`[REMOTO] ${m.action} → ${m.id}`); }
       }
-      if (m.type === 'ctx') { lastCtx = m; others(ws, m); }
+      if (m.type === 'ctx') { const add = Object.fromEntries(Object.entries(m).filter(([k, v]) => v != null && !((k === 'sheetUrl' || k === 'gsKey') && !v))); lastCtx = { ...(lastCtx || {}), ...add }; others(ws, lastCtx); }
     } catch {}
   });
 });

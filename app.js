@@ -1136,7 +1136,7 @@
     atem.ws?.close();
     const proto = location.protocol === 'https:' && !/^(localhost|127\.)/.test(host) ? 'wss' : 'ws';
     const ws = new WebSocket(`${proto}://${host}/atem`); atem.ws = ws;
-    ws.onopen = () => { shareCams(); bridgeSend({ type: 'ctxAsk' }); publishSoon(0); };
+    ws.onopen = () => { shareCams(); bridgeSend({ type: 'ctxAsk' }); publishSoon(0); if (localStorage.getItem('gsKeyUser') === '1') setTimeout(() => bridgeSend({ type: 'ctx', sheetUrl: localStorage.getItem('sheetUrl') || '', gsKey: localStorage.getItem('gsKey') || '' }), 1500); };
     $('atemStatus').textContent = 'conectando à ponte…';
     ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') T.atemBus.deliver(d); if (d.type === 'remote') onRemoteList(d.cams || []); if (d.type === 'rupd') { const c = state.cams.find((x) => x.kind === 'Remoto' && x.rid === d.id); if (c) c.onUpdate(d.k, d.v); } if (d.type === 'rcmd') onRemoteCmd(d); if (d.type === 'companion') onCompanion(d); if (d.type === 'ctx') applyCtx(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };
     ws.onclose = () => { if (atem.ws !== ws) return; state.cams.filter((c) => c.kind === 'Remoto').forEach((c) => c.close()); atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
@@ -1322,10 +1322,15 @@
   function activePart() { return localStorage.getItem('activePart') || ''; }
   function sheetName() { return activePart() || activeProject() || 'REC'; }
   let ctxQuiet = false;
-  function sendCtx() { if (!ctxQuiet) bridgeSend({ type: 'ctx', project: activeProject(), part: activePart() }); }
+  function sendCtx() { if (!ctxQuiet) bridgeSend({ type: 'ctx', project: activeProject(), part: activePart(), sheetUrl: localStorage.getItem('sheetUrl') || '', gsKey: window.__gsKey?.() || '' }); }
   function applyCtx(d) {
     ctxQuiet = true;
-    try { if (d.project != null && d.project !== activeProject()) setProject(d.project); if (d.part != null && d.part !== activePart()) setPart(d.part); } finally { ctxQuiet = false; }
+    try {
+      if (d.project != null && d.project !== activeProject()) setProject(d.project); if (d.part != null && d.part !== activePart()) setPart(d.part);
+      // planilha e chave: o aparelho que configurou o script repassa para os outros
+      if (d.sheetUrl && d.sheetUrl !== localStorage.getItem('sheetUrl')) { localStorage.setItem('sheetUrl', d.sheetUrl); const el = $('sheetUrl'); if (el) el.value = d.sheetUrl; log('✓', 'endereço da planilha recebido pela ponte'); }
+      if (d.gsKey) window.__setGsKey?.(d.gsKey, 'ponte');
+    } finally { ctxQuiet = false; }
   }
   function setPart(name) {
     name = String(name || '').replace(/[\[\]*?\/\\:]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -1473,7 +1478,7 @@
   $('expClear').onclick = () => { if (confirm('Apagar o registro de gravações deste aparelho?')) { recLog.length = 0; saveLog(); drawLog(); sendLiveAll(); } };
   // Tempo real: ponte (arquivo CSV) e Google Planilhas (Apps Script)
   $('sheetUrl').value = localStorage.getItem('sheetUrl') || '';
-  $('sheetUrl').onchange = () => localStorage.setItem('sheetUrl', $('sheetUrl').value.trim());
+  $('sheetUrl').onchange = () => { localStorage.setItem('sheetUrl', $('sheetUrl').value.trim()); sendCtx(); };
   // Envio à planilha com fila: sem internet, guarda e manda depois (a planilha não duplica: atualiza pelo ID)
   let outbox = JSON.parse(localStorage.getItem('gsOutbox') || '[]');
   const saveOut = () => { localStorage.setItem('gsOutbox', JSON.stringify(outbox.slice(-500))); const q = $('sheetQ'); if (q) q.textContent = outbox.length ? `${outbox.length} linha(s) esperando internet` : ''; };
@@ -1525,9 +1530,27 @@
   }
   let gsKey = localStorage.getItem('gsKey');
   if (!gsKey) { gsKey = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('gsKey', gsKey); }
-  $('gsCode').textContent = $('gsCode').textContent.replace('__CHAVE__', gsKey);
-  $('gsKey').textContent = gsKey;
+  // A chave tem de ser a MESMA que está no Apps Script. Cada endereço (github.io, localhost, IP da ponte, app Android)
+  // tem a sua memória, então a chave pode ser colada aqui e é repassada pela ponte para os outros aparelhos.
+  const gsTpl = $('gsCode').textContent;
+  function drawKey() {
+    $('gsCode').textContent = gsTpl.replace('__CHAVE__', gsKey); $('gsKey').textContent = gsKey; $('gsKeyIn').value = gsKey;
+    $('gsKeyInfo').textContent = localStorage.getItem('gsKeyUser') === '1' ? 'Chave conferida com o script (colada ou recebida pela ponte).' : 'Se o script foi copiado de outro aparelho ou endereço, cole aqui a linha const CHAVE do Apps Script.';
+  }
+  function setKey(raw, from) {
+    const m = /CHAVE\s*=\s*['"]([^'"]+)['"]/.exec(raw) || /^\s*['"]?([0-9a-zA-Z_-]{6,128})['"]?;?\s*$/.exec(raw);
+    if (!m) { toast('Não reconheci a chave. Cole a linha const CHAVE = \'…\' do Apps Script.', true); return false; }
+    const changed = m[1] !== gsKey; gsKey = m[1]; localStorage.setItem('gsKey', gsKey); localStorage.setItem('gsKeyUser', '1'); drawKey();
+    if (changed && from !== 'ponte') { toast('Chave do script salva. Os outros aparelhos na ponte recebem a mesma.'); sendCtx(); }
+    if (changed && from === 'ponte') log('✓', 'chave do script recebida pela ponte');
+    return true;
+  }
+  window.__setGsKey = setKey; window.__gsKey = () => (localStorage.getItem('gsKeyUser') === '1' || localStorage.getItem('sheetUrl') ? gsKey : '');
+  $('gsKeyUse').onclick = () => setKey($('gsKeyIn').value);
+  $('gsKeyIn').onpaste = () => setTimeout(() => setKey($('gsKeyIn').value), 0);
+  drawKey();
   $('gsKeyCopy').onclick = async () => { try { await navigator.clipboard.writeText(gsKey); toast('Chave copiada'); } catch (e) { toast('Copie a chave manualmente', true); } };
+  $('gsCopy').addEventListener('click', () => { localStorage.setItem('gsKeyUser', '1'); drawKey(); sendCtx(); });
   $('gsCopy').onclick = async () => {
     try { await navigator.clipboard.writeText($('gsCode').textContent); toast('Código copiado. Cole no Apps Script.'); }
     catch (e) { const r = document.createRange(); r.selectNodeContents($('gsCode')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Código selecionado: copie com Ctrl+C / Copiar.'); }

@@ -36,10 +36,13 @@
   $('menuBtn').onclick = () => open(!document.body.classList.contains('sideOpen'));
   addEventListener('keydown', (e) => { if (e.key === 'Escape') open(false); });
 
-  // barra de baixo
+  // barra de baixo: 3 ícones, REC no meio, 2 ícones e o menu
   const bnav = $('bnav');
-  bnav.innerHTML = primary.map((t) => `<button data-t="${t}" aria-label="${name(t)}">${I[t]}<span>${short[t]}</span></button>`).join('') + `<button data-menu aria-label="Todas as seções">${I.menu}<span>Mais</span></button>`;
-  bnav.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.menu !== undefined) open(true); else go(b.dataset.t); });
+  const left = ['main', 'lens', 'exp'], right = ['color', 'rec'];
+  const ib = (t) => `<button data-t="${t}" aria-label="${name(t)}" title="${name(t)}">${I[t]}</button>`;
+  bnav.innerHTML = left.map(ib).join('') + '<i id="recSlot" hidden></i>' + right.map(ib).join('') + `<button data-menu aria-label="Todas as seções" title="Todas as seções">${I.menu}</button>`;
+  bnav.replaceChild($('rec'), $('recSlot'));
+  bnav.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.id === 'rec') return; if (b.dataset.menu !== undefined) open(true); else go(b.dataset.t); });
 
   // marca a aba atual em todos os menus
   const mark = (t) => {
@@ -51,7 +54,7 @@
   mark(document.querySelector('#tabs button.sel')?.dataset.t || 'main');
 
   // timecode na barra de baixo (copiado do topo) e altura da barra
-  const dock = $('dock'), dTc = $('dTc'), dLbl = $('dTcLbl'), rb = dock.querySelector('.recbar');
+  const dock = $('dock'), dTc = $('dTc'), dLbl = $('dTcLbl'), rb = dock.querySelector('.dtcRow');
   setInterval(() => {
     if (document.hidden) return;
     const tc = $('hTc')?.textContent; if (dTc.textContent !== tc) dTc.textContent = tc;

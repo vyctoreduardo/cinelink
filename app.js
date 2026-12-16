@@ -1760,19 +1760,21 @@
     const rec = state.recording; document.querySelector('#hud .tcc').classList.toggle('rec', !!rec);
     $('hTcLbl').textContent = rec ? '● GRAVANDO' : 'TIMECODE';
   }
-  setInterval(syncHud, 150);
+  // só redesenha com a tela visível (economiza bateria; os alarmes rodam em outro relógio)
+  setInterval(() => { if (!document.hidden) syncHud(); }, 150);
   // Hora do dia, duração do clipe e quem está gravando
   const hms = (sec) => [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((x) => String(x).padStart(2, '0')).join(':');
   setInterval(() => {
+    if (document.hidden) return;
     const now = new Date(), fr = Math.round(parseFloat(viewCam()?.state?.fps || 24)) || 24;
     $('tod').textContent = [now.getHours(), now.getMinutes(), now.getSeconds(), Math.floor(now.getMilliseconds() / 1000 * fr)].map((x) => String(x).padStart(2, '0')).join(':');
     const c = viewCam(); $('clipDur').textContent = c?.recStart ? hms(Math.floor((Date.now() - c.recStart.t) / 1000)) : '--:--:--';
     const who = $('recWho'), html = state.cams.map((k) => `<span class="${k.state?.recording ? 'on' : ''}">${k.state?.recording ? '● REC' : '■'} ${camLbl(k)}</span>`).join('');
-    if (who.innerHTML !== html) who.innerHTML = html;
+    if (who._h !== html) { who._h = html; who.innerHTML = html; }
   }, 40);
   // Destaque rápido quando um valor da barra muda
   const hudLast = {};
-  setInterval(() => { document.querySelectorAll('#hud b').forEach((b) => { if (b.id === 'hTc') return; const v = b.textContent; if (hudLast[b.id] !== undefined && hudLast[b.id] !== v) { b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); } hudLast[b.id] = v; }); }, 160);
+  setInterval(() => { if (document.hidden) return; document.querySelectorAll('#hud b').forEach((b) => { if (b.id === 'hTc') return; const v = b.textContent; if (hudLast[b.id] !== undefined && hudLast[b.id] !== v) { b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); } hudLast[b.id] = v; }); }, 160);
   // Efeito de toque nos botões
   document.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return;

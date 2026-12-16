@@ -31,7 +31,15 @@
   const devs = {};
 
   class Chr extends EventTarget {
-    constructor(dev, svc, uuid) { super(); this.service = { uuid: svc, device: dev }; this.uuid = uuid; this.value = null; this._d = dev; this._s = svc; }
+    constructor(dev, svc, uuid) { super(); this.service = { uuid: svc, device: dev }; this.uuid = uuid; this.value = null; this._d = dev; this._s = svc; this._q = []; this._ls = false; }
+    // a câmera manda o estado atual (REC, ISO, formato…) logo ao ligar as notificações, antes do app pôr o "ouvido":
+    // guarda esses pacotes e entrega assim que o ouvinte chega (senão um REC já em andamento não aparecia)
+    addEventListener(t, f, o) {
+      super.addEventListener(t, f, o);
+      if (t === 'characteristicvaluechanged' && !this._ls) { this._ls = true; const q = this._q.splice(0); setTimeout(() => q.forEach((b) => this._emit(b)), 0); }
+    }
+    _emit(b) { this.value = toDv(b); this.dispatchEvent(new Event('characteristicvaluechanged')); }
+    _rx(b) { if (this._ls) this._emit(b); else if (this._q.length < 200) this._q.push(b); }
     writeValue(v) { return call('write', this._d.id, this._s, this.uuid, toB64(v), true); }
     writeValueWithResponse(v) { return call('write', this._d.id, this._s, this.uuid, toB64(v), true); }
     writeValueWithoutResponse(v) { return call('write', this._d.id, this._s, this.uuid, toB64(v), false); }
@@ -57,10 +65,10 @@
   }
   const dev = (id, name) => devs[id] || (devs[id] = new Dev(id, name || ''));
   window.__bleEvt = (type, id, a, b) => {
-    if (type === 'scan') return picker.add(id, a);
+    if (type === 'scan') return picker.add(id, a, b);
     const d = devs[id]; if (!d) return;
     if (type === 'disc') { d.gatt.connected = false; d.dispatchEvent(new Event('gattserverdisconnected')); }
-    if (type === 'val') { const c = d._chr[a]; if (c) { c.value = toDv(b); c.dispatchEvent(new Event('characteristicvaluechanged')); } }
+    if (type === 'val') { const c = d._chr[a]; if (c) c._rx(b); }
   };
 
   // Lista de câmeras encontradas (no lugar da janela do navegador)
@@ -85,22 +93,31 @@
           + '.blePick .it small{display:block;font-weight:500;font-size:12px;color:var(--mut,#8e8e95)}'
           + '.blePick .em{padding:18px 6px;text-align:center;font-size:13px;color:var(--mut,#8e8e95)}'
           + '.blePick button:focus{outline:none}.blePick .cx{margin-top:14px;width:100%;padding:14px;border:0;border-radius:999px;background:var(--blkHi,#252529);color:inherit;font:inherit;font-size:15px;font-weight:700}'
+          + '.blePick .ot{margin-top:10px;width:100%;padding:10px;border:0;background:none;color:var(--mut,#8e8e95);font:inherit;font-size:13px;text-decoration:underline}.blePick .ol{display:grid;gap:8px;margin-top:6px}.blePick .ol .ic{background:var(--blkOn,#303035);color:inherit}'
           + '</style><div class="bx"><h3>Câmeras por perto</h3><p><span class="sp"></span>Procurando câmeras Blackmagic… Ligue o Bluetooth na câmera (Setup → Bluetooth).</p>'
-          + '<div class="ls" id="__bl"><div class="em" id="__be">Nenhuma câmera encontrada ainda.</div></div><button class="cx" id="__bx">Cancelar</button></div>';
+          + '<div class="ls"><div id="__bl" style="display:grid;gap:8px"><div class="em" id="__be">Nenhuma câmera encontrada ainda. Se a câmera estiver ligada e com o Bluetooth ativo, ela aparece em alguns segundos.</div></div>'
+          + '<button class="ot" id="__bt" hidden>Não achou? Mostrar outros aparelhos (0)</button><div class="ol" id="__bo" hidden></div></div><button class="cx" id="__bx">Cancelar</button></div>';
         document.body.appendChild(el); el.showModal(); el.oncancel = (e) => { e.preventDefault(); this.close(null); }; this.list = el.querySelector('#__bl');
         el.querySelector('#__bx').onclick = () => this.close(null);
+        this.other = el.querySelector('#__bo'); this.otBtn = el.querySelector('#__bt'); this.nOther = 0;
+        this.otBtn.onclick = () => { this.other.hidden = !this.other.hidden; this.otBtn.hidden = true; };
         N.scan(svc);
       });
     },
-    add(id, name) {
-      if (!this.list || this.seen[id]) return; this.seen[id] = 1;
-      this.list.querySelector('#__be')?.remove();
+    add(id, name, kind) {
+      if (!this.list) return;
+      const isCam = kind !== 'outro', prev = this.seen[id];
+      if (prev && (prev.cam || !isCam)) return; // já está; só sobe de "outro" para câmera
+      if (prev) { prev.el.remove(); this.nOther--; }
       const b = document.createElement('button'); b.className = 'it';
       const nm = String(name || id), L = (nm.match(/^([A-Z]):/) || [])[1];
       b.innerHTML = '<span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 10l5-3v10l-5-3"/><rect x="3" y="6" width="12" height="12" rx="3"/></svg></span><span></span>';
       b.lastChild.textContent = L ? 'Câmera ' + L : nm;
       if (L || nm !== String(id)) { const sm = document.createElement('small'); sm.textContent = L ? nm : id; b.lastChild.appendChild(sm); }
       b.onclick = () => this.close(dev(id, name));
+      this.seen[id] = { cam: isCam, el: b };
+      if (!isCam) { if (!this.other) return; this.other.appendChild(b); this.nOther++; this.otBtn.textContent = `Não achou? Mostrar outros aparelhos (${this.nOther})`; if (this.other.hidden) this.otBtn.hidden = false; return; }
+      this.list.querySelector('#__be')?.remove();
       this.list.appendChild(b);
     },
     close(d) {

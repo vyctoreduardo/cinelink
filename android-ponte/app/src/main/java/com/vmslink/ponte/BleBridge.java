@@ -60,28 +60,36 @@ public class BleBridge {
         if (adapter == null || !adapter.isEnabled()) { evtToast("Ligue o Bluetooth do celular."); return; }
         stopScan();
         final ParcelUuid want = svc == null || svc.isEmpty() ? null : new ParcelUuid(UUID.fromString(svc));
+        // procura sem filtro do Android (alguns celulares/câmeras não casam o filtro e a câmera sumia da lista);
+        // a separação câmera × outros aparelhos é feita aqui: serviço da Blackmagic ou nome de câmera
+        final java.util.Map<String, Boolean> sent = new java.util.HashMap<>();
         scanCb = new ScanCallback() {
             @Override public void onScanResult(int t, ScanResult r) {
-                // só câmeras Blackmagic: o filtro do Android às vezes deixa passar outros aparelhos
-                if (want != null && (r.getScanRecord() == null || r.getScanRecord().getServiceUuids() == null || !r.getScanRecord().getServiceUuids().contains(want))) return;
                 BluetoothDevice d = r.getDevice(); String n = r.getScanRecord() != null && r.getScanRecord().getDeviceName() != null ? r.getScanRecord().getDeviceName() : d.getName();
-                evt("scan", d.getAddress(), n == null ? d.getAddress() : n, null);
+                boolean cam = want == null || isCamName(n);
+                if (!cam && r.getScanRecord() != null && r.getScanRecord().getServiceUuids() != null && r.getScanRecord().getServiceUuids().contains(want)) cam = true;
+                Boolean was = sent.get(d.getAddress()); if (was != null && (was || !cam)) return; // já mandado
+                sent.put(d.getAddress(), cam);
+                evt("scan", d.getAddress(), n == null ? d.getAddress() : n, cam ? "cam" : "outro");
             }
         };
         ScanSettings st = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
-        java.util.List<ScanFilter> f = svc == null || svc.isEmpty() ? null : Collections.singletonList(new ScanFilter.Builder().setServiceUuid(new ParcelUuid(UUID.fromString(svc))).build());
-        try { adapter.getBluetoothLeScanner().startScan(f, st, scanCb); } catch (Exception e) { evtToast("Bluetooth: " + e.getMessage()); }
-        // aparelhos já pareados também entram na lista
-        // pareados: só os que já foram usados como câmera no VMSLink ou que anunciam o serviço da Blackmagic
+        try { adapter.getBluetoothLeScanner().startScan(null, st, scanCb); } catch (Exception e) { evtToast("Bluetooth: " + e.getMessage()); }
+        // aparelhos já pareados com o celular (uma câmera pareada às vezes não aparece na busca)
         try {
             String known = prefs.getString("known", "[]");
             for (BluetoothDevice d : adapter.getBondedDevices()) {
                 if (d.getType() == BluetoothDevice.DEVICE_TYPE_CLASSIC) continue;
-                boolean cam = known.contains(d.getAddress());
+                boolean cam = known.contains(d.getAddress()) || isCamName(d.getName());
                 if (!cam && want != null && d.getUuids() != null) for (ParcelUuid u : d.getUuids()) if (want.equals(u)) cam = true;
-                if (cam) evt("scan", d.getAddress(), d.getName() == null ? d.getAddress() : d.getName(), null);
+                evt("scan", d.getAddress(), d.getName() == null ? d.getAddress() : d.getName(), cam ? "cam" : "outro");
             }
         } catch (Exception e) { }
+    }
+    // nomes que as câmeras Blackmagic usam no Bluetooth ("A:4F2C", "CAM A", "Pocket Cinema Camera 6K", "URSA…")
+    static boolean isCamName(String n) {
+        if (n == null) return false;
+        return n.matches("^[A-Za-z]:.*") || n.matches("(?i).*(blackmagic|pocket|ursa|cinema camera|bmpcc|studio camera|pyxis|cam [a-z]\\b).*");
     }
     @JavascriptInterface public void stopScan() { if (scanCb != null) { try { adapter.getBluetoothLeScanner().stopScan(scanCb); } catch (Exception e) { } scanCb = null; } }
     private void evtToast(String m) { js("window.toast&&toast(" + JSONObject.quote(m) + ",true)"); }

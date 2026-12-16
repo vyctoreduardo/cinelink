@@ -20,9 +20,52 @@
   };
   const name = (t) => document.querySelector(`#tabs button[data-t="${t}"]`)?.textContent.trim() || t;
   const groups = [['Câmera', ['main', 'lens', 'zoom', 'exp', 'color', 'rec', 'mon', 'audio']], ['Produção', ['slate', 'reclog', 'presets']], ['Sistema', ['atem']]];
-  const primary = ['main', 'lens', 'exp', 'color', 'rec'];
+  const primary = ['main', 'lens', 'exp'];
   const short = { main: 'Status', lens: 'Íris', exp: 'Exposição', color: 'Cor', rec: 'Gravação' };
   const go = (t) => document.querySelector(`#tabs button[data-t="${t}"]`)?.click();
+
+
+  const SI = {
+    'Câmera': '<rect x="2.5" y="6" width="13" height="12" rx="2"/><path d="M15.5 10.5l6-3.5v10l-6-3.5"/>',
+    'Gravação': '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="#000"/>',
+    'Cartão': '<path d="M7 3h8l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M10 3v4M13 3v4M16 4.5V7"/>',
+    'Tempo restante no cartão': '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2h4"/>',
+    'Codec': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+    'Resolução': '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/>',
+    'FPS': '<path d="M4 15a8 8 0 1 1 16 0"/><path d="M12 15l4-5"/>',
+    'Bateria': '<rect x="2.5" y="7" width="17" height="10" rx="2"/><path d="M22 11v2M6 10v4M9.5 10v4"/>',
+    'Conexão': '<path d="M7 7l10 10-5 5V2l5 5L7 17"/>',
+    'Tally': '<circle cx="12" cy="12" r="3"/><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7"/>',
+    'Claquete': '<rect x="3" y="9" width="18" height="11" rx="1.5"/><path d="M3 9l1.5-4.5h16.5L21 9M8 4.5L6.5 9M13 4.5L11.5 9M18 4.5L16.5 9"/>',
+    'Clipe': '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M10 12l4 2.5-4 2.5z"/>',
+    'Último REC': '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+  };
+  const svgUrl = (inner) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>${inner}</svg>`)}")`;
+  const css = Object.entries(SI).map(([k, v]) => `.stGrid i[data-k="${k}"]{--m:${svgUrl(v)}}`).join('\n');
+  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
+  // fileira de ações redondas embaixo do cartão principal (como na referência)
+  const qa = document.createElement('div'); qa.className = 'qa';
+  const QA = [
+    ['add', 'Câmera', '<path d="M12 5v14M5 12h14"/>', () => $('connect').click()],
+    ['sync', 'Sincronizar', '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', () => $('tcSync').click()],
+    ['slate', 'Claquete', '<rect x="3" y="9" width="18" height="11" rx="1.5"/><path d="M3 9l1.5-4.5h16.5L21 9M8 4.5L6.5 9M13 4.5L11.5 9M18 4.5L16.5 9"/>', () => go('slate')],
+    ['log', 'Registro', '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none"/>'],
+  ];
+  QA[3][3] = () => go('reclog');
+  qa.innerHTML = QA.map(([id, l, p]) => `<div><button class="qb qb-${id}" aria-label="${l}"><svg viewBox="0 0 24 24" ${P}>${p}</svg></button><small>${l}</small></div>`).join('');
+  qa.querySelectorAll('button').forEach((b, i) => b.onclick = QA[i][3]);
+  const tg = document.querySelector('#t-main .tcgrid'); tg?.after(qa);
+  const hc = document.createElement('span'); hc.className = 'heroCam'; tg?.append(hc);
+
+  // chip "usuário" no topo: logo + nome numa pílula
+  const logo = document.querySelector('header .hLogo'), h1 = document.querySelector('header h1');
+  if (logo && h1) { const u = document.createElement('div'); u.className = 'uPill'; logo.before(u); u.append(logo, h1); }
+  // títulos de seção com atalho amarelo (como "View all")
+  const sec = (el, title, link, t) => { if (!el) return; const d = document.createElement('div'); d.className = 'secHd'; d.innerHTML = `<b>${title}</b><button>${link}</button>`; d.querySelector('button').onclick = () => go(t); el.before(d); };
+  sec($('statusOne'), 'Câmera', 'Ajustes', 'exp');
+  const rh = document.querySelector('#t-main #daySum')?.closest('.card')?.querySelector('h2');
+  if (rh) { const b = document.createElement('button'); b.className = 'seeAll'; b.textContent = 'Ver tudo'; b.onclick = () => go('reclog'); rh.append(b); }
 
   // menu lateral
   const side = $('side');
@@ -38,7 +81,7 @@
 
   // barra de baixo: 3 ícones, REC no meio, 2 ícones e o menu
   const bnav = $('bnav');
-  const left = ['main', 'lens', 'exp'], right = ['color', 'rec'];
+  const left = ['main', 'lens'], right = ['exp'];
   const ib = (t) => `<button data-t="${t}" aria-label="${name(t)}" title="${name(t)}">${I[t]}</button>`;
   bnav.innerHTML = left.map(ib).join('') + '<i id="recSlot" hidden></i>' + right.map(ib).join('') + `<button data-menu aria-label="Todas as seções" title="Todas as seções">${I.menu}</button>`;
   bnav.replaceChild($('rec'), $('recSlot'));
@@ -58,6 +101,7 @@
   setInterval(() => {
     if (document.hidden) return;
     const tc = $('hTc')?.textContent; if (dTc.textContent !== tc) dTc.textContent = tc;
+    const cn = document.querySelector('#camBar .chip.sel')?.childNodes[0]?.textContent.replace(/[●…↻]/g, '').trim() || ''; if (hc.textContent !== cn) hc.textContent = cn;
     const on = !!document.querySelector('#hud .tcc.rec'); rb.classList.toggle('on', on);
     const l = on ? '● GRAVANDO' : 'TIMECODE'; if (dLbl.textContent !== l) dLbl.textContent = l;
     // trilho azul até o ponto dos sliders visíveis

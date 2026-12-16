@@ -1611,7 +1611,7 @@
   function drawStatus(c) {
     const box = $('statusOne'); if (!c) { if (box.innerHTML) box.innerHTML = ''; return; }
     const st = c.state || {}, rec = !!st.recording, now = Date.now(), t = [];
-    const add = (k, v, cls = '', wide = false) => t.push(`<div class="${cls}${wide ? ' wide' : ''}"><small>${k}</small><b>${v}</b></div>`);
+    const add = (k, v, cls = '', wide = false) => t.push(`<div class="${cls}${wide ? ' wide' : ''}"><i data-k="${k}"></i><small>${k}</small><b>${v}</b></div>`);
     add('Câmera', `${camLbl(c)} · ${c.kind}${c.model ? ' · ' + c.model : ''}`, '', true);
     add('Gravação', c.alarm ? '⚠ ' + c.alarm : rec ? '● GRAVANDO' : c.recFail ? '⚠ NÃO GRAVOU' : '■ PARADA', c.alarm || c.recFail ? 'bad' : rec ? 'bad' : '', true);
     // cartão: REST traz a lista com espaço livre; Bluetooth traz os slots

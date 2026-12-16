@@ -71,8 +71,22 @@
         this.res = res; this.rej = rej; this.seen = {};
         // <dialog> modal: fica por cima da janela "+ Câmera", que também é modal
         const el = this.el = document.createElement('dialog');
-        el.style.cssText = 'border:0;padding:0;background:transparent';
-        el.innerHTML = '<div style="background:#101826;color:#fff;border-radius:16px;padding:18px;width:min(88vw,420px);font-family:system-ui"><b style="font-size:18px">Câmeras por perto</b><p style="color:#9ab;margin:6px 0 12px;font-size:13px">Procurando… Ligue o Bluetooth na câmera (Setup → Bluetooth).</p><div id="__bl" style="display:grid;gap:8px;max-height:50vh;overflow:auto"></div><button id="__bx" style="margin-top:14px;width:100%;padding:12px;border:0;border-radius:10px;background:#333;color:#fff;font-size:15px">Cancelar</button></div>';
+        el.className = 'blePick';
+        el.innerHTML = '<style>'
+          + '.blePick{border:0;padding:0;background:transparent;max-width:none}.blePick::backdrop{background:rgba(0,0,0,.6);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}'
+          + '.blePick .bx{width:min(90vw,420px);box-sizing:border-box;padding:22px 18px 18px;border-radius:30px;background:var(--gloss,linear-gradient(180deg,#26262a,#161618));color:var(--fg,#f4f4f1);font-family:var(--ui,system-ui,sans-serif);box-shadow:var(--glossHi,inset 0 1px 0 rgba(255,255,255,.07)),0 24px 60px rgba(0,0,0,.55)}'
+          + '.blePick h3{margin:0;font-size:21px;font-weight:800;letter-spacing:-.01em}'
+          + '.blePick p{margin:6px 0 14px;font-size:13px;line-height:1.4;color:var(--mut,#8e8e95)}'
+          + '.blePick .sp{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc,#e5f45b);margin-right:7px;animation:blePk 1.2s ease-in-out infinite}@keyframes blePk{50%{opacity:.25;transform:scale(.7)}}'
+          + '.blePick .ls{display:grid;gap:8px;max-height:48vh;overflow:auto}'
+          + '.blePick .it{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border:0;border-radius:20px;background:var(--blkHi,#252529);color:inherit;font:inherit;font-size:16px;font-weight:700;text-align:left}'
+          + '.blePick .it:active{background:var(--blkOn,#303035)}'
+          + '.blePick .ic{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--acc,#e5f45b);color:#000}'
+          + '.blePick .it small{display:block;font-weight:500;font-size:12px;color:var(--mut,#8e8e95)}'
+          + '.blePick .em{padding:18px 6px;text-align:center;font-size:13px;color:var(--mut,#8e8e95)}'
+          + '.blePick button:focus{outline:none}.blePick .cx{margin-top:14px;width:100%;padding:14px;border:0;border-radius:999px;background:var(--blkHi,#252529);color:inherit;font:inherit;font-size:15px;font-weight:700}'
+          + '</style><div class="bx"><h3>Câmeras por perto</h3><p><span class="sp"></span>Procurando câmeras Blackmagic… Ligue o Bluetooth na câmera (Setup → Bluetooth).</p>'
+          + '<div class="ls" id="__bl"><div class="em" id="__be">Nenhuma câmera encontrada ainda.</div></div><button class="cx" id="__bx">Cancelar</button></div>';
         document.body.appendChild(el); el.showModal(); el.oncancel = (e) => { e.preventDefault(); this.close(null); }; this.list = el.querySelector('#__bl');
         el.querySelector('#__bx').onclick = () => this.close(null);
         N.scan(svc);
@@ -80,9 +94,13 @@
     },
     add(id, name) {
       if (!this.list || this.seen[id]) return; this.seen[id] = 1;
-      const b = document.createElement('button');
-      b.style.cssText = 'padding:14px;border:0;border-radius:10px;background:#2f7dff;color:#fff;font-size:16px;font-weight:700;text-align:left';
-      b.textContent = name || id; b.onclick = () => this.close(dev(id, name));
+      this.list.querySelector('#__be')?.remove();
+      const b = document.createElement('button'); b.className = 'it';
+      const nm = String(name || id), L = (nm.match(/^([A-Z]):/) || [])[1];
+      b.innerHTML = '<span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 10l5-3v10l-5-3"/><rect x="3" y="6" width="12" height="12" rx="3"/></svg></span><span></span>';
+      b.lastChild.textContent = L ? 'Câmera ' + L : nm;
+      if (L || nm !== String(id)) { const sm = document.createElement('small'); sm.textContent = L ? nm : id; b.lastChild.appendChild(sm); }
+      b.onclick = () => this.close(dev(id, name));
       this.list.appendChild(b);
     },
     close(d) {

@@ -1893,7 +1893,12 @@
     $('atemAddInfo').textContent = on ? `${d.model || 'ATEM'} conectada: escolha o canal da câmera.` : 'Conecte a ponte e a ATEM na aba ATEM para liberar.';
   }
   drawAtemAdd();
-  if (!navigator.bluetooth) $('nobt').hidden = false;
+  if (!navigator.bluetooth) {
+    $('nobt').hidden = false;
+    // num navegador do Android (Chrome, Samsung Internet…): deixa claro que isto NÃO é o app e oferece o app de verdade
+    if (window.AndroidBLE) $('nobt').textContent = 'O Bluetooth do app Android não carregou. Feche o VMSLink (voltar duas vezes) e abra de novo; se continuar, toque em Copiar log no Setup e me mande.';
+    else if (/Android/i.test(navigator.userAgent)) $('nobt').innerHTML = '<b>Você está num navegador, não no app VMSLink para Android.</b> O navegador não tem Bluetooth das câmeras. <a href="https://github.com/vyctoreduardo/cinelink/releases/download/ponte-apk/VMSLink-Android.apk" style="color:inherit;font-weight:700">Baixe e instale o app</a> e abra pelo ícone novo (na versão aparece “· Android”).';
+  }
   if (location.hash === '#demo' && !saved.some((e) => e.kind === 'Demo')) addCam(new T.DemoCam(log, ++demoN));
   restoreCams();
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.__inAndroidApp) navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});

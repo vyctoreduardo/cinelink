@@ -31,6 +31,11 @@ public class WebActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // sem a permissão de Bluetooth o Android não acha as câmeras: pede de novo aqui se faltar
+        String[] perms = android.os.Build.VERSION.SDK_INT >= 31
+            ? new String[] { "android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT" }
+            : new String[] { "android.permission.ACCESS_FINE_LOCATION" };
+        for (String pm : perms) if (checkSelfPermission(pm) != android.content.pm.PackageManager.PERMISSION_GRANTED) { requestPermissions(perms, 2); break; }
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setMediaPlaybackRequiresUserGesture(false);

@@ -663,7 +663,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   html.pro .tcgrid .tcbox:not(.main) b{font:800 18px var(--ui);letter-spacing:.2px}
   html.pro .tcgrid #clipBox{text-align:right}
   html.pro .tcgrid #tcAll{background:rgba(255,255,255,.35)!important;border-radius:18px;padding:10px 12px;margin-bottom:14px}
-  html.pro .tcgrid #tcAll *{color:#0b0b0b!important}
+  html.pro .tcgrid #tcAll{background:rgba(255,255,255,.08)!important}
   html.pro #t-main .row:has(#tcSync){display:none}
 
   .qa{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0 8px}
@@ -738,7 +738,16 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   html.pro .card.warn{background:linear-gradient(180deg,rgba(245,184,61,.14),rgba(245,184,61,.06));box-shadow:inset 0 1px 0 rgba(255,220,140,.15),0 0 0 1px rgba(245,184,61,.15)}
   html.pro.lt .card.warn{background:#fff3d0}
   /* reflexo no cartão principal */
-  html.pro .tcgrid{box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 18px 40px rgba(127,227,208,.14)}
+  /* cartão principal: vidro parado, vermelho bonito gravando */
+  html.pro .tcgrid{background:linear-gradient(150deg,rgba(255,255,255,.16),rgba(255,255,255,.05) 45%,rgba(255,255,255,.09));color:var(--fg);-webkit-backdrop-filter:blur(24px) saturate(170%);backdrop-filter:blur(24px) saturate(170%);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(255,255,255,.05),0 0 0 1px rgba(255,255,255,.1),0 20px 44px rgba(0,0,0,.45)}
+  html.pro .tcgrid::before{background:radial-gradient(closest-side,rgba(255,255,255,.22),transparent);width:260px;height:180px;left:-60px;top:-90px;right:auto;border-radius:50%}
+  html.pro .tcgrid::after{background:radial-gradient(closest-side,rgba(160,190,255,.14),transparent);width:240px;height:240px;right:-80px;top:auto;bottom:-120px}
+  html.pro.lt .tcgrid{background:linear-gradient(150deg,rgba(255,255,255,.95),rgba(255,255,255,.6) 50%,rgba(255,255,255,.8));color:#0b0b0b;box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(0,0,0,.05),0 16px 36px rgba(0,0,0,.08)}
+  html.pro .heroCam{background:rgba(255,255,255,.14);color:var(--fg);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+  html.pro.lt .heroCam{background:rgba(0,0,0,.06);color:#0b0b0b}
+  html.pro #t-main .card:has(#recWho .on) .tcgrid{background:radial-gradient(120% 90% at 0% 0%,rgba(255,255,255,.28),transparent 55%),linear-gradient(140deg,#ff6b6b 0%,#ff2d4a 45%,#d4103a 80%,#a8082f 100%);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 0 1px rgba(255,120,130,.35),0 22px 50px rgba(255,40,70,.38)}
+  html.pro #t-main .card:has(#recWho .on) .tcgrid::after{background:radial-gradient(closest-side,rgba(255,255,255,.18),transparent);animation:heroGlow 2.4s ease-in-out infinite}
+  @keyframes heroGlow{50%{opacity:.35}}
   /* chip de usuário: logo + nome numa pílula */
   .uPill{display:flex;align-items:center;gap:8px;padding:4px 14px 4px 4px;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.04));box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 0 0 1px rgba(255,255,255,.05);flex:none}
   html.pro.lt .uPill{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.08)}

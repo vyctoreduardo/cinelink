@@ -246,7 +246,7 @@
     };
     if (state.cams.length > 1) mk(`Todas <small style="opacity:.7">${state.cams.length}</small>`, state.target === 'all', () => selectCam('all'));
     state.cams.forEach((c) => {
-      const b = mk(`${c.recConfirming ? '⏳ ' : c.state?.recording ? '🔴 ' : ''}${c.reconnecting ? '↻ ' : ''}${camLbl(c)} <small style="opacity:.6">${c.kind}</small><span class="x">✕</span>`, state.target === c || state.cams.length === 1, (e) => {
+      const b = mk(`${c.recConfirming ? '… ' : c.state?.recording ? '● ' : ''}${c.reconnecting ? '↻ ' : ''}${camLbl(c)} <small style="opacity:.6">${c.kind}</small><span class="x">✕</span>`, state.target === c || state.cams.length === 1, (e) => {
         if (e.target.classList.contains('x')) { if (confirm('Desconectar ' + c.name + '?')) { forget(c); c.close(); } } else selectCam(c);
       }, c);
     });

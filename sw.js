@@ -1,6 +1,6 @@
 // Sempre busca a versão mais nova na rede (sem cache do navegador); o cache só é usado offline.
 const C = 'cinelink-v96';
-const F = ['./', 'index.html', 'app.js', 'protocol.js', 'outputs.js', 'transports.js', 'ble-android.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const F = ['./', 'index.html', 'app.js', 'protocol.js', 'outputs.js', 'transports.js', 'ble-android.js', 'ui.js', 'fonts/barlow-400-latin.woff2', 'fonts/barlow-500-latin.woff2', 'fonts/barlow-600-latin.woff2', 'fonts/barlow-700-latin.woff2', 'fonts/ibm-plex-mono-500-latin.woff2', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(C).then((c) => c.addAll(F.map((f) => new Request(f, { cache: 'reload' }))))); });
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== C).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {

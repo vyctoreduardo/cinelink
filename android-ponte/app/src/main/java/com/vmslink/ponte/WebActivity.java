@@ -19,8 +19,9 @@ import java.io.FileInputStream;
 import java.util.HashMap;
 import java.util.Map;
 
-// O VMSLink completo dentro do app (sem Chrome). Arquivos: do GitHub (main), guardados no celular;
-// ou da ponte deste celular (modo ponte). Bluetooth, voz e vibração pelo Android.
+// O VMSLink completo dentro do app (sem Chrome). A interface vem dentro do APK e fica guardada no celular:
+// abre na hora, mesmo sem internet. Atualizações do GitHub (main) são baixadas em segundo plano e entram
+// na próxima abertura (nunca no meio de uma gravação). Bluetooth, voz, vibração e arquivos pelo Android.
 public class WebActivity extends Activity {
     static final String HOST = "vmslink.app";
     private WebView web; private BleBridge ble; private SysBridge sys; private long lastBack = 0;
@@ -38,6 +39,13 @@ public class WebActivity extends Activity {
         web.addJavascriptInterface(ble, "AndroidBLE"); web.addJavascriptInterface(sys, "AndroidSys");
         final File base = new File(getFilesDir(), "vmslink");
         web.setWebViewClient(new WebViewClient() {
+            // links para fora (GitHub, planilha…) abrem no app certo do celular; o VMSLink fica onde está
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl(); String h = u.getHost() == null ? "" : u.getHost();
+                if (HOST.equals(h) || h.equals("localhost") || h.equals("127.0.0.1") || h.matches("^(10|192\\.168|172\\.(1[6-9]|2\\d|3[01]))\\..*")) return false;
+                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception e) { }
+                return true;
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl(); if (!HOST.equals(u.getHost())) return null;
                 String p = u.getPath(); if (p == null || p.equals("/")) p = "/index.html";
@@ -57,14 +65,13 @@ public class WebActivity extends Activity {
         setContentView(web);
         startForegroundService(new Intent(this, KeepService.class));
         String url = getIntent().getStringExtra("url");
-        if (url != null) web.loadUrl(url);
-        else {
-            web.loadData("<body style='background:#000;color:#9ab;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:90vh'>Atualizando o VMSLink…</body>", "text/html", "utf-8");
-            new Thread(() -> {
-                try { Arq.prepare(this, base); } catch (Exception e) { }
-                runOnUiThread(() -> web.loadUrl("https://" + HOST + "/index.html"));
-            }).start();
-        }
+        if (url != null) { web.loadUrl(url); return; }
+        // abre já com a cópia do aparelho; a rede só é usada depois, em segundo plano
+        new Thread(() -> {
+            try { Arq.installLocal(this, base); } catch (Exception e) { }
+            runOnUiThread(() -> web.loadUrl("https://" + HOST + "/index.html"));
+            if (Arq.download(this)) runOnUiThread(() -> Toast.makeText(this, "VMSLink: versão nova baixada. Entra na próxima vez que abrir o app.", Toast.LENGTH_LONG).show());
+        }).start();
     }
 
     static String mime(String p) {

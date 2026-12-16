@@ -25,5 +25,28 @@ public class SysBridge {
             if (v != null) v.vibrate(t.length == 2 ? VibrationEffect.createOneShot(Math.max(1, t[1]), VibrationEffect.DEFAULT_AMPLITUDE) : VibrationEffect.createWaveform(t, -1));
         } catch (Exception e) { }
     }
+    // salva um arquivo gerado pelo app (CSV do registro de REC, presets…) na pasta Downloads/VMSLink do celular
+    @JavascriptInterface public String save(String name, String mime, String b64) {
+        try {
+            byte[] data = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+            name = name.replaceAll("[\\\\/:*?\"<>|]", "_");
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                android.content.ContentValues v = new android.content.ContentValues();
+                v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+                v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime == null || mime.isEmpty() ? "application/octet-stream" : mime);
+                v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/VMSLink");
+                android.net.Uri u = ctx.getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                try (java.io.OutputStream o = ctx.getContentResolver().openOutputStream(u)) { o.write(data); }
+                toast("Salvo em Downloads/VMSLink: " + name);
+                return "Downloads/VMSLink/" + name;
+            }
+            java.io.File d = new java.io.File(ctx.getExternalFilesDir(null), "VMSLink"); d.mkdirs();
+            java.io.File f = new java.io.File(d, name);
+            try (java.io.OutputStream o = new java.io.FileOutputStream(f)) { o.write(data); }
+            toast("Salvo em " + f.getAbsolutePath());
+            return f.getAbsolutePath();
+        } catch (Exception e) { toast("Não consegui salvar: " + e.getMessage()); return ""; }
+    }
+    private void toast(String t) { new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> android.widget.Toast.makeText(ctx, t, android.widget.Toast.LENGTH_LONG).show()); }
     void close() { try { tts.shutdown(); } catch (Exception e) { } }
 }

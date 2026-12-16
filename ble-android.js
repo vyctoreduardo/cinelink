@@ -8,6 +8,17 @@
     const tts = { speak: (u) => S.speak(String(u && u.text != null ? u.text : u)), cancel: () => S.stopSpeak(), speaking: false, pending: false, getVoices: () => [] };
     try { Object.defineProperty(window, 'speechSynthesis', { value: tts, configurable: true }); } catch (e) { window.speechSynthesis = tts; }
     try { navigator.vibrate = (p) => { S.vibrate(String([].concat(p))); return true; }; } catch (e) {}
+    // downloads (CSV do registro, presets…): o WebView não baixa blob:, então salva direto em Downloads/VMSLink
+    if (S.save) {
+      const click0 = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () {
+        const h = this.href || '';
+        if (!this.hasAttribute('download') || !/^(blob|data):/.test(h)) return click0.call(this);
+        const name = this.getAttribute('download') || 'vmslink-arquivo';
+        fetch(h).then((r) => r.blob()).then((b) => new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok([b.type, String(fr.result).split(',')[1] || '']); fr.readAsDataURL(b); }))
+          .then(([type, b64]) => S.save(name, type, b64)).catch(() => {});
+      };
+    }
   }
   if (!N) return;
 

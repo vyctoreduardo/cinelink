@@ -1901,13 +1901,26 @@
 
   // ---------- Instalar e modo do aparelho ----------
   let instEvt = null;
+  // Android no Chrome (site ou atalho instalado pelo Chrome): oferece o app Android de verdade
+  const APK_URL = 'https://github.com/vyctoreduardo/cinelink/releases/download/ponte-apk/VMSLink-Android.apk';
+  const ANDROID_WEB = /Android/i.test(navigator.userAgent) && !window.__inAndroidApp && !window.AndroidBLE && !/; wv\)/.test(navigator.userAgent);
+  $('apkBtn').onclick = () => { location.href = APK_URL; };
+  if (ANDROID_WEB && !sessionStorage.getItem('apkBan')) {
+    const b = document.createElement('div');
+    b.style.cssText = 'position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:9999;background:#111;color:#fff;border:2px solid #2f7dff;border-radius:14px;padding:12px 14px;font:14px/1.35 system-ui,sans-serif;display:flex;gap:10px;align-items:center;box-shadow:0 8px 30px #000a';
+    b.innerHTML = '<div style="flex:1"><b>Esta é a versão do Chrome.</b><br>Instale o app Android do VMSLink: não precisa do navegador e usa o Bluetooth do celular.</div><a href="' + APK_URL + '" style="background:#2f7dff;color:#fff;padding:9px 12px;border-radius:10px;font-weight:700;text-decoration:none;white-space:nowrap">Baixar app</a><button aria-label="Fechar" style="background:none;border:0;color:#aaa;font-size:20px;padding:4px">✕</button>';
+    b.querySelector('button').onclick = () => { sessionStorage.setItem('apkBan', '1'); b.remove(); };
+    setTimeout(() => document.body.appendChild(b), 1500);
+  }
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); instEvt = e; drawInst(); });
   addEventListener('appinstalled', () => { instEvt = null; toast('VMSLink instalado. Ele se atualiza sozinho pelo GitHub.'); drawInst(); });
   function drawInst() {
     const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     const ios = /iPhone|iPad/.test(navigator.userAgent);
-    $('instBtn').hidden = standalone || !instEvt;
-    $('instInfo').textContent = standalone ? 'Instalado. Atualiza sozinho a cada abertura (nunca no meio de uma gravação).'
+    $('apkBtn').hidden = !ANDROID_WEB;
+    $('instBtn').hidden = ANDROID_WEB || standalone || !instEvt;
+    $('instInfo').textContent = ANDROID_WEB ? (standalone ? 'Este ícone é a versão do Chrome. ' : 'Você está no Chrome. ') + 'O app Android VMSLink não depende do navegador: Bluetooth nativo, voz, vibração, fica ligado na gravação e funciona sem internet. Baixe, instale e depois pode remover este atalho do Chrome.'
+      : standalone ? 'Instalado. Atualiza sozinho a cada abertura (nunca no meio de uma gravação).'
       : instEvt ? 'Instala como app, com ícone, em tela cheia. As atualizações chegam sozinhas, sem reinstalar.'
       : ios ? 'iPhone: Compartilhar → Adicionar à Tela de Início. No iPhone não há Bluetooth no navegador: use como controle remoto.'
       : location.protocol !== 'https:' ? 'Para instalar com Bluetooth, abra https://vyctoreduardo.github.io/cinelink/ no Chrome. Pela ponte (http) dá para usar, mas não instalar.'

@@ -81,14 +81,17 @@
 
   // barra de baixo: 3 ícones, REC no meio, 2 ícones e o menu
   const bnav = $('bnav');
-  const left = ['main', 'lens'], right = ['exp'];
+  // o botão do menu fica na ESQUERDA, do mesmo lado de onde o menu lateral abre
+  const left = ['main'], right = ['lens', 'exp'];
   const ib = (t) => `<button data-t="${t}" aria-label="${name(t)}" title="${name(t)}">${I[t]}</button>`;
-  bnav.innerHTML = left.map(ib).join('') + '<i id="recSlot" hidden></i>' + right.map(ib).join('') + `<button data-menu aria-label="Todas as seções" title="Todas as seções">${I.menu}</button>`;
+  bnav.innerHTML = `<button data-menu aria-label="Todas as seções" title="Todas as seções">${I.menu}</button>` + left.map(ib).join('') + '<i id="recSlot" hidden></i>' + right.map(ib).join('');
   bnav.replaceChild($('rec'), $('recSlot'));
   bnav.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.id === 'rec') return; if (b.dataset.menu !== undefined) open(true); else go(b.dataset.t); });
 
   // marca a aba atual em todos os menus
+  let curTab = 'main';
   const mark = (t) => {
+    curTab = t; lockRec(); document.body.classList.toggle('onMain', t === 'main');
     document.querySelectorAll('#side .si,#bnav button[data-t]').forEach((b) => b.classList.toggle('sel', b.dataset.t === t));
     const more = bnav.querySelector('[data-menu]'); more.classList.toggle('sel', !primary.includes(t));
     window.scrollTo({ top: 0 });
@@ -103,10 +106,56 @@
     const tc = $('hTc')?.textContent; if (dTc.textContent !== tc) dTc.textContent = tc;
     const cn = document.querySelector('#camBar .chip.sel')?.childNodes[0]?.textContent.replace(/[●…↻]/g, '').trim() || ''; if (hc.textContent !== cn) hc.textContent = cn;
     const on = !!document.querySelector('#hud .tcc.rec'); rb.classList.toggle('on', on);
-    const l = on ? '● GRAVANDO' : 'TIMECODE'; if (dLbl.textContent !== l) dLbl.textContent = l;
+    if (document.body.classList.contains('recOn') !== on) document.body.classList.toggle('recOn', on);
+    lockRec();
+    const hint = Date.now() < hintUntil; rb.classList.toggle('hint', hint);
+    const l = hint ? 'SEGURE PARA PARAR' : on ? '● GRAVANDO' : 'TIMECODE'; if (dLbl.textContent !== l) dLbl.textContent = l;
     // trilho azul até o ponto dos sliders visíveis
     document.querySelectorAll('section.act input[type=range],#sheet input[type=range]').forEach((r) => { const p = ((r.value - r.min) / ((r.max - r.min) || 1)) * 100 + '%'; if (r._p !== p) { r._p = p; r.style.setProperty('--p', p); } });
   }, 120);
+  // REC protegido: gravando e fora do Status, um toque não corta. Precisa SEGURAR (0,9 s) para parar.
+  const rec = $('rec'); let hintUntil = 0, holdT = 0, holdOk = false;
+  function lockRec() { const r = $('rec'); const l = r.classList.contains('on') && curTab !== 'main'; if (r.classList.contains('lock') !== l) r.classList.toggle('lock', l); }
+  rec.addEventListener('click', (e) => {
+    if (holdOk) { holdOk = false; return; }
+    if (!e.isTrusted || !rec.classList.contains('lock')) return; // teclado / Stream Deck / segurar seguem direto
+    e.stopImmediatePropagation(); e.preventDefault();
+    hintUntil = Date.now() + 2200; navigator.vibrate?.([30, 60, 30]);
+  }, true);
+  const holdEnd = () => { clearTimeout(holdT); rec.classList.remove('holding'); };
+  rec.addEventListener('pointerdown', () => {
+    if (!rec.classList.contains('lock')) return;
+    rec.classList.add('holding');
+    holdT = setTimeout(() => { rec.classList.remove('holding'); holdOk = true; navigator.vibrate?.(80); rec.click(); setTimeout(() => { holdOk = false; }, 400); }, 900);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => rec.addEventListener(ev, holdEnd));
+  rec.addEventListener('contextmenu', (e) => { if (rec.classList.contains('lock')) e.preventDefault(); });
+
+  // arrastar da borda esquerda para a direita abre o menu lateral; arrastar para a esquerda fecha
+  let sw = null;
+  addEventListener('touchstart', (e) => {
+    if (innerWidth >= 1000 || e.touches.length !== 1 || document.querySelector('dialog[open]')) return;
+    const t = e.touches[0], isOpen = document.body.classList.contains('sideOpen');
+    if (!isOpen && t.clientX > 32) return;
+    sw = { x: t.clientX, y: t.clientY, open: isOpen, w: side.offsetWidth || 300, drag: false, dx: 0, t: Date.now() };
+  }, { passive: true });
+  addEventListener('touchmove', (e) => {
+    if (!sw) return; const t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+    if (!sw.drag) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; } if (Math.abs(dx) < 10) return; sw.drag = true; side.style.transition = 'none'; $('sideBg').style.transition = 'none'; document.body.classList.add('sideDrag'); }
+    sw.dx = dx; const x = Math.max(-sw.w, Math.min(0, (sw.open ? 0 : -sw.w) + dx));
+    side.style.transform = `translateX(${x}px)`; $('sideBg').style.opacity = String(1 + x / sw.w);
+  }, { passive: true });
+  addEventListener('touchend', () => {
+    if (!sw) return; const s0 = sw; sw = null; if (!s0.drag) return;
+    side.style.transition = ''; side.style.transform = ''; $('sideBg').style.transition = ''; $('sideBg').style.opacity = ''; document.body.classList.remove('sideDrag');
+    const fast = Math.abs(s0.dx) / Math.max(1, Date.now() - s0.t) > 0.5;
+    open(s0.open ? !(s0.dx < -s0.w * 0.3 || (fast && s0.dx < 0)) : (s0.dx > s0.w * 0.3 || (fast && s0.dx > 0)));
+  });
+  addEventListener('touchcancel', () => { if (!sw) return; sw = null; side.style.transition = side.style.transform = ''; $('sideBg').style.transition = $('sideBg').style.opacity = ''; document.body.classList.remove('sideDrag'); });
+
+  // tocar na pílula do timecode volta para o Status (onde fica o REC)
+  rb.addEventListener('click', (e) => { if (!e.target.closest('#mkBtn')) go('main'); }); rb.style.cursor = 'pointer';
+
   const dh = () => document.documentElement.style.setProperty('--dockH', dock.offsetHeight + 'px');
   addEventListener('resize', dh); dh(); setTimeout(dh, 300);
 })();

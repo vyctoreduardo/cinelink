@@ -131,6 +131,31 @@ function saveRecLog(csv, count) {
   catch (e) { console.error('[REC] não consegui salvar (arquivo aberto no Excel?):', e.message); }
 }
 
+// Marcações (DaVinci): cada aparelho manda na hora; a ponte junta, guarda no arquivo do dia e repassa para os outros.
+// O script do DaVinci lê de GET /api/marcas (tempo real).
+const dia = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const marcas = new Map(); // id -> marcação
+const marcasArq = (d) => path.join(REG_DIR, `MARCAS-${d}.json`);
+try { for (const m of JSON.parse(fs.readFileSync(marcasArq(dia()), 'utf8'))) if (m && m.id) marcas.set(m.id, m); } catch {}
+let marcasT = 0;
+function salvarMarcas() {
+  clearTimeout(marcasT);
+  marcasT = setTimeout(() => {
+    try {
+      fs.mkdirSync(REG_DIR, { recursive: true });
+      const porDia = {}; for (const m of marcas.values()) (porDia[m.date || dia(m.at)] ||= []).push(m);
+      for (const [d, l] of Object.entries(porDia)) fs.writeFileSync(marcasArq(d), JSON.stringify(l.sort((a, b) => a.at - b.at), null, 1));
+    } catch (e) { console.error('[MARCAS] não consegui salvar:', e.message); }
+  }, 300);
+}
+function onMarca(ws, m) {
+  if (m.type === 'mark' && m.m && m.m.id) { marcas.set(m.m.id, m.m); console.log(`[MARCA] ${m.m.cam} ${m.m.tc} ${m.m.name || ''}`); }
+  else if (m.type === 'markUpd' && m.m && marcas.has(m.m.id)) marcas.set(m.m.id, { ...marcas.get(m.m.id), ...m.m });
+  else if (m.type === 'markDel') for (const id of m.ids || [m.id]) marcas.delete(id);
+  else return;
+  salvarMarcas(); others(ws, m);
+}
+
 // Câmeras compartilhadas: um aparelho (ex.: notebook com Bluetooth) publica as câmeras dele;
 // os outros (ex.: celular) recebem a lista, o estado e mandam comandos de volta.
 let lastCtx = null;
@@ -148,6 +173,7 @@ wss.on('connection', (ws, req) => {
   ws.send(JSON.stringify(tally));
   ws.send(remoteListFor(ws));
   if (lastCtx) ws.send(JSON.stringify(lastCtx));
+  if (marcas.size) ws.send(JSON.stringify({ type: 'marks', list: [...marcas.values()] }));
   ws.on('close', () => { if (shares.delete(ws)) broadcastRemote(); if (appMain === ws) appMain = null; });
   ws.on('message', (raw) => {
     try {
@@ -171,6 +197,7 @@ wss.on('connection', (ws, req) => {
       }
       // avisos de outros programas (ex.: VMS Log terminou a descarga): vão para todos os aparelhos e o relógio
       if (m.type === 'aviso') { const av = { type: 'aviso', origem: String(m.origem || ''), titulo: String(m.titulo || ''), texto: String(m.texto || ''), ok: m.ok !== false, voz: String(m.voz || ''), t: Date.now() }; console.log(`[AVISO] ${av.origem}: ${av.titulo} ${av.texto}`); others(ws, av); }
+      if (/^mark(Upd|Del)?$/.test(m.type)) onMarca(ws, m);
       if (m.type === 'ctx') { const add = Object.fromEntries(Object.entries(m).filter(([k, v]) => v != null && !((k === 'sheetUrl' || k === 'gsKey') && !v))); lastCtx = { ...(lastCtx || {}), ...add }; others(ws, lastCtx); }
     } catch {}
   });
@@ -215,6 +242,7 @@ function api(req, res) {
   const out = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type' }); res.end(JSON.stringify(obj)); };
   if (req.method === 'OPTIONS') return out(204, {});
   if (url.pathname === '/api/estado') return out(200, estado());
+  if (url.pathname === '/api/marcas') { const d = url.searchParams.get('dia'); return out(200, { ok: true, marcas: [...marcas.values()].filter((m) => !d || m.date === d).sort((a, b) => a.at - b.at) }); }
   if (url.pathname === '/api/comando') {
     const run = (b) => {
       const cmd = { cam: b.cam ?? 'todas', acao: String(b.acao || b.action || ''), valor: b.valor ?? b.value, modo: b.modo || b.mode || '', tipo: b.tipo || '' };

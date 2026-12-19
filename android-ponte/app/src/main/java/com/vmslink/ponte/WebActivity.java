@@ -69,9 +69,9 @@ public class WebActivity extends Activity {
         });
         setContentView(web);
         // borda esquerda (meio da tela) fica para o app: arrastar abre o menu lateral sem disparar o "voltar" do Android
-        if (android.os.Build.VERSION.SDK_INT >= 29) web.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            float d = getResources().getDisplayMetrics().density; int h = b - t, ex = (int) (200 * d);
-            v.setSystemGestureExclusionRects(java.util.Collections.singletonList(new android.graphics.Rect(0, Math.max(0, (h - ex) / 2), (int) (40 * d), Math.min(h, (h + ex) / 2))));
+        if (android.os.Build.VERSION.SDK_INT >= 29) web.addOnLayoutChangeListener((vv, l0, t0, r0, b0, ol0, ot0, or0, ob0) -> {
+            float dd = getResources().getDisplayMetrics().density; int hh = b0 - t0, exx = (int) (200 * dd);
+            vv.setSystemGestureExclusionRects(java.util.Collections.singletonList(new android.graphics.Rect(0, Math.max(0, (hh - exx) / 2), (int) (40 * dd), Math.min(hh, (hh + exx) / 2))));
         });
         startForegroundService(new Intent(this, KeepService.class));
         String url = getIntent().getStringExtra("url");

@@ -91,7 +91,7 @@
   // marca a aba atual em todos os menus
   let curTab = 'main';
   const mark = (t) => {
-    curTab = t; lockRec();
+    curTab = t; lockRec(); document.body.classList.toggle('onMain', t === 'main');
     document.querySelectorAll('#side .si,#bnav button[data-t]').forEach((b) => b.classList.toggle('sel', b.dataset.t === t));
     const more = bnav.querySelector('[data-menu]'); more.classList.toggle('sel', !primary.includes(t));
     window.scrollTo({ top: 0 });
@@ -152,6 +152,9 @@
     open(s0.open ? !(s0.dx < -s0.w * 0.3 || (fast && s0.dx < 0)) : (s0.dx > s0.w * 0.3 || (fast && s0.dx > 0)));
   });
   addEventListener('touchcancel', () => { if (!sw) return; sw = null; side.style.transition = side.style.transform = ''; $('sideBg').style.transition = $('sideBg').style.opacity = ''; document.body.classList.remove('sideDrag'); });
+
+  // tocar na pílula do timecode volta para o Status (onde fica o REC)
+  rb.addEventListener('click', (e) => { if (!e.target.closest('#mkBtn')) go('main'); }); rb.style.cursor = 'pointer';
 
   const dh = () => document.documentElement.style.setProperty('--dockH', dock.offsetHeight + 'px');
   addEventListener('resize', dh); dh(); setTimeout(dh, 300);

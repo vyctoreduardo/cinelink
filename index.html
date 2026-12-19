@@ -804,6 +804,8 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   html.pro .tcgrid #tcAll .hd,html.pro .tcgrid #tcAll small{color:inherit!important;opacity:.7}
   html.pro .tcgrid #tcAll div.rec small,html.pro .tcgrid #tcAll div.rec .st{color:inherit!important;opacity:1}
   html.pro .tcgrid #tcAll .st{font:800 12.5px var(--ui)}
+  /* REC só na tela Status (pedido dele): nos outros menus some da barra, não tem como cortar sem querer */
+  body:not(.onMain) #bnav #rec{display:none}
   /* REC travado fora do Status: segurar para parar */
   html.pro #rec.on.lock::after{animation:none;border:2px dashed rgba(255,255,255,.5);inset:-6px}
   html.pro #rec.on.lock.holding::after{border:3px solid #fff;animation:holdFill .9s linear forwards}

@@ -2022,7 +2022,7 @@
     });
     saveMarks();
     navigator.vibrate?.(40); const b = $('mkBtn'); if (b) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
-    toast(`⚑ ${out[0].name} · ${out.map((m) => `${m.cam} ${m.tc}`).join(' · ')}`);
+    if (!opt.quiet) toast(`⚑ ${out[0].name} · ${out.map((m) => `${m.cam} ${m.tc}`).join(' · ')}`);
     log('⚑', `marcação: ${out.map((m) => `${m.cam} ${m.tc}`).join(', ')}`);
     return out;
   }
@@ -2078,7 +2078,28 @@
     $('mkClear').onclick = () => { const l = mkSel(); if (!l.length || !confirm(`Apagar ${l.length} marcação(ões)?`)) return; const ids = new Set(l.map((m) => m.id)); marks = marks.filter((m) => !ids.has(m.id)); saveMarks(); bridgeSend({ type: 'markDel', ids: [...ids] }); };
     const drawDays = () => { const days = [...new Set(marks.map((m) => m.date))].sort().reverse(), cur = $('mkDay').value; $('mkDay').innerHTML = `<option value="">Hoje</option>` + days.filter((d) => d !== isoDate(new Date())).map((d) => `<option value="${d}">${d.split('-').reverse().join('/')}</option>`).join('') + '<option value="all">Todos os dias</option>'; $('mkDay').value = [...$('mkDay').options].some((o) => o.value === cur) ? cur : ''; };
     $('mkDay').onfocus = drawDays; drawDays();
-    $('mkBtn').onclick = (e) => { e.stopPropagation(); addMark(); };
+    // Marcar: o timecode é pego NO TOQUE; depois escolhe o tipo (3 prontos + escrever). Sem escolher em 5 s, fica "Marcação".
+    const MK_TYPES = [['Destaque', 'Green', '★'], ['Problema', 'Red', '✕'], ['Corte', 'Blue', '✂']];
+    const pop = document.createElement('div'); pop.id = 'mkPop'; pop.hidden = true;
+    pop.innerHTML = MK_TYPES.map(([n, c, ic], i) => `<button data-i="${i}" style="--mc:${(MK_COLORS.find((x) => x[0] === c) || MK_COLORS[0])[2]}"><span>${ic}</span>${n}</button>`).join('') + '<button data-w style="--mc:#a26bff"><span>✎</span>Escrever</button><form id="mkForm" hidden><input id="mkTxt" class="txt" maxlength="80" placeholder="O que aconteceu?" autocomplete="off"><button class="pri">OK</button></form><small id="mkPopTc"></small>';
+    $('dock').prepend(pop);
+    let cur = null, popT = 0;
+    const closePop = () => { pop.hidden = true; $('mkForm').hidden = true; cur = null; clearTimeout(popT); };
+    const setCur = (patch) => { if (!cur) return; for (const m of marks) if (cur.includes(m.id)) { Object.assign(m, patch); bridgeSend({ type: 'markUpd', m: { id: m.id, ...patch } }); } saveMarks(); };
+    const armClose = (ms) => { clearTimeout(popT); popT = setTimeout(closePop, ms); };
+    pop.addEventListener('click', (e) => {
+      e.stopPropagation(); const b = e.target.closest('button'); if (!b || b.closest('form')) return;
+      if (b.dataset.w !== undefined) { clearTimeout(popT); $('mkForm').hidden = false; $('mkTxt').value = ''; $('mkTxt').focus(); return; }
+      const [n, c] = MK_TYPES[+b.dataset.i]; setCur({ name: n, color: c }); navigator.vibrate?.(30); toast(`⚑ ${n} · ${$('mkPopTc').textContent}`); closePop();
+    });
+    $('mkForm').onsubmit = (e) => { e.preventDefault(); const t = $('mkTxt').value.trim(); if (t) { setCur({ name: t, color: 'Purple', note: t }); toast(`⚑ ${t} · ${$('mkPopTc').textContent}`); } closePop(); };
+    $('mkTxt').addEventListener('blur', () => armClose(6000));
+    document.addEventListener('pointerdown', (e) => { if (!pop.hidden && !e.target.closest('#mkPop,#mkBtn')) closePop(); });
+    $('mkBtn').onclick = (e) => {
+      e.stopPropagation(); const out = addMark(undefined, { quiet: true }); if (!out.length) return;
+      cur = out.map((m) => m.id); $('mkPopTc').textContent = out.map((m) => `${m.cam} ${m.tc}`).join(' · ');
+      pop.hidden = false; $('mkForm').hidden = true; armClose(5000);
+    };
     drawMarks();
   }
   // ---------- Resumo do dia (por câmera) ----------

@@ -820,6 +820,14 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   #mkBtn:active{transform:scale(.94)}
   #mkBtn.pop{animation:mkPop .35s cubic-bezier(.2,.8,.2,1)}
   @keyframes mkPop{40%{transform:scale(1.18)}}
+  #mkPop{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% + 6px);width:min(94vw,420px);display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:10px;border-radius:26px;background:rgba(26,26,29,.98);box-shadow:0 14px 36px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.06);z-index:2;animation:mkIn .18s cubic-bezier(.2,.8,.2,1);pointer-events:auto}
+  #mkPop[hidden]{display:none}
+  @keyframes mkIn{from{opacity:0;transform:translate(-50%,8px)}}
+  #mkPop>button{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 4px;min-height:0;height:auto;border:0;border-radius:18px;background:rgba(255,255,255,.06);color:#fff;font:700 12.5px var(--ui);box-shadow:none}
+  #mkPop>button span{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--mc);color:#000;font:800 16px var(--ui)}
+  #mkPop>button:active{transform:scale(.94)}
+  #mkForm{grid-column:1/-1;display:flex;gap:8px} #mkForm[hidden]{display:none} #mkForm input{flex:1;min-width:0}
+  #mkPopTc{grid-column:1/-1;text-align:center;color:rgba(255,255,255,.55);font:700 11.5px var(--ui);font-variant-numeric:tabular-nums}
   .mkList{display:grid;gap:8px}
   .mkList .mk{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center;padding:10px 12px;border-radius:16px;background:var(--blk)}
   .mkList .mk i{width:12px;height:12px;border-radius:50%;grid-row:1/3}
@@ -1219,7 +1227,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   <section id="t-reclog">
     <div class="card" id="mkCard">
       <h2>Marcações para o DaVinci <span class="hint" id="mkCount" style="margin:0"></span></h2>
-      <p class="hint">Durante o REC, toque em <b>Marcar</b> na pílula do timecode (embaixo), aperte <b>F</b> no teclado ou use o botão do Stream Deck. Cada marcação guarda o timecode da câmera naquele instante e, no DaVinci, vira um marcador no quadro certo do clipe.</p>
+      <p class="hint">Durante o REC, toque em <b>Marcar</b> na pílula do timecode (embaixo) e escolha <b>Destaque</b> (verde), <b>Problema</b> (vermelho), <b>Corte</b> (azul) ou <b>Escrever</b> (roxo, com o seu texto). Também dá com a tecla <b>F</b> ou o botão do Stream Deck. O timecode é pego no instante do toque em Marcar (antes de escolher o tipo) e, no DaVinci, vira um marcador com essa cor e esse nome no quadro certo do clipe.</p>
       <div class="row"><label>Cor da próxima</label><div class="mkCols" id="mkCols"></div></div>
       <div class="mkList" id="mkList"></div>
       <div class="row" style="margin-top:10px"><label>Exportar</label><select id="mkDay" class="sel"></select></div>

@@ -1138,7 +1138,7 @@
     const ws = new WebSocket(`${proto}://${host}/atem`); atem.ws = ws;
     ws.onopen = () => { shareCams(); bridgeSend({ type: 'ctxAsk' }); publishSoon(0); if (localStorage.getItem('gsKeyUser') === '1') setTimeout(() => bridgeSend({ type: 'ctx', sheetUrl: localStorage.getItem('sheetUrl') || '', gsKey: localStorage.getItem('gsKey') || '' }), 1500); };
     $('atemStatus').textContent = 'conectando à ponte…';
-    ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') T.atemBus.deliver(d); if (d.type === 'remote') onRemoteList(d.cams || []); if (d.type === 'rupd') { const c = state.cams.find((x) => x.kind === 'Remoto' && x.rid === d.id); if (c) c.onUpdate(d.k, d.v); } if (d.type === 'rcmd') onRemoteCmd(d); if (d.type === 'companion') onCompanion(d); if (d.type === 'ctx') applyCtx(d); if (d.type === 'aviso') onAviso(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };
+    ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') T.atemBus.deliver(d); if (d.type === 'remote') onRemoteList(d.cams || []); if (d.type === 'rupd') { const c = state.cams.find((x) => x.kind === 'Remoto' && x.rid === d.id); if (c) c.onUpdate(d.k, d.v); } if (d.type === 'rcmd') onRemoteCmd(d); if (d.type === 'companion') onCompanion(d); if (d.type === 'ctx') applyCtx(d); if (d.type === 'aviso') onAviso(d); if (/^marks?$|^markUpd$|^markDel$/.test(d.type)) onMarkMsg(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };
     ws.onclose = () => { if (atem.ws !== ws) return; state.cams.filter((c) => c.kind === 'Remoto').forEach((c) => c.close()); atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
   }
   $('bridgeBtn').onclick = connectBridge;
@@ -1609,7 +1609,7 @@
   document.querySelectorAll('#hud [data-go]:not([data-sheet])').forEach((b) => b.onclick = () => goTab(b.dataset.go));
   // Status detalhado da câmera selecionada
   function drawStatus(c) {
-    const box = $('statusOne'); if (!c) { if (box.innerHTML) box.innerHTML = ''; return; }
+    const box = $('statusOne'); if (!c) { if (box._h !== '') { box._h = ''; box.innerHTML = ''; } return; }
     const st = c.state || {}, rec = !!st.recording, now = Date.now(), t = [];
     const add = (k, v, cls = '', wide = false) => t.push(`<div class="${cls}${wide ? ' wide' : ''}"><i data-k="${k}"></i><small>${k}</small><b>${v}</b></div>`);
     add('Câmera', `${camLbl(c)} · ${c.kind}${c.model ? ' · ' + c.model : ''}`, '', true);
@@ -1638,7 +1638,7 @@
     add('Clipe', st.clipName || '—');
     const la = [...atts].reverse().find((a) => a.cam === camLbl(c));
     add('Último REC', la ? `REC ${la.n} · ${la.t} · ${la.status}${la.dur ? ' · ' + la.dur : ''}` : '—', la && /TRAV|NÃO|PAROU/.test(la.status) ? 'bad' : la ? 'ok' : '', true);
-    const html = t.join(''); if (box.innerHTML !== html) box.innerHTML = html;
+    const html = t.join(''); if (box._h !== html) { box._h = html; box.innerHTML = html; }
   }
   // cartão e tempo restante (rede): atualiza a cada 10 s
   setInterval(() => { for (const c of state.cams) if (c.kind === 'Rede' || c.kind === 'Demo') c.do('mediaList')?.catch?.(() => {}); }, 10000);
@@ -1750,10 +1750,10 @@
     document.querySelector('#hud .tcc').style.display = many ? 'none' : ''; $('tcOne').style.display = many ? 'none' : ''; $('tcAll').style.display = many ? '' : 'none';
     if (many) {
       const html = '<div class="row3 hd"><span>CÂMERA</span><span class="st">REC</span><span>TIMECODE</span></div>' + state.cams.map((x) => { const r = !!x.state?.recording; const cs = x.alarm || x.noCard ? ' · ⚠ cartão' : Array.isArray(x.state?.cards) ? (x.state.cards.length ? ' · 💾 ' + (x.state.cards[0].rem != null ? Math.floor(x.state.cards[0].rem / 60) + ' min' : 'ok') : ' · ⚠ sem cartão') : x.state?.media?.slots?.length ? ' · 💾 ' + (MEDIA[x.state.media.slots[0]] || 'ok') : ''; return `<div class="row3 ${r ? 'rec' : ''}"><small>${camLbl(x).toUpperCase()}${cs}</small><span class="st">${r ? '● REC ' + (x.recStart ? hms(Math.floor((Date.now() - x.recStart.t) / 1000)) : '') : x.alarm ? '⚠ ' + x.alarm : '■ parada'}</span><span>${x.state?.timecode || '--:--:--:--'}</span></div>`; }).join('');
-      if ($('tcAll').innerHTML !== html) $('tcAll').innerHTML = html;
+      if ($('tcAll')._h !== html) { $('tcAll')._h = html; $('tcAll').innerHTML = html; }
     }
     for (const id of ['clipBox', 'statusOne', 'recWho']) $(id).style.display = many ? 'none' : '';
-    if (!many) drawStatus(c);
+    if (!many && $('t-main').classList.contains('act')) drawStatus(c);
     $('hIso').textContent = $('sIso').textContent; $('hIsoLbl').textContent = $('sIsoLbl').textContent.toUpperCase();
     $('hWb').textContent = $('sWb').textContent;
     $('hTint').textContent = $('vWbT').textContent;
@@ -1764,8 +1764,9 @@
   setInterval(() => { if (!document.hidden) syncHud(); }, 150);
   // Hora do dia, duração do clipe e quem está gravando
   const hms = (sec) => [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((x) => String(x).padStart(2, '0')).join(':');
+  const mainSec = $('t-main');
   setInterval(() => {
-    if (document.hidden) return;
+    if (document.hidden || !mainSec.classList.contains('act')) return; // só a tela Status mostra isso
     const now = new Date(), fr = Math.round(parseFloat(viewCam()?.state?.fps || 24)) || 24;
     $('tod').textContent = [now.getHours(), now.getMinutes(), now.getSeconds(), Math.floor(now.getMilliseconds() / 1000 * fr)].map((x) => String(x).padStart(2, '0')).join(':');
     const c = viewCam(); $('clipDur').textContent = c?.recStart ? hms(Math.floor((Date.now() - c.recStart.t) / 1000)) : '--:--:--';
@@ -1774,7 +1775,7 @@
   }, 40);
   // Destaque rápido quando um valor da barra muda
   const hudLast = {};
-  setInterval(() => { if (document.hidden) return; document.querySelectorAll('#hud b').forEach((b) => { if (b.id === 'hTc') return; const v = b.textContent; if (hudLast[b.id] !== undefined && hudLast[b.id] !== v) { b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); } hudLast[b.id] = v; }); }, 160);
+  setInterval(() => { if (document.hidden || document.documentElement.classList.contains('pro')) return; document.querySelectorAll('#hud b').forEach((b) => { if (b.id === 'hTc') return; const v = b.textContent; if (hudLast[b.id] !== undefined && hudLast[b.id] !== v) { b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); } hudLast[b.id] = v; }); }, 160);
   // Efeito de toque nos botões
   document.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -1842,6 +1843,7 @@
         if (!n) return reply(false, 'nenhum REC registrado ainda para essa câmera'); saveLog(); drawLog(); break;
       }
       case 'projeto': setProject(m.valor); break;
+      case 'marcar': addMark(cams.filter((c) => c.state?.recording).length ? cams.filter((c) => c.state?.recording) : cams, { color: MK_COLORS.some((c) => c[0] === m.tipo) ? m.tipo : undefined, note: m.valor ? String(m.valor) : '' }); break;
       case 'selecionar': { const t = remoteTargets(m.cam); selectCam(String(m.cam).toLowerCase() === 'todas' || t.length !== 1 ? 'all' : t[0]); break; }
       default: return reply(false, `ação desconhecida: ${a}`);
     }
@@ -1983,12 +1985,102 @@
       toast(n === 0 ? 'Todas as câmeras' : camLbl(state.cams[n - 1]));
     } else if (k === 'm') $('muteBtn').click();
     else if (k === 's') goTab('main');
+    else if (k === 'f') addMark();
     else if (k === 'b') {
       const cams = targets(); let n = 0;
       for (const c of cams) { const ev = [...recLog].reverse().find((x) => x.camName === c.name); if (ev) { ev.goodTake = ev.goodTake === 'Sim' ? '' : 'Sim'; sendLive(ev); n++; toast(`${camLbl(c)}: take ${ev.take || ''} ${ev.goodTake ? 'marcado como BOM ★' : 'desmarcado'}`); } }
       if (n) { saveLog(); drawLog(); } else toast('Nenhum REC registrado ainda para marcar.');
     }
   });
+  // ---------- Marcações ao vivo para o DaVinci Resolve ----------
+  // Cada toque em "Marcar" guarda o timecode da câmera naquele instante (estimado entre as atualizações do Bluetooth).
+  // Exporta como script do Resolve (marcador no quadro certo de cada clipe), EDL de marcadores ou CSV.
+  // Com a ponte ligada, cada marcação vai na hora para a ponte (o script do Resolve lê de lá em tempo real).
+  const MK_COLORS = [['Blue', 'Azul', '#3d7bff'], ['Red', 'Vermelho', '#ff3b47'], ['Green', 'Verde', '#37c871'], ['Yellow', 'Amarelo', '#f5d33d'], ['Purple', 'Roxo', '#a26bff'], ['Cyan', 'Ciano', '#2ec9e6']];
+  let marks = (() => { try { return JSON.parse(localStorage.getItem('recMarks') || '[]'); } catch { return []; } })();
+  let mkColor = localStorage.getItem('mkColor') || 'Blue';
+  const saveMarks = () => { marks = marks.slice(-1000); localStorage.setItem('recMarks', JSON.stringify(marks)); drawMarks(); };
+  const tcParse = (tc, fps) => { const m = /^(\d+)[:;.](\d+)[:;.](\d+)[:;.](\d+)$/.exec(String(tc || '').trim()); return m ? ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * fps + +m[4] : null; };
+  const tcFmt = (f, fps) => [Math.floor(f / (3600 * fps)) % 24, Math.floor(f / (60 * fps)) % 60, Math.floor(f / fps) % 60, f % fps].map((x) => String(x).padStart(2, '0')).join(':');
+  function tcNow(c) {
+    const st = c.state || {}, fps = Math.round(parseFloat(st.fps || 24)) || 24, f = tcParse(st.timecode, fps);
+    if (f == null) return { tc: st.timecode || '', fps };
+    // a câmera manda o TC de tempos em tempos: soma o tempo desde a última mudança (até 2 s)
+    const dt = st.recording && c.tcSeen?.v === st.timecode ? Math.min(2000, Date.now() - c.tcSeen.t) : 0;
+    return { tc: tcFmt(f + Math.floor(dt / 1000 * fps), fps), fps };
+  }
+  const camIdOf = (c) => { const id = String(slateOf(c).camera || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return id || camLbl(c).replace(/^C[AÂ]M\s*/i, '').replace(/[^A-Z0-9]/gi, '').toUpperCase(); };
+  function addMark(cams, opt = {}) {
+    if (!cams) { const rec = state.cams.filter((c) => c.state?.recording); cams = state.target === 'all' ? (rec.length ? rec : state.cams) : [state.target]; }
+    cams = [...new Set(cams)].filter(Boolean);
+    if (!cams.length) { toast('Conecte uma câmera para marcar.', true); return []; }
+    const now = new Date(), n0 = new Set(marks.filter((m) => m.date === isoDate(now)).map((m) => m.at)).size, out = [];
+    cams.forEach((c, i) => {
+      const { tc, fps } = tcNow(c), sl = slateOf(c), id = camIdOf(c);
+      const m = { id: `${now.getTime()}-${i}-${Math.random().toString(36).slice(2, 6)}`, at: now.getTime(), date: isoDate(now), time: hhmmss(now), cam: camLbl(c), camId: id, prefix: id ? id + String(sl.reel ?? 1).padStart(3, '0') : '', tc, fps, rec: c.curAtt?.n || 0, recording: !!c.state?.recording, color: opt.color || mkColor, name: opt.name || `Marcação ${n0 + 1}`, note: opt.note || '', project: activeProject(), part: activePart() };
+      marks.push(m); out.push(m); bridgeSend({ type: 'mark', m });
+    });
+    saveMarks();
+    navigator.vibrate?.(40); const b = $('mkBtn'); if (b) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+    toast(`⚑ ${out[0].name} · ${out.map((m) => `${m.cam} ${m.tc}`).join(' · ')}`);
+    log('⚑', `marcação: ${out.map((m) => `${m.cam} ${m.tc}`).join(', ')}`);
+    return out;
+  }
+  window.__addMark = () => addMark();
+  function onMarkMsg(d) {
+    if (d.type === 'mark' && d.m?.id && !marks.some((x) => x.id === d.m.id)) { marks.push(d.m); marks.sort((a, b) => a.at - b.at); saveMarks(); }
+    else if (d.type === 'markUpd' && d.m?.id) { const i = marks.findIndex((x) => x.id === d.m.id); if (i >= 0) { marks[i] = { ...marks[i], ...d.m }; saveMarks(); } }
+    else if (d.type === 'markDel') { const ids = new Set(d.ids || [d.id]); const n = marks.length; marks = marks.filter((x) => !ids.has(x.id)); if (marks.length !== n) saveMarks(); }
+    else if (d.type === 'marks' && Array.isArray(d.list)) { let ch = false; for (const m of d.list) if (m?.id && !marks.some((x) => x.id === m.id)) { marks.push(m); ch = true; } if (ch) { marks.sort((a, b) => a.at - b.at); saveMarks(); } for (const m of marks) if (!d.list.some((x) => x.id === m.id)) bridgeSend({ type: 'mark', m }); }
+  }
+  const escH = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function drawMarks() {
+    const list = $('mkList'); if (!list) return;
+    const today = isoDate(new Date()), td = marks.filter((m) => m.date === today);
+    $('mkCount').textContent = marks.length ? `· ${td.length} hoje${marks.length > td.length ? ` · ${marks.length} no total` : ''}` : '';
+    const col = (k) => (MK_COLORS.find((c) => c[0] === k) || MK_COLORS[0])[2];
+    const html = marks.length ? marks.slice().reverse().slice(0, 60).map((m) => `<div class="mk" data-id="${escH(m.id)}"><i style="background:${col(m.color)}"></i><b>${escH(m.cam)} · ${escH(m.tc || '--:--:--:--')}</b><button class="x" title="Apagar">✕</button><small>${escH(m.name)} · ${m.date === today ? '' : escH(m.date.split('-').reverse().join('/')) + ' '}${escH(m.time)}${m.rec ? ' · REC ' + m.rec : ''}${m.recording ? '' : ' · fora do REC'}</small><input class="txt" maxlength="120" placeholder="Observação (vai para o marcador)" value="${escH(m.note)}"></div>`).join('') : '<p class="hint">Nenhuma marcação ainda. Durante o REC, toque em <b>Marcar</b> na pílula do timecode, embaixo.</p>';
+    if (list._h !== html) { list._h = html; list.innerHTML = html; }
+    $('mkCols').innerHTML = MK_COLORS.map(([k, n, h]) => `<button data-c="${k}" title="${n}" aria-label="${n}" class="${k === mkColor ? 'sel' : ''}" style="background:${h}"></button>`).join('');
+  }
+  if ($('mkList')) {
+    $('mkCols').onclick = (e) => { const b = e.target.closest('[data-c]'); if (!b) return; mkColor = b.dataset.c; localStorage.setItem('mkColor', mkColor); drawMarks(); };
+    $('mkList').addEventListener('click', (e) => { const x = e.target.closest('.x'); if (!x) return; const id = x.closest('.mk').dataset.id; marks = marks.filter((m) => m.id !== id); saveMarks(); bridgeSend({ type: 'markDel', id }); });
+    $('mkList').addEventListener('change', (e) => { const inp = e.target.closest('input'); if (!inp) return; const m = marks.find((x) => x.id === inp.closest('.mk').dataset.id); if (!m) return; m.note = inp.value.trim(); localStorage.setItem('recMarks', JSON.stringify(marks)); bridgeSend({ type: 'markUpd', m: { id: m.id, note: m.note } }); });
+    const mkSel = () => { const d = $('mkDay').value; return d === 'all' ? marks : marks.filter((m) => m.date === (d || isoDate(new Date()))); };
+    const save = (name, txt, type) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+    const stamp = () => ($('mkDay').value === 'all' ? 'todas' : $('mkDay').value || isoDate(new Date()));
+    const needSome = () => { const l = mkSel(); if (!l.length) toast('Nenhuma marcação nesse dia.', true); return l; };
+    $('mkPy').onclick = async () => {
+      const l = needSome(); if (!l.length) return;
+      try {
+        const tpl = await (await fetch('davinci/VMSLink-Marcacoes.py', { cache: 'no-store' })).text();
+        let py = tpl.replace('__MARCAS__', JSON.stringify(l).replace(/"""/g, '\\"\\"\\"'));
+        const br = atem.ws?.readyState === 1 && atem.ws.url ? new URL(atem.ws.url).host : '';
+        if (br && !/^localhost|^127\./.test(br)) py = py.replace('"http://localhost:9911"', `"http://${br}"`);
+        save('VMSLink-Marcacoes.py', py, 'text/x-python');
+        toast(`Script do DaVinci baixado com ${l.length} marcação(ões).`);
+      } catch (e) { toast('Não consegui montar o script: ' + e.message, true); }
+    };
+    $('mkEdl').onclick = () => {
+      const l = needSome(); if (!l.length) return;
+      const fps = Math.round(l[0].fps || 24) || 24;
+      const col = (k) => 'ResolveColor' + (k || 'Blue');
+      const rows = l.map((m, i) => { const f = tcParse(m.tc, fps); if (f == null) return ''; const a = tcFmt(f, fps), b = tcFmt(f + 1, fps); return `${String(i + 1).padStart(3, '0')}  001      V     C        ${a} ${b} ${a} ${b}  \r\n |C:${col(m.color)} |M:${(m.cam + ' ' + m.name).replace(/\|/g, '/')} |D:1\r\n${m.note ? '* ' + m.note.replace(/[\r\n]/g, ' ') + '\r\n' : ''}`; }).filter(Boolean);
+      save(`VMSLink-marcacoes-${stamp()}.edl`, `TITLE: VMSLink Marcacoes ${stamp()}\r\nFCM: NON-DROP FRAME\r\n\r\n` + rows.join('\r\n'), 'text/plain');
+    };
+    $('mkCsv').onclick = () => {
+      const l = needSome(); if (!l.length) return;
+      const q = (v) => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+      const H = [['date', 'Data'], ['time', 'Hora'], ['cam', 'Câmera'], ['camId', 'Câmera ID'], ['prefix', 'Prefixo do arquivo'], ['tc', 'Timecode'], ['fps', 'FPS'], ['rec', 'REC'], ['name', 'Nome'], ['color', 'Cor'], ['note', 'Observação'], ['project', 'Projeto'], ['part', 'Participante'], ['id', 'ID']];
+      save(`VMSLink-marcacoes-${stamp()}.csv`, '\ufeff' + [H.map((h) => h[1]).join(';'), ...l.map((m) => H.map(([k]) => q(m[k])).join(';'))].join('\r\n'), 'text/csv;charset=utf-8');
+    };
+    $('mkClear').onclick = () => { const l = mkSel(); if (!l.length || !confirm(`Apagar ${l.length} marcação(ões)?`)) return; const ids = new Set(l.map((m) => m.id)); marks = marks.filter((m) => !ids.has(m.id)); saveMarks(); bridgeSend({ type: 'markDel', ids: [...ids] }); };
+    const drawDays = () => { const days = [...new Set(marks.map((m) => m.date))].sort().reverse(), cur = $('mkDay').value; $('mkDay').innerHTML = `<option value="">Hoje</option>` + days.filter((d) => d !== isoDate(new Date())).map((d) => `<option value="${d}">${d.split('-').reverse().join('/')}</option>`).join('') + '<option value="all">Todos os dias</option>'; $('mkDay').value = [...$('mkDay').options].some((o) => o.value === cur) ? cur : ''; };
+    $('mkDay').onfocus = drawDays; drawDays();
+    $('mkBtn').onclick = (e) => { e.stopPropagation(); addMark(); };
+    drawMarks();
+  }
   // ---------- Resumo do dia (por câmera) ----------
   const secOf = (d) => { const m = /^(\d+):(\d+):(\d+)$/.exec(d || ''); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : 0; };
   const hm = (s) => s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor(s / 60) % 60).padStart(2, '0')} min` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;

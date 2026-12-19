@@ -654,7 +654,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   html.pro .tcgrid{background:var(--hero);border-radius:30px;padding:20px 18px 16px;gap:0;grid-template-columns:1fr 1fr;color:#0b0b0b;position:relative;overflow:hidden;box-shadow:0 18px 40px rgba(127,227,208,.12)}
   html.pro .tcgrid::after{content:"";position:absolute;right:-30px;top:-40px;width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.18)}
   html.pro .tcgrid::before{content:"";position:absolute;right:40px;top:-70px;width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.12)}
-  html.pro #t-main .card:has(#recWho .on) .tcgrid{background:var(--heroRec);color:#fff;box-shadow:0 18px 40px rgba(255,59,107,.25)}
+  html.pro body.recOn #t-main .card .tcgrid{background:var(--heroRec);color:#fff;box-shadow:0 18px 40px rgba(255,59,107,.25)}
   html.pro .tcgrid .tcbox{background:transparent!important;padding:0;position:relative;z-index:1}
   html.pro .tcgrid .tcbox small{color:inherit;opacity:.62;font:700 12.5px var(--ui)}
   html.pro .tcgrid .tcbox b{color:inherit}
@@ -745,8 +745,8 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   html.pro.lt .tcgrid{background:linear-gradient(150deg,rgba(255,255,255,.95),rgba(255,255,255,.6) 50%,rgba(255,255,255,.8));color:#0b0b0b;box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(0,0,0,.05),0 16px 36px rgba(0,0,0,.08)}
   html.pro .heroCam{background:rgba(255,255,255,.14);color:var(--fg);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
   html.pro.lt .heroCam{background:rgba(0,0,0,.06);color:#0b0b0b}
-  html.pro #t-main .card:has(#recWho .on) .tcgrid{background:radial-gradient(120% 90% at 0% 0%,rgba(255,255,255,.28),transparent 55%),linear-gradient(140deg,#ff6b6b 0%,#ff2d4a 45%,#d4103a 80%,#a8082f 100%);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 0 1px rgba(255,120,130,.35),0 22px 50px rgba(255,40,70,.38)}
-  html.pro #t-main .card:has(#recWho .on) .tcgrid::after{background:radial-gradient(closest-side,rgba(255,255,255,.18),transparent);animation:heroGlow 2.4s ease-in-out infinite}
+  html.pro body.recOn #t-main .card .tcgrid{background:radial-gradient(120% 90% at 0% 0%,rgba(255,255,255,.28),transparent 55%),linear-gradient(140deg,#ff6b6b 0%,#ff2d4a 45%,#d4103a 80%,#a8082f 100%);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 0 1px rgba(255,120,130,.35),0 22px 50px rgba(255,40,70,.38)}
+  html.pro body.recOn #t-main .card .tcgrid::after{background:radial-gradient(closest-side,rgba(255,255,255,.18),transparent);animation:heroGlow 2.4s ease-in-out infinite}
   @keyframes heroGlow{50%{opacity:.35}}
   /* chip de usuário: logo + nome numa pílula */
   .uPill{display:flex;align-items:center;gap:8px;padding:4px 14px 4px 4px;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.04));box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 0 0 1px rgba(255,255,255,.05);flex:none}
@@ -778,10 +778,56 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   @media (max-width:400px){.uPill h1{display:none} .uPill{padding:4px} html.pro .hbtn{width:38px;height:38px} html.pro #menuBtn{width:38px;height:38px}}
   .heroCam{position:absolute;right:18px;top:18px;z-index:1;font:800 13px var(--ui);letter-spacing:.5px;padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.35);color:#0b0b0b}
   .heroCam:empty{display:none}
-  html.pro #t-main .card:has(#recWho .on) .heroCam{background:rgba(255,255,255,.25);color:#fff}
+  html.pro body.recOn #t-main .card .heroCam{background:rgba(255,255,255,.25);color:#fff}
   html.pro .card h2:has(.seeAll){display:flex;justify-content:space-between;align-items:baseline}
   html.pro .seeAll{background:none!important;background-image:none!important;box-shadow:none!important;padding:0;color:var(--acc)!important;font:700 13.5px var(--ui)}
   html.pro.lt .seeAll{color:#6b7a00!important}
+</style>
+<style id="perfCss">
+  /* v97 · leve no celular: o desfoque ao vivo (backdrop-filter) e as animações em cima dele redesenhavam a tela o tempo todo (aquecia e travava) */
+  html.pro header,html.pro #camBar,html.pro #hud,#bnav,.dtcRow,html.pro .tcgrid,html.pro #toast,html.pro dialog::backdrop{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  html.pro header{background:rgba(0,0,0,.94)} html.pro.lt header{background:rgba(237,237,234,.97)}
+  html.pro #camBar,html.pro #hud{background:#000} html.pro.lt #camBar,html.pro.lt #hud{background:#ededea}
+  #bnav{background:rgba(26,26,29,.97)!important} html.pro.lt #bnav{background:rgba(18,18,20,.97)!important}
+  .dtcRow{background:rgba(26,26,29,.97)}
+  html.pro .tcgrid{background:linear-gradient(150deg,#2a2a2e,#151517 45%,#1f1f23)}
+  html.pro.lt .tcgrid{background:linear-gradient(150deg,#fff,#f3f3f0 50%,#fafaf8)}
+  /* fundo com brilho fixo numa camada só (antes: background-attachment:fixed, que repinta a cada rolagem) */
+  html.pro body,html.pro.lt body{background:var(--bg);background-attachment:scroll}
+  html.pro body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(90vmax 60vmax at 10% -10%,rgba(214,246,106,.07),transparent 60%),radial-gradient(80vmax 60vmax at 110% 30%,rgba(150,140,255,.07),transparent 60%)}
+  html.pro.lt body::before{background:radial-gradient(90vmax 60vmax at 10% -10%,rgba(214,246,106,.25),transparent 60%),radial-gradient(80vmax 60vmax at 110% 30%,rgba(150,140,255,.15),transparent 60%)}
+  body.recOn #t-main .card .tcgrid::after{animation:none}
+  /* timecode parado no lugar: todos os números com a mesma largura (o "font:" de outras regras desligava isso) */
+  html.pro #tc,html.pro #tod,html.pro #clipDur,html.pro #hTc,html.pro #dTc,html.pro #tcAll,html.pro #tcAll *,html.pro #hud b,html.pro .mkList b{font-variant-numeric:tabular-nums!important;font-feature-settings:"tnum" 1!important}
+  html.pro #tcAll .row3>span:last-child{text-align:right;min-width:9.2ch}
+  /* "Todas" no cartão: texto legível (antes vermelho sobre vermelho) */
+  html.pro .tcgrid #tcAll .hd,html.pro .tcgrid #tcAll small{color:inherit!important;opacity:.7}
+  html.pro .tcgrid #tcAll div.rec small,html.pro .tcgrid #tcAll div.rec .st{color:inherit!important;opacity:1}
+  html.pro .tcgrid #tcAll .st{font:800 12.5px var(--ui)}
+  /* REC travado fora do Status: segurar para parar */
+  html.pro #rec.on.lock::after{animation:none;border:2px dashed rgba(255,255,255,.5);inset:-6px}
+  html.pro #rec.on.lock.holding::after{border:3px solid #fff;animation:holdFill .9s linear forwards}
+  @keyframes holdFill{from{transform:scale(1.3);opacity:.15}to{transform:scale(1);opacity:1}}
+  html.pro #rec.holding{transform:scale(.93);transition:transform .9s linear}
+  .dtcRow.hint small{color:#fff!important;opacity:1}
+  /* botão de marcação (DaVinci) na pílula do timecode */
+  .dtcRow{display:flex;gap:10px}
+  #mkBtn{display:none;align-items:center;gap:6px;border:0;border-radius:999px;padding:6px 12px;margin:-3px -10px -3px 2px;background:var(--acc);color:var(--accTx);font:800 12.5px var(--ui);box-shadow:none;min-height:0;height:auto}
+  #mkBtn svg{width:15px;height:15px}
+  .dtcRow.on #mkBtn{display:inline-flex}
+  #mkBtn:active{transform:scale(.94)}
+  #mkBtn.pop{animation:mkPop .35s cubic-bezier(.2,.8,.2,1)}
+  @keyframes mkPop{40%{transform:scale(1.18)}}
+  .mkList{display:grid;gap:8px}
+  .mkList .mk{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center;padding:10px 12px;border-radius:16px;background:var(--blk)}
+  .mkList .mk i{width:12px;height:12px;border-radius:50%;grid-row:1/3}
+  .mkList .mk b{font:800 15px var(--ui)}
+  .mkList .mk small{color:var(--mut);font:600 12px var(--ui)}
+  .mkList .mk input{grid-column:2/4;min-width:0}
+  .mkList .mk .x{padding:4px 10px;min-height:0;border-radius:999px}
+  .mkCols{display:flex;gap:8px;flex-wrap:wrap}
+  .mkCols button{width:30px;height:30px;min-height:0;padding:0;border-radius:50%;border:2px solid transparent}
+  .mkCols button.sel{border-color:var(--fg)}
 </style>
 </head>
 <body>
@@ -789,7 +835,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   <button id="menuBtn" class="hbtn" aria-label="Menu" aria-expanded="false"></button>
   <div class="dot" id="dot"></div>
   <img src="icon.svg" alt="" class="hLogo">
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v96</small></h1>
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v97</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button id="healthBtn" class="hbtn ok" title="Verificação">✓ OK</button>
   <button id="muteBtn" class="hbtn" title="Silenciar alarmes sonoros e voz" aria-label="Silenciar"></button>
@@ -1169,6 +1215,23 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
 
   <!-- REGISTRO REC -->
   <section id="t-reclog">
+    <div class="card" id="mkCard">
+      <h2>Marcações para o DaVinci <span class="hint" id="mkCount" style="margin:0"></span></h2>
+      <p class="hint">Durante o REC, toque em <b>Marcar</b> na pílula do timecode (embaixo), aperte <b>F</b> no teclado ou use o botão do Stream Deck. Cada marcação guarda o timecode da câmera naquele instante e, no DaVinci, vira um marcador no quadro certo do clipe.</p>
+      <div class="row"><label>Cor da próxima</label><div class="mkCols" id="mkCols"></div></div>
+      <div class="mkList" id="mkList"></div>
+      <div class="row" style="margin-top:10px"><label>Exportar</label><select id="mkDay" class="sel"></select></div>
+      <div class="row"><button class="pri" id="mkPy">Script do DaVinci (.py)</button><button id="mkEdl">EDL de marcadores</button><button id="mkCsv">CSV</button><button id="mkClear">Limpar</button></div>
+      <details class="gsg"><summary>Como colocar no DaVinci Resolve</summary>
+        <ol>
+          <li><b>Script (recomendado):</b> baixe o <b>Script do DaVinci</b> uma vez e copie para a pasta de scripts do Resolve. No Mac: <code>~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Scripts/Utility/</code>. No Windows: <code>%APPDATA%\Blackmagic Design\DaVinci Resolve\Support\Fusion\Scripts\Utility\</code>.</li>
+          <li>Importe os arquivos do dia no Media Pool e vá em <b>Workspace → Scripts → VMSLink-Marcacoes</b>. Cada marcação entra no clipe da câmera certa (prefixo A001, B001… e data no nome do arquivo), no quadro do timecode. Rodar de novo não duplica.</li>
+          <li><b>Tempo real:</b> com a ponte ligada no mesmo computador do Resolve, o script lê as marcações direto da ponte. Pode rodar de novo a qualquer momento, até no meio da gravação, que ele pega as novas.</li>
+          <li><b>EDL:</b> no Media Pool, clique com o botão direito na timeline → <b>Timelines → Import → Timeline Markers from EDL</b>. O EDL usa o timecode da câmera, então funciona numa timeline que começa no mesmo timecode do clipe.</li>
+        </ol>
+        <p class="hint">O Resolve precisa do Python 3 instalado no computador para rodar scripts. O timecode vem da câmera: deixe as câmeras sincronizadas (botão Sincronizar) e em Free Run para os clipes baterem entre si.</p>
+      </details>
+    </div>
     <div class="card">
       <h2>Projeto e pessoa</h2>
       <div class="row"><label>Agenda</label><select id="agSel" class="sel" style="flex:1"><option value="">— sem agenda —</option></select><button id="agReload" title="Recarregar agendas">↻</button></div>
@@ -1344,12 +1407,12 @@ function gravar(d) {
   <!-- LOG -->
 </main>
 
-<div id="dock"><div class="dtcRow"><small id="dTcLbl">TIMECODE</small><b id="dTc">--:--:--:--</b></div><nav id="bnav" aria-label="Abas principais"></nav><button id="rec">● REC</button></div>
-<script src="ble-android.js?v=96"></script>
-<script src="protocol.js?v=96"></script>
-<script src="outputs.js?v=96"></script>
-<script src="transports.js?v=96"></script>
-<script src="app.js?v=96"></script>
-<script src="ui.js?v=96"></script>
+<div id="dock"><div class="dtcRow"><small id="dTcLbl">TIMECODE</small><b id="dTc">--:--:--:--</b><button id="mkBtn" aria-label="Marcar este momento (DaVinci)" title="Marcar (tecla F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>Marcar</button></div><nav id="bnav" aria-label="Abas principais"></nav><button id="rec">● REC</button></div>
+<script src="ble-android.js?v=97"></script>
+<script src="protocol.js?v=97"></script>
+<script src="outputs.js?v=97"></script>
+<script src="transports.js?v=97"></script>
+<script src="app.js?v=97"></script>
+<script src="ui.js?v=97"></script>
 </body>
 </html>

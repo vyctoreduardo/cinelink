@@ -156,6 +156,15 @@ export function actionDefs(self) {
 			],
 			callback: async ({ options: o }) => send(o.cam, 'preset', o.nome),
 		},
+		marcar: {
+			name: 'Marcação para o DaVinci (timecode agora)',
+			options: [
+				camOpt('todas'),
+				{ type: 'dropdown', id: 'cor', label: 'Cor do marcador', default: 'Blue', choices: [{ id: 'Blue', label: 'Azul' }, { id: 'Red', label: 'Vermelho' }, { id: 'Green', label: 'Verde' }, { id: 'Yellow', label: 'Amarelo' }, { id: 'Purple', label: 'Roxo' }, { id: 'Cyan', label: 'Ciano' }] },
+				{ type: 'textinput', id: 'nota', label: 'Observação (opcional)', default: '', useVariables: true },
+			],
+			callback: async ({ options: o }) => send(o.cam, 'marcar', o.nota || '', '', { tipo: o.cor }),
+		},
 		colorBars: {
 			name: 'Barras de cor',
 			options: [camOpt('selecionada'), onOffOpt('Barras')],
@@ -493,6 +502,8 @@ export function presetDefs() {
 			}),
 		)
 	}
+	rec.push(btn('mark_blue', 'Marcar (DaVinci)', '⚑\\nMARCAR\\n$(vmslink:cam1_tc)', [a('marcar', { cam: 'todas', cor: 'Blue', nota: '' })], { size: '14', bg: 0x1f4fd1 }))
+	rec.push(btn('mark_red', 'Marcar vermelho (DaVinci)', '⚑\\nMARCAR\\nVERMELHO', [a('marcar', { cam: 'todas', cor: 'Red', nota: '' })], { size: '14', bg: 0x9a1020 }))
 	sections.push({ id: 'rec', name: 'Gravação', definitions: rec })
 
 	// Câmeras: selecionar

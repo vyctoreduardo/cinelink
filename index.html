@@ -839,13 +839,50 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   .mkCols button{width:30px;height:30px;min-height:0;padding:0;border-radius:50%;border:2px solid transparent}
   .mkCols button.sel{border-color:var(--fg)}
 </style>
+<style id="v98Css">
+  /* v98 · textos no mesmo padrão e ícones lineares de uma cor (sem emoji) */
+  .ico{width:1.15em;height:1.15em;flex:none;vertical-align:-.2em}
+  button:has(>.ico){display:inline-flex;align-items:center;justify-content:center;gap:8px}
+  .hint .arr{display:inline-flex;align-items:center;gap:2px} .hint .arr .ico{width:14px;height:14px}
+  #muteBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  /* botões em grade: uma linha só, mesmo tamanho; a segunda linha (small) sempre igual */
+  html.pro .grid button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:700 15px/1.2 var(--ui);padding:10px 8px;text-wrap:nowrap}
+  html.pro .grid button small{display:block;font:600 11.5px/1.25 var(--ui);color:var(--mut);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  html.pro .grid button.sel small{color:inherit!important;opacity:.7}
+  /* presets de WB: ícone em cima, nome e kelvin embaixo */
+  #wbPresets{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  html.pro #wbPresets button.icb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:84px;padding:10px 4px}
+  #wbPresets .icb .ico{width:24px;height:24px;margin:0 0 2px;opacity:.9}
+  #wbPresets .icb span{font:700 14.5px var(--ui);white-space:nowrap}
+  #wbPresets .icb small{font:600 11.5px var(--ui);color:var(--mut);font-variant-numeric:tabular-nums;margin:0}
+  /* verificação e botão de saúde com ícone de traço */
+  #healthBtn{display:inline-flex!important;align-items:center;gap:4px}
+  #healthBtn .ico{width:15px;height:15px}
+  #health .it i{display:grid;place-items:center} #health .it i .ico{width:16px;height:16px}
+  /* chaves liga/desliga: todas iguais (sem "OFF/ON" em inglês dentro) */
+  html.pro .sw i{width:50px;height:30px;border-radius:15px}
+  html.pro .sw i::before{width:22px;height:22px;left:4px;top:4px}
+  html.pro .sw i::after{content:none!important}
+  html.pro .sw input:checked+i::before{transform:translateX(20px)}
+  /* Marcar: ícone de traço branco, a cor do DaVinci só num anel fino */
+  #mkPop>button span{background:transparent!important;color:#fff!important;box-shadow:inset 0 0 0 2px var(--mc)}
+  #mkPop>button span .ico{width:18px;height:18px}
+  /* Filtro ND */
+  #ndGrid button{min-height:64px}
+  html.pro .ndMode button{min-height:44px}
+  .ndCams{display:grid;gap:8px;margin-bottom:6px}
+  .ndc{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:12px 14px;border-radius:16px;background:var(--blk)}
+  .ndc b{font:800 15px var(--ui)} .ndc span{font:800 16px var(--ui);font-variant-numeric:tabular-nums;color:var(--mut)}
+  .ndc.ok span{color:var(--fg)} .ndc small{grid-column:1/-1;color:var(--mut);font:600 12px var(--ui)}
+  .cp .ico,#daySumCopy .ico{width:16px;height:16px}
+</style>
 </head>
 <body>
 <header>
   <button id="menuBtn" class="hbtn" aria-label="Menu" aria-expanded="false"></button>
   <div class="dot" id="dot"></div>
   <img src="icon.svg" alt="" class="hLogo">
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v97</small></h1>
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v98</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button id="healthBtn" class="hbtn ok" title="Verificação">✓ OK</button>
   <button id="muteBtn" class="hbtn" title="Silenciar alarmes sonoros e voz" aria-label="Silenciar"></button>
@@ -853,7 +890,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   <button class="pri" id="connect" aria-label="Adicionar câmera">+<span class="cTxt"> Câmera</span></button>
 </header>
 <aside id="side" aria-label="Seções"></aside><div id="sideBg"></div>
-<div id="muteBar" hidden>🔇 Som dos alarmes desligado (voz e bipes). Os avisos na tela e a vibração continuam. <button id="muteOff">Ligar o som</button></div>
+<div id="muteBar" hidden><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg> Som dos alarmes desligado (voz e bipes). Os avisos na tela e a vibração continuam. <button id="muteOff">Ligar o som</button></div>
 <div id="camBar"></div>
 <div id="hud">
   <button data-go="rec" data-sheet="cFps"><small>FPS</small><b id="hFps">—</b></button>
@@ -877,7 +914,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   <div class="row" style="justify-content:flex-end"><button class="pri" id="aboutOk">Fechar</button></div>
 </dialog>
 <dialog id="fmtDlg">
-  <h3 style="margin:0 0 10px;color:var(--rec)">⚠️ Formatar cartão?</h3>
+  <h3 style="margin:0 0 10px;color:var(--rec);display:flex;align-items:center;gap:8px"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4L2.8 19.5h18.4z"/><path d="M12 10v4.2M12 17.1v.1"/></svg>Formatar cartão?</h3>
   <p id="fmtDlgTxt"></p>
   <p class="hint">Tudo que está no cartão será apagado e não tem como desfazer. Confira se as imagens já foram descarregadas. Para confirmar, digite <b>FORMATAR</b>:</p>
   <input id="fmtConfirm" class="txt" autocomplete="off" autocapitalize="characters" style="width:100%">
@@ -905,6 +942,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   <button data-t="lens">Íris</button>
   <button data-t="zoom">Zoom e Foco</button>
   <button data-t="exp">Exposição</button>
+  <button data-t="nd">Filtro ND</button>
   <button data-t="color">Cor</button>
   <button data-t="rec">Gravação</button>
   <button data-t="mon">Monitor</button>
@@ -958,7 +996,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
       <h2>Íris</h2>
       <div class="fstop"><button id="fMinus" aria-label="Abrir 1/3" title="Abrir 1/3 (mais luz)">−</button><div id="fRead">f/—</div><button id="fPlus" aria-label="Fechar 1/3" title="Fechar 1/3 (menos luz)">+</button></div>
       <div class="row"><label>Íris</label><input type="range" id="fSlider" min="0" max="27" step="1" value="9"></div>
-      <div class="row hint" style="justify-content:space-between;margin-top:-6px"><span>◀ abre (mais luz)</span><span>fecha (menos luz) ▶</span></div>
+      <div class="row hint" style="justify-content:space-between;margin-top:-6px"><span class="arr"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>abre (mais luz)</span><span class="arr">fecha (menos luz)<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></span></div>
       <div class="grid" id="fQuick"></div>
       <div class="row"><button id="aiBtn">Auto íris</button>
         <span class="toggle"><input type="checkbox" id="ois"><label for="ois">Estabilizador (OIS)</label></span></div>
@@ -972,13 +1010,13 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
       <h2>Foco</h2>
       <div class="fstop"><button id="fcMinus" class="icobtn" title="Mais perto"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M12 17c-2.5 0-4.5-1.5-5-4 2.5 0 4.5 1.5 5 4zm0 0c2.5 0 4.5-1.5 5-4-2.5 0-4.5 1.5-5 4z" fill="currentColor" opacity=".7"/><circle cx="12" cy="7" r="2" fill="currentColor"/><circle cx="12" cy="3.6" r="1.8" fill="currentColor" opacity=".8"/><circle cx="15.2" cy="6" r="1.8" fill="currentColor" opacity=".8"/><circle cx="14" cy="9.6" r="1.8" fill="currentColor" opacity=".8"/><circle cx="10" cy="9.6" r="1.8" fill="currentColor" opacity=".8"/><circle cx="8.8" cy="6" r="1.8" fill="currentColor" opacity=".8"/></svg></button><div id="vFocus" class="bigval">50%</div><button id="fcPlus" class="icobtn" title="Mais longe"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19l6.5-9 4 5.5 2.5-3.5L22 19z" fill="currentColor" opacity=".85"/><path d="M8.5 10l1.6 2.2-1.6-.8-1.5.8z" fill="#fff" opacity=".7"/><circle cx="18" cy="6" r="2" fill="currentColor" opacity=".7"/></svg></button></div>
       <div class="kr"><span class="endico" title="Perto"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M12 17c-2.5 0-4.5-1.5-5-4 2.5 0 4.5 1.5 5 4zm0 0c2.5 0 4.5-1.5 5-4-2.5 0-4.5 1.5-5 4z" fill="currentColor" opacity=".7"/><circle cx="12" cy="7" r="2" fill="currentColor"/><circle cx="12" cy="3.6" r="1.8" fill="currentColor" opacity=".8"/><circle cx="15.2" cy="6" r="1.8" fill="currentColor" opacity=".8"/><circle cx="14" cy="9.6" r="1.8" fill="currentColor" opacity=".8"/><circle cx="10" cy="9.6" r="1.8" fill="currentColor" opacity=".8"/><circle cx="8.8" cy="6" r="1.8" fill="currentColor" opacity=".8"/></svg></span><input type="range" id="focus" min="0" max="1" step="0.001" value="0.5"><span class="endico" title="Longe / infinito"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19l6.5-9 4 5.5 2.5-3.5L22 19z" fill="currentColor" opacity=".85"/><path d="M8.5 10l1.6 2.2-1.6-.8-1.5.8z" fill="#fff" opacity=".7"/><circle cx="18" cy="6" r="2" fill="currentColor" opacity=".7"/></svg></span></div>
-      <div class="row hint" style="justify-content:space-between;margin-top:2px"><span>◀ mais perto</span><span>mais longe ▶</span></div>
+      <div class="row hint" style="justify-content:space-between;margin-top:2px"><span class="arr"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>mais perto</span><span class="arr">mais longe<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></span></div>
       <div class="row"><button id="afBtn">Auto foco</button><button id="peakBtn">Peaking</button></div>
     </div>
     <div class="card">
       <h2>Rack focus</h2>
       <div class="ab ab4" id="rackPts"></div>
-      <button id="rackLoop" class="pri wide" style="margin-top:10px;padding:14px;font-size:16px">▶ Loop entre os pontos</button>
+      <button id="rackLoop" class="pri wide" style="margin-top:10px;padding:14px;font-size:16px"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5v14l11-7z"/></svg> Loop entre os pontos</button>
       <div class="knob"><div class="kh"><span>Duração de cada passagem</span><b id="vRackDur">2,0 s</b></div><div class="kr"><button class="stp" data-for="rackDur" data-d="-1">−</button><input type="range" id="rackDur" min="0" max="20" step="0.1" value="2"><button class="stp" data-for="rackDur" data-d="1">+</button></div></div>
       <div class="knob"><div class="kh"><span>Rampa (entrada e saída suaves)</span><b id="vRackRamp">40%</b></div><div class="kr"><button class="stp" data-for="rackRamp" data-d="-1">−</button><input type="range" id="rackRamp" min="0" max="50" step="1" value="40"><button class="stp" data-for="rackRamp" data-d="1">+</button></div></div>
       <div class="knob"><div class="kh"><span>Pausa em cada ponto (loop)</span><b id="vRackHold">1,0 s</b></div><div class="kr"><button class="stp" data-for="rackHold" data-d="-1">−</button><input type="range" id="rackHold" min="0" max="10" step="0.5" value="1"><button class="stp" data-for="rackHold" data-d="1">+</button></div></div>
@@ -997,7 +1035,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
         <div><button class="abset" id="zSetA">Marcar A</button><button class="abgo" id="zGoA">A<br><small id="zAval">—</small></button></div>
         <div><button class="abset" id="zSetB">Marcar B</button><button class="abgo" id="zGoB">B<br><small id="zBval">—</small></button></div>
       </div>
-      <button id="zLoop" class="pri wide" style="margin-top:10px;padding:14px;font-size:16px">▶ Loop A ⇄ B</button>
+      <button id="zLoop" class="pri wide" style="margin-top:10px;padding:14px;font-size:16px"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5v14l11-7z"/></svg> Loop A ⇄ B</button>
       <div class="knob"><div class="kh"><span>Duração de A até B</span><b id="vZDur">4,0 s</b></div><div class="kr"><button class="stp" data-for="zDur" data-d="-1">−</button><input type="range" id="zDur" min="0.5" max="60" step="0.5" value="4"><button class="stp" data-for="zDur" data-d="1">+</button></div></div>
       <div class="knob"><div class="kh"><span>Rampa (entrada e saída suaves)</span><b id="vZRamp">30%</b></div><div class="kr"><button class="stp" data-for="zRamp" data-d="-1">−</button><input type="range" id="zRamp" min="0" max="50" step="1" value="30"><button class="stp" data-for="zRamp" data-d="1">+</button></div></div>
       <div class="knob"><div class="kh"><span>Pausa em A e em B</span><b id="vZHold">1,0 s</b></div><div class="kr"><button class="stp" data-for="zHold" data-d="-1">−</button><input type="range" id="zHold" min="0" max="10" step="0.5" value="1"><button class="stp" data-for="zHold" data-d="1">+</button></div></div>
@@ -1021,6 +1059,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
       <div class="row"><label id="shLbl">Ângulo</label><input type="range" id="shSlider" min="0" max="11" step="1" value="9"></div>
       <div class="grid" id="shutGrid"></div>
       <div class="row"><span class="hint">Mostrar como:</span><button id="modeAng" class="sel">Ângulo</button><button id="modeSpd">Velocidade</button></div>
+      <p class="hint" id="shSrc" style="margin:2px 0 0">Padrão em ângulo. Quando a câmera informar o modo dela, o app mostra igual.</p>
     </div>
     <div class="card" id="cWb">
       <h2>Balanço de branco</h2>
@@ -1029,6 +1068,21 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
       <div class="knob"><div class="kh"><span>Tint</span><b id="vWbT">0</b></div><div class="kr"><button class="stp" id="tMinus">−</button><input type="range" id="wbT" min="-50" max="50" step="1" value="0"><button class="stp" id="tPlus">+</button></div></div>
       <div class="grid" id="wbPresets"></div>
       <div class="row"><button id="awbBtn">Auto WB</button></div>
+    </div>
+  </section>
+
+  <!-- FILTRO ND -->
+  <section id="t-nd">
+    <div class="card" id="cNd">
+      <h2>Filtro ND</h2>
+      <div class="fstop"><button id="ndMinus" title="Menos filtro">−</button><div id="ndRead" class="bigval">—</div><button id="ndPlus" title="Mais filtro">+</button></div>
+      <div class="grid g2" id="ndGrid"></div>
+      <p class="hint" style="margin:10px 0 6px">Mostrar como</p><div class="grid g3 ndMode"><button id="ndM0">Stops</button><button id="ndM1">Densidade</button><button id="ndM2">Fração</button></div>
+    </div>
+    <div class="card">
+      <h2>Lido das câmeras</h2>
+      <div id="ndCams" class="ndCams"></div>
+      <p class="hint">A câmera informa o ND quando conecta e sempre que ele muda, até pelo botão dela. Depois de cada troca o app confere a resposta; se a câmera não confirmar, aparece no log. ND interno existe na Pocket 6K Pro e nas URSA (sem filtro, 2, 4 e 6 stops).</p>
     </div>
   </section>
 
@@ -1110,7 +1164,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
     </div>
     <div class="card" id="cRecOpts">
       <h2>Detail sharpening</h2>
-      <div class="grid tiles" id="sharpGrid" style="grid-template-columns:repeat(4,minmax(0,1fr))"><button data-v="0">Desligado</button><button data-v="1">Baixo</button><button data-v="2">Médio</button><button data-v="3">Alto</button></div>
+      <div class="grid tiles" id="sharpGrid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button data-v="0">Desligado</button><button data-v="1">Baixo</button><button data-v="2">Médio</button><button data-v="3">Alto</button></div>
       <h2 style="margin-top:14px">LUT</h2>
       <div class="swgrid"><label class="sw"><small>LUT no monitor</small><input type="checkbox" id="dlutSw"><i></i></label></div>
       <h2 style="margin-top:14px">Mídia</h2>
@@ -1122,13 +1176,13 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
       <p class="hint" id="fmtCam"></p>
       <div class="grid tiles" id="fmtDevs" style="grid-template-columns:repeat(2,minmax(0,1fr))"></div>
       <div class="row"><label>Nome do cartão</label><input id="fmtVol" class="txt" maxlength="32" placeholder="ex.: A001"></div>
-      <div class="grid tiles g2" id="fmtFs"><button data-fs="ExFAT" class="sel">exFAT (Mac e Windows)</button><button data-fs="HFS+">HFS+ (só Mac)</button></div>
+      <div class="grid tiles g2" id="fmtFs"><button data-fs="ExFAT" class="sel">exFAT<br><small>Mac e Windows</small></button><button data-fs="HFS+">HFS+<br><small>só Mac</small></button></div>
       <div class="row"><button id="fmtRefresh">Atualizar cartões</button><span style="flex:1"></span><button class="danger" id="fmtGo">Formatar…</button></div>
       <p class="hint" id="fmtMsg"></p>
     </div>
     <div class="card">
       <h2>Faixa dinâmica</h2>
-      <div class="grid tiles g3"><button data-dr="1">Video</button><button data-dr="2">Extended Video</button><button data-dr="0">Film</button></div>
+      <div class="grid tiles g3"><button data-dr="1">Video</button><button data-dr="2">Extended</button><button data-dr="0">Film</button></div>
     </div>
     <div class="card">
       <h2>Codec e qualidade</h2>
@@ -1260,7 +1314,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
       <div class="row"><label>Google Planilhas</label><input id="sheetUrl" class="txt" placeholder="https://script.google.com/macros/s/.../exec"><button id="sheetTest">Testar</button></div>
       <div class="row"><label>Chave do script</label><input id="gsKeyIn" class="txt" placeholder="cole a linha const CHAVE = '…' do Apps Script"><button id="gsKeyUse">Usar</button></div>
       <p class="hint" id="gsKeyInfo"></p>
-      <div class="row"><button id="sheetSync">⟳ Sincronizar planilha (hoje)</button><span class="hint" id="sheetQ" style="margin:0"></span></div>
+      <div class="row"><button id="sheetSync"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.3L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0 0 14.3 4.3L20 15.5"/><path d="M20 20v-4.5h-4.5"/></svg> Sincronizar planilha (hoje)</button><span class="hint" id="sheetQ" style="margin:0"></span></div>
       <p class="hint" id="liveStatus"></p>
       <details id="gsGuide" class="gsg"><summary>Passo a passo do Google Planilhas (do zero)</summary>
         <ol>
@@ -1369,7 +1423,7 @@ function gravar(d) {
   <section id="t-atem">
     <div class="card">
       <h2>Aparência</h2>
-      <div class="grid tiles g3" id="themeGrid"><button data-th="auto">Automático</button><button data-th="dark">Escuro (preto)</button><button data-th="light">Claro (azul)</button></div>
+      <div class="grid tiles g3" id="themeGrid"><button data-th="auto">Automático</button><button data-th="dark">Escuro</button><button data-th="light">Claro</button></div>
     </div>
     <div class="card">
       <h2>Alertas e atalhos</h2>
@@ -1387,10 +1441,10 @@ function gravar(d) {
     </div>
     <div class="card">
       <h2>Instalar e usar no celular</h2>
-      <div class="row"><button class="pri" id="apkBtn" hidden>⬇ Baixar o app Android (sem Chrome)</button><button class="pri" id="instBtn">⬇ Instalar o VMSLink neste aparelho</button></div>
+      <div class="row"><button class="pri" id="apkBtn" hidden><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg> Baixar o app Android (sem Chrome)</button><button class="pri" id="instBtn"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg> Instalar o VMSLink neste aparelho</button></div>
       <p class="hint" id="instInfo"></p>
       <p class="hint" style="margin-bottom:4px"><b>Este aparelho é:</b></p>
-      <div class="grid tiles g2" id="devMode"><button data-dm="main">Principal<br><small>câmeras no Bluetooth dele</small></button><button data-dm="remote">Controle remoto<br><small>câmeras de outro aparelho</small></button></div>
+      <div class="grid tiles g2" id="devMode"><button data-dm="main">Principal<br><small>câmeras neste aparelho</small></button><button data-dm="remote">Controle remoto<br><small>câmeras de outro aparelho</small></button></div>
       <div class="row" id="remRow" hidden><input id="remHost" class="txt" placeholder="IP do aparelho com a ponte, ex.: 192.168.0.10" autocapitalize="off" autocorrect="off"><button id="remGo">Abrir</button></div>
       <details class="hint"><summary><b>Ponte neste celular (Android, app Termux)</b></summary>
         Instale o <b>Termux</b> (pelo F-Droid ou GitHub, não pela Play Store), abra e cole uma vez:<br>
@@ -1418,11 +1472,11 @@ function gravar(d) {
 </main>
 
 <div id="dock"><div class="dtcRow"><small id="dTcLbl">TIMECODE</small><b id="dTc">--:--:--:--</b><button id="mkBtn" aria-label="Marcar este momento (DaVinci)" title="Marcar (tecla F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>Marcar</button></div><nav id="bnav" aria-label="Abas principais"></nav><button id="rec">● REC</button></div>
-<script src="ble-android.js?v=97"></script>
-<script src="protocol.js?v=97"></script>
-<script src="outputs.js?v=97"></script>
-<script src="transports.js?v=97"></script>
-<script src="app.js?v=97"></script>
-<script src="ui.js?v=97"></script>
+<script src="ble-android.js?v=98"></script>
+<script src="protocol.js?v=98"></script>
+<script src="outputs.js?v=98"></script>
+<script src="transports.js?v=98"></script>
+<script src="app.js?v=98"></script>
+<script src="ui.js?v=98"></script>
 </body>
 </html>

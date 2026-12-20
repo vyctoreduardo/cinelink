@@ -7,7 +7,30 @@
   const ICO = {
     sound: svgI('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>'),
     mute: svgI('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'),
+    // ícones lineares de uma cor só (seguem a cor do texto) no lugar dos emojis
+    sun: svgI('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
+    cloud: svgI('<path d="M7 18.5h10.5a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.6 9.1 4.7 4.7 0 0 0 7 18.5z"/>'),
+    bulb: svgI('<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>'),
+    tube: svgI('<rect x="3" y="9.5" width="18" height="5" rx="2.5"/><path d="M6 6.5V5M12 6.5V4.5M18 6.5V5M6 17.5V19M12 17.5v2M18 17.5V19"/>'),
+    sunset: svgI('<path d="M3 17h18M6.5 21h11"/><path d="M7 17a5 5 0 0 1 10 0"/><path d="M12 3.5v4M4.6 9.6l1.6 1.2M19.4 9.6l-1.6 1.2"/>'),
+    auto: svgI('<circle cx="12" cy="12" r="9"/><path d="M8.6 16l3.4-8.5 3.4 8.5M9.8 13.2h4.4"/>'),
+    star: svgI('<path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.7l5.9-.9z"/>'),
+    alert: svgI('<path d="M12 4L2.8 19.5h18.4z"/><path d="M12 10v4.2M12 17.1v.1"/>'),
+    cut: svgI('<circle cx="6" cy="6.5" r="2.6"/><circle cx="6" cy="17.5" r="2.6"/><path d="M8.2 8l11.3 9.5M8.2 16l11.3-9.5"/>'),
+    pen: svgI('<path d="M4 20l1-4.2L15.6 5.2a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.2 19z"/><path d="M13.8 7l3.2 3.2"/>'),
+    stop: svgI('<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>'),
+    play: svgI('<path d="M7.5 5v14l11-7z"/>'),
+    sync: svgI('<path d="M20 11a8 8 0 0 0-14.3-4.3L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0 0 14.3 4.3L20 15.5"/><path d="M20 20v-4.5h-4.5"/>'),
+    down: svgI('<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>'),
+    copy: svgI('<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/>'),
+    plug: svgI('<path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5V21"/>'),
+    remote: svgI('<path d="M5 12.5a7 7 0 0 1 14 0"/><path d="M8.3 12.5a3.7 3.7 0 0 1 7.4 0"/><circle cx="12" cy="13" r="1.1" fill="currentColor" stroke="none"/><path d="M12 15v6"/>'),
+    check: svgI('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+    x: svgI('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
+    info: svgI('<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/>'),
+    nd: svgI('<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor" fill-opacity=".35" stroke="none"/><path d="M12 3.5v17"/>'),
   };
+  window.VIco = ICO;
   // ---------- Rede de segurança: erros, memória cheia, bateria do aparelho ----------
   const appErrs = { n: 0, last: 0 };
   let storeFull = false, devBat = null;
@@ -52,7 +75,7 @@
   // ---------- Envio para a(s) câmera(s) selecionada(s) ----------
   function targets() { return state.target === 'all' ? state.cams : state.cams.filter((c) => c === state.target); }
   // Últimos ajustes por câmera: a câmera perde cor/imagem ao desligar; o app guarda o que foi mandado para reaplicar
-  const MEM_KEYS = ['wb', 'iso', 'gainDb', 'shutterAngle', 'shutterSpeed', 'fstop', 'lift', 'gamma', 'gain', 'offset', 'contrast', 'hueSat', 'lumaMix', 'sharpening', 'dynamicRange', 'displayLut', 'overlays33', 'brightness', 'zebraLevel', 'peakingLevel', 'focusAssistMode', 'tcSource', 'audio', 'headphones', 'speaker'];
+  const MEM_KEYS = ['wb', 'iso', 'gainDb', 'shutterAngle', 'shutterSpeed', 'nd', 'fstop', 'lift', 'gamma', 'gain', 'offset', 'contrast', 'hueSat', 'lumaMix', 'sharpening', 'dynamicRange', 'displayLut', 'overlays33', 'brightness', 'zebraLevel', 'peakingLevel', 'focusAssistMode', 'tcSource', 'audio', 'headphones', 'speaker'];
   const COLOR_KEYS = ['lift', 'gamma', 'gain', 'offset', 'contrast', 'hueSat', 'lumaMix'];
   const camMem = JSON.parse(localStorage.getItem('camMem') || '{}');
   let memTimer = null;
@@ -180,6 +203,7 @@
       }
       if (k === 'recording' && !!v !== wasRec) recTransition(cam, !!v);
       cam.state[k] = v;
+      if (k === 'nd') { cam.ndAt = Date.now(); setTimeout(drawNdCams, 0); }
       if (cam.kind !== 'Remoto' && cam.kind !== 'Demo') bridgeSend({ type: 'upd', id: shareId(cam), k, v });
       // 10.1 (Bluetooth): o bit de cartão ativo não é confiável na 6K Pro 8.1, então não decide nada sozinho
       if (k === 'cards' && Array.isArray(v)) {
@@ -225,7 +249,7 @@
     const bar = $('camBar');
     const sig = JSON.stringify([state.target === 'all' ? 'all' : state.cams.indexOf(state.target), state.pending.map((p) => p.name || p.host), state.cams.map((c) => [camLbl(c), c.kind, !!c.state?.recording, !!c.reconnecting, !!c.recConfirming, typeof tallyOf === 'function' ? tallyOf(c) : ''])]);
     const rebuild = sig !== bar.dataset.sig;
-    if (rebuild) { bar.dataset.sig = sig; bar.innerHTML = ''; }
+    if (rebuild) { bar.dataset.sig = sig; bar.innerHTML = ''; drawNdCams(); }
     if (state.cams.length || !state.pending.some((p) => p.kind === 'Bluetooth')) $('btAuto').hidden = true; // some o aviso quando não há câmera BT esperando
     if (rebuild) for (const p of state.pending) {
       const b = document.createElement('button'); b.className = 'chip'; b.innerHTML = `↻ ${p.name && String(p.name).includes(':') ? camLbl({ name: p.name }) : p.name || p.host} <small style="opacity:.6">toque para reconectar</small><span class="x">✕</span>`;
@@ -270,11 +294,14 @@
       case 'tint': $('wbT').value = v; $('vWbT').textContent = (v > 0 ? '+' : '') + v; break;
       case 'shutter': {
         const m = String(v).match(/^([\d.]+)°$/), n = String(v).match(/^1\/(\d+)$/);
+        shutFollow(m ? 'angle' : n ? 'speed' : null);
         if (m) { shut.angle = +m[1]; if (state.shutterMode === 'angle') showShut(shut.angle); else $('sShut').textContent = v; }
         else if (n) { shut.speed = +n[1]; if (state.shutterMode === 'speed') showShut(shut.speed); else $('sShut').textContent = v; }
         else $('sShut').textContent = v;
         break;
       }
+      case 'nd': showNd(v); break;
+      case 'ndMode': if (v != null && +v !== nd.mode) { nd.mode = +v; nd.fromCam = true; drawNd(); } break;
       case 'iso': expo.iso = v; if (expo.mode === 'iso') showExpo(v); break;
       case 'gainDb': expo.gain = v; if (expo.mode === 'gain') showExpo(v); break;
       case 'recording': drawCams(); break;
@@ -451,7 +478,7 @@
     const CARD = '<svg class="ic" viewBox="0 0 48 60" aria-hidden="true"><path d="M14 2h28a4 4 0 0 1 4 4v48a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V14z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M16 4v10M23 4v10M30 4v10M37 4v10" stroke="currentColor" stroke-width="3"/><text x="24" y="47" text-anchor="middle" font-size="26" font-weight="900" fill="currentColor" font-family="system-ui">?</text></svg>';
     const big = (t, sub) => `<div class="al">${CARD}<span class="q">?</span><div><b>${t}</b><small>${sub}</small></div></div>`;
     $('cardAlert').classList.toggle('big', bad.some((c) => !c.reconnecting));
-    $('cardAlert').innerHTML = bad.map((c) => c.reconnecting ? `🔌 SEM CONEXÃO 🔌<br><small>${camLbl(c)} · tentando reconectar…</small>`
+    $('cardAlert').innerHTML = bad.map((c) => c.reconnecting ? `SEM CONEXÃO<br><small>${camLbl(c)} · tentando reconectar…</small>`
       : c.alarm ? big(c.alarm, `${camLbl(c)} · cartão cheio, travado ou sem cartão? · toque para silenciar`)
       : c.noCard ? big('SEM CARTÃO', c.name)
       : big('NÃO ESTÁ GRAVANDO', `${camLbl(c)} · cartão cheio, travado ou sem cartão?`)).join('');
@@ -511,7 +538,7 @@
     };
     zoomRun.raf = requestAnimationFrame(step);
   }
-  function stopLoop() { zoomRun.on = false; cancelAnimationFrame(zoomRun.raf); clearTimeout(zoomRun.hold); $('zLoop').classList.remove('on'); $('zLoop').textContent = '▶ Loop A ⇄ B'; }
+  function stopLoop() { zoomRun.on = false; cancelAnimationFrame(zoomRun.raf); clearTimeout(zoomRun.hold); $('zLoop').classList.remove('on'); $('zLoop').innerHTML = ICO.play + ' Loop A ⇄ B'; }
   function loopTo(target) {
     if (!zoomRun.on) return;
     moveZoom(zoomRun.pos, zab[target], () => { zoomRun.hold = setTimeout(() => loopTo(target === 'a' ? 'b' : 'a'), +$('zHold').value * 1000); });
@@ -519,7 +546,7 @@
   $('zLoop').onclick = () => {
     if (zoomRun.on) return stopLoop();
     if (zab.a == null || zab.b == null) return alert('Marque os pontos A e B primeiro.');
-    zoomRun.on = true; $('zLoop').classList.add('on'); $('zLoop').textContent = '■ Parar loop';
+    zoomRun.on = true; $('zLoop').classList.add('on'); $('zLoop').innerHTML = ICO.stop + ' Parar loop';
     // vai até o ponto mais perto e começa o vai-e-volta
     loopTo(Math.abs(zoomRun.pos - zab.a) < 0.003 ? 'b' : 'a'); // se já está em A vai para B, senão volta para A
   };
@@ -565,7 +592,7 @@
     };
     rack.raf = requestAnimationFrame(step);
   }
-  function stopRackLoop() { rack.on = false; cancelAnimationFrame(rack.raf); clearTimeout(rack.hold); $('rackLoop').classList.remove('on'); $('rackLoop').textContent = '▶ Loop entre os pontos'; }
+  function stopRackLoop() { rack.on = false; cancelAnimationFrame(rack.raf); clearTimeout(rack.hold); $('rackLoop').classList.remove('on'); $('rackLoop').innerHTML = ICO.play + ' Loop entre os pontos'; }
   function rackNext() {
     if (!rack.on) return;
     const pts = state.rack.map((v, i) => ({ v, i })).filter((p) => p.v != null);
@@ -576,7 +603,7 @@
     if (rack.on) return stopRackLoop();
     const pts = state.rack.filter((v) => v != null);
     if (pts.length < 2) return alert('Marque pelo menos dois pontos (A e B).');
-    rack.on = true; rack.idx = -1; $('rackLoop').classList.add('on'); $('rackLoop').textContent = '■ Parar loop';
+    rack.on = true; rack.idx = -1; $('rackLoop').classList.add('on'); $('rackLoop').innerHTML = ICO.stop + ' Parar loop';
     rackNext();
   };
   $('rackDur').oninput = () => { $('vRackDur').textContent = fmt(+$('rackDur').value, 1) + ' s'; };
@@ -657,9 +684,68 @@
   $('shSlider').oninput = (e) => setShut(+e.target.value);
   $('shMinus').onclick = () => setShut(+$('shSlider').value - 1);
   $('shPlus').onclick = () => setShut(+$('shSlider').value + 1);
-  $('modeAng').onclick = () => { state.shutterMode = 'angle'; drawShutter(); };
-  $('modeSpd').onclick = () => { state.shutterMode = 'speed'; drawShutter(); };
+  // Modo do obturador: padrão em ângulo. Quando a câmera informa o modo que está usando (ela manda 1.11 = ângulo
+  // ou 1.12 = velocidade; na rede o /video/shutter só traz o campo do modo dela), o app passa a mostrar igual à câmera.
+  shut.seen = {}; shut.userAt = 0; shut.cam = null;
+  function shutFollow(kind) {
+    if (!kind) return; const now = Date.now(), other = kind === 'angle' ? 'speed' : 'angle';
+    shut.seen[kind] = now;
+    if (now - (shut.seen[other] || 0) < 600) return; // a câmera mandou os dois juntos: não dá para saber, fica como está
+    shut.cam = kind; $('shSrc').textContent = 'A câmera está em ' + (kind === 'angle' ? 'ângulo' : 'velocidade');
+    if (now - shut.userAt > 4000 && state.shutterMode !== kind) { state.shutterMode = kind; drawShutter(); }
+  }
+  $('modeAng').onclick = () => { shut.userAt = Date.now(); state.shutterMode = 'angle'; drawShutter(); };
+  $('modeSpd').onclick = () => { shut.userAt = Date.now(); state.shutterMode = 'speed'; drawShutter(); };
   drawShutter();
+
+  // ---------- Filtro ND (1.16, em stops) ----------
+  // Pocket 6K Pro e URSA têm ND interno: sem filtro, 2, 4 e 6 stops. A câmera informa o valor ao conectar e sempre que muda
+  // (inclusive pela roda/botão dela). O app confere se ela respondeu; no Bluetooth, se não responder, reenvia com o modo de exibição.
+  const ND_STOPS = [0, 2, 4, 6];
+  const nd = { v: null, mode: +(localStorage.getItem('ndMode') || 0), fromCam: false };
+  const ndTxt = (st, mode = nd.mode) => {
+    if (st == null) return '—'; if (!st) return 'Sem ND';
+    const x = Math.round(st * 10) / 10;
+    return mode === 1 ? 'ND ' + (0.3 * x).toFixed(1) : mode === 2 ? '1/' + Math.round(2 ** x) : x + ' stops';
+  };
+  function drawNd() {
+    const g = $('ndGrid'); g.innerHTML = '';
+    ND_STOPS.forEach((st) => {
+      const b = document.createElement('button'); b.dataset.v = String(st);
+      b.innerHTML = st ? `${ndTxt(st)}<br><small>${ndTxt(st, nd.mode === 0 ? 1 : 0)}</small>` : 'Sem ND<br><small>livre</small>';
+      b.onclick = () => setNd(st); g.appendChild(b);
+    });
+    [0, 1, 2].forEach((i) => $('ndM' + i).classList.toggle('sel', nd.mode === i));
+    showNd(nd.v);
+  }
+  function showNd(v) {
+    if (v == null) { $('ndRead').textContent = '—'; return; }
+    nd.v = +v; $('ndRead').textContent = ndTxt(nd.v); const h = $('hNd'); if (h) h.textContent = nd.v ? (nd.mode === 1 ? (0.3 * nd.v).toFixed(1) : nd.mode === 2 ? '1/' + Math.round(2 ** nd.v) : nd.v) : '0';
+    document.querySelectorAll('#ndGrid button').forEach((b) => b.classList.toggle('sel', Math.abs(+b.dataset.v - nd.v) < 0.3));
+  }
+  function setNd(st) {
+    st = Math.max(0, Math.min(6, st)); showNd(st); act('nd', st);
+    const t0 = Date.now(), cams = targets().filter((c) => c.kind !== 'Demo');
+    for (const c of cams) c.ndWait = st;
+    setTimeout(() => {
+      for (const c of cams) if (c.ndWait === st && !(c.ndAt > t0 && Math.abs((c.state?.nd ?? -1) - st) < 0.3)) {
+        if (c.kind === 'Bluetooth' || c.kind === 'ATEM') { log('·', `${camLbl(c)}: ND sem resposta, reenviando com o modo de exibição`); doOn(c, 'nd', [st, nd.mode]); }
+        setTimeout(() => { if (c.ndWait === st && !(c.ndAt > t0 && Math.abs((c.state?.nd ?? -1) - st) < 0.3)) log('!', `${camLbl(c)}: a câmera não confirmou o ND ${ndTxt(st)}. Ela tem filtro ND interno?`); drawNdCams(); }, 1500);
+      }
+      drawNdCams();
+    }, 1500);
+  }
+  function drawNdCams() {
+    const el = $('ndCams'); if (!el) return;
+    el.innerHTML = state.cams.length ? state.cams.map((c) => {
+      const v = c.state?.nd, ok = v != null;
+      return `<div class="ndc ${ok ? 'ok' : ''}"><b>${camLbl(c)}</b><span>${ok ? ndTxt(v) : 'não informou'}</span><small>${ok ? 'lido da câmera às ' + new Date(c.ndAt || Date.now()).toTimeString().slice(0, 8) : 'sem ND interno ou ainda conectando'}</small></div>`;
+    }).join('') : '<p class="hint" style="margin:0">Conecte uma câmera para ler o ND dela.</p>';
+  }
+  $('ndMinus').onclick = () => setNd((nd.v ?? 0) - 2);
+  $('ndPlus').onclick = () => setNd((nd.v ?? 0) + 2);
+  [0, 1, 2].forEach((i) => { $('ndM' + i).onclick = () => { nd.mode = i; localStorage.setItem('ndMode', String(i)); drawNd(); }; });
+  drawNd(); drawNdCams();
 
   function sendWB() {
     const k = +$('wbK').value, t = +$('wbT').value;
@@ -670,11 +756,12 @@
   const stepIn = (id, d) => { const el = $(id); el.value = Math.max(+el.min, Math.min(+el.max, +el.value + d)); sendWB(); };
   $('wbMinus').onclick = () => stepIn('wbK', -50); $('wbPlus').onclick = () => stepIn('wbK', 50);
   $('tMinus').onclick = () => stepIn('wbT', -1); $('tPlus').onclick = () => stepIn('wbT', 1);
-  [['☀️ Sol', 5600], ['☁️ Nublado', 6500], ['💡 Tungstênio', 3200], ['🔆 Fluorescente', 4000], ['🌇 Fim de tarde', 4500]].forEach(([n, k]) => {
-    const b = document.createElement('button'); b.textContent = n;
+  [['sun', 'Sol', 5600], ['cloud', 'Nublado', 6500], ['bulb', 'Tungstênio', 3200], ['tube', 'Fluorescente', 4000], ['sunset', 'Entardecer', 4500]].forEach(([ic, n, k]) => {
+    const b = document.createElement('button'); b.className = 'icb'; b.dataset.k = k; b.innerHTML = `${ICO[ic]}<span>${n}</span><small>${k}K</small>`;
     b.onclick = () => { $('wbK').value = k; $('wbT').value = 0; sendWB(); };
     $('wbPresets').appendChild(b);
   });
+  { const a = $('awbBtn'); a.className = 'icb'; a.innerHTML = `${ICO.auto}<span>Auto WB</span><small>uma vez</small>`; $('wbPresets').appendChild(a); a.closest('.row')?.remove(); }
   $('awbBtn').onclick = $('qAWB').onclick = () => act('autoWB');
 
   // ---------- Cor ----------
@@ -1722,9 +1809,9 @@
   const spoken = new Set(), BOOT = Date.now();
   function drawHealth() {
     const L = checks(), bad = L.filter((x) => x.lvl === 'bad').length, warn = L.filter((x) => x.lvl === 'warn').length;
-    const hb = $('healthBtn'); hb.className = 'hbtn ' + (bad ? 'bad' : warn ? 'warn' : 'ok'); hb.textContent = bad ? `✕ ${bad}` : warn ? `⚠ ${warn}` : '✓ OK';
-    const ic = { bad: '✕', warn: '⚠', info: 'ⓘ', ok: '✓' };
-    const okLine = state.cams.length && !bad && !warn ? `<div class="it ok"><i>✓</i><span>Tudo certo: ${state.cams.length} câmera(s) respondendo${state.cams.some((c) => c.state?.recording) ? ', gravando' : ''}.</span></div>` : '';
+    const hb = $('healthBtn'); hb.className = 'hbtn ' + (bad ? 'bad' : warn ? 'warn' : 'ok'); const hbH = bad ? `${ICO.x}${bad}` : warn ? `${ICO.alert}${warn}` : `${ICO.check}OK`; if (hb._h !== hbH) { hb._h = hbH; hb.innerHTML = hbH; }
+    const ic = { bad: ICO.x, warn: ICO.alert, info: ICO.info, ok: ICO.check };
+    const okLine = state.cams.length && !bad && !warn ? `<div class="it ok"><i>${ICO.check}</i><span>Tudo certo: ${state.cams.length} câmera(s) respondendo${state.cams.some((c) => c.state?.recording) ? ', gravando' : ''}.</span></div>` : '';
     const html = `<h3><span>Verificação</span><span>${bad ? bad + ' problema(s)' : warn ? warn + ' aviso(s)' : 'tudo ok'}</span></h3>` + okLine + L.map((x) => `<div class="it ${x.lvl}"><i>${ic[x.lvl]}</i><span>${x.txt}${x.sub ? `<small>${x.sub}</small>` : ''}</span></div>`).join('');
     if (html !== lastHealthSig) { lastHealthSig = html; $('health').innerHTML = html; }
     const lvl = bad ? 'bad' : warn ? 'warn' : 'ok';
@@ -1951,7 +2038,7 @@
     const h = localStorage.getItem('remHost');
     if (localStorage.getItem('devMode') === 'remote' && h && !location.host.startsWith(h.split(':')[0]) && !state.cams.length) {
       const t = document.createElement('div'); t.className = 'card warn'; t.style.cursor = 'pointer';
-      t.innerHTML = `📡 Este aparelho está como <b>controle remoto</b>. Toque para abrir as câmeras de <b>${h}</b>.`;
+      t.innerHTML = `${ICO.remote} Este aparelho está como <b>controle remoto</b>. Toque para abrir as câmeras de <b>${h}</b>.`;
       t.onclick = () => $('remGo').onclick(); document.getElementById('t-main').prepend(t);
     }
   }, 800);
@@ -2079,9 +2166,9 @@
     const drawDays = () => { const days = [...new Set(marks.map((m) => m.date))].sort().reverse(), cur = $('mkDay').value; $('mkDay').innerHTML = `<option value="">Hoje</option>` + days.filter((d) => d !== isoDate(new Date())).map((d) => `<option value="${d}">${d.split('-').reverse().join('/')}</option>`).join('') + '<option value="all">Todos os dias</option>'; $('mkDay').value = [...$('mkDay').options].some((o) => o.value === cur) ? cur : ''; };
     $('mkDay').onfocus = drawDays; drawDays();
     // Marcar: o timecode é pego NO TOQUE; depois escolhe o tipo (3 prontos + escrever). Sem escolher em 5 s, fica "Marcação".
-    const MK_TYPES = [['Destaque', 'Green', '★'], ['Problema', 'Red', '✕'], ['Corte', 'Blue', '✂']];
+    const MK_TYPES = [['Destaque', 'Green', ICO.star], ['Problema', 'Red', ICO.alert], ['Corte', 'Blue', ICO.cut]];
     const pop = document.createElement('div'); pop.id = 'mkPop'; pop.hidden = true;
-    pop.innerHTML = MK_TYPES.map(([n, c, ic], i) => `<button data-i="${i}" style="--mc:${(MK_COLORS.find((x) => x[0] === c) || MK_COLORS[0])[2]}"><span>${ic}</span>${n}</button>`).join('') + '<button data-w style="--mc:#a26bff"><span>✎</span>Escrever</button><form id="mkForm" hidden><input id="mkTxt" class="txt" maxlength="80" placeholder="O que aconteceu?" autocomplete="off"><button class="pri">OK</button></form><small id="mkPopTc"></small>';
+    pop.innerHTML = MK_TYPES.map(([n, c, ic], i) => `<button data-i="${i}" style="--mc:${(MK_COLORS.find((x) => x[0] === c) || MK_COLORS[0])[2]}"><span>${ic}</span>${n}</button>`).join('') + '<button data-w style="--mc:#a26bff"><span>' + ICO.pen + '</span>Escrever</button><form id="mkForm" hidden><input id="mkTxt" class="txt" maxlength="80" placeholder="O que aconteceu?" autocomplete="off"><button class="pri">OK</button></form><small id="mkPopTc"></small>';
     $('dock').prepend(pop);
     let cur = null, popT = 0;
     const closePop = () => { pop.hidden = true; $('mkForm').hidden = true; cur = null; clearTimeout(popT); };
@@ -2120,7 +2207,7 @@
     const tot = by.reduce((a, [, o]) => ({ n: a.n + o.n, s: a.s + o.s, good: a.good + o.good, fail: a.fail + o.fail }), { n: 0, s: 0, good: 0, fail: 0 });
     const html = !by.length ? '' : `<div class="ds tot"><b>Hoje: ${pl(tot.n, 'take', 'takes')}</b><small>${hm(tot.s)} gravados${tot.good ? ` · ${pl(tot.good, 'bom', 'bons')} ★` : ''}${tot.fail ? ` · <span style="color:var(--rec)">${pl(tot.fail, 'falha', 'falhas')}</span>` : ''}</small></div>` +
       by.map(([k, o], i) => `<div class="ds" style="animation-delay:${(i + 1) * 45}ms"><b>${k.replace(/</g, '&lt;')}</b><small>${pl(o.n, 'take', 'takes')} · ${hm(o.s)}${o.good ? `<br>${pl(o.good, 'bom', 'bons')} ★` : ''}${o.fail ? `<br><span style="color:var(--rec)">${pl(o.fail, 'falha', 'falhas')}</span>` : ''}</small></div>`).join('') +
-      `<button class="cp" id="daySumCopy">📋 Copiar resumo do dia</button>`;
+      `<button class="cp" id="daySumCopy">${ICO.copy} Copiar resumo do dia</button>`;
     if (html === daySig) return; daySig = html; $('daySum').innerHTML = html;
     if (!html) return;
     $('daySumCopy').onclick = async () => {

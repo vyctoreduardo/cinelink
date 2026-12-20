@@ -19,6 +19,7 @@
       '1.12': () => [['shutter', '1/' + v[0]]],
       '1.13': () => [['gainDb', v[0]]],
       '1.14': () => [['iso', v[0]]],
+      '1.16': () => [['nd', Math.round(v[0] * 10) / 10], ...(v.length > 1 ? [['ndMode', v[1]]] : [])],
       '10.1': () => [['recording', v[0] === 2], ['media', { flags: v[2] ?? 0, slots: v.slice(3) }]],
       '1.8': () => [['sharp', v[0]]],
       '3.3': () => [['ovl', v.slice(0, 4)]], '4.0': () => [['bright', v[0]]], '4.2': () => [['zebraLvl', v[0]]], '4.3': () => [['peakLvl', v[0]]],
@@ -145,7 +146,7 @@
       const map = {
         focus: () => P.cmd.focus(a[0]), autoFocus: () => P.cmd.autoFocus(), iris: () => P.cmd.irisNorm(a[0]), fstop: () => P.cmd.fstop(a[0]),
         autoIris: () => P.cmd.autoIris(), zoom: () => P.cmd.zoomNorm(a[0]), ois: () => P.cmd.ois(a[0]),
-        iso: () => P.cmd.iso(a[0]), gainDb: () => P.cmd.gainDb(a[0]), shutterAngle: () => P.cmd.shutterAngle(a[0]), shutterSpeed: () => P.cmd.shutterSpeed(a[0]),
+        iso: () => P.cmd.iso(a[0]), gainDb: () => P.cmd.gainDb(a[0]), shutterAngle: () => P.cmd.shutterAngle(a[0]), shutterSpeed: () => P.cmd.shutterSpeed(a[0]), nd: () => P.cmd.ndFilter(a[0], a[1]),
         wb: () => P.cmd.whiteBalance(a[0], a[1]), autoWB: () => P.cmd.autoWB(), record: () => P.cmd.record(a[0]),
         lift: () => P.cmd.lift(...a), gamma: () => P.cmd.gamma(...a), gain: () => P.cmd.gain(...a), offset: () => P.cmd.offset(...a),
         contrast: () => P.cmd.contrast(a[0], a[1]), hueSat: () => P.cmd.hueSat(a[0], a[1]), lumaMix: () => P.cmd.lumaMix(a[0]),
@@ -278,7 +279,7 @@
       const pull = async (path, fn) => { try { fn(await this.req('GET', path)); } catch {} };
       await Promise.all([
         pull('/video/iso', (d) => this.handle('/video/iso', d)), pull('/system/format', (d) => this.handle('/system/format', d)), pull('/video/gain', (d) => this.handle('/video/gain', d)), pull('/video/whiteBalance', (d) => this.handle('/video/whiteBalance', d)),
-        pull('/video/whiteBalanceTint', (d) => this.handle('/video/whiteBalanceTint', d)), pull('/video/shutter', (d) => this.handle('/video/shutter', d)),
+        pull('/video/whiteBalanceTint', (d) => this.handle('/video/whiteBalanceTint', d)), pull('/video/shutter', (d) => this.handle('/video/shutter', d)), pull('/video/ndFilter', (d) => this.handle('/video/ndFilter', d)), pull('/video/ndFilter/displayMode', (d) => this.handle('/video/ndFilter/displayMode', d)),
         pull('/lens/iris', (d) => this.handle('/lens/iris', d)), pull('/lens/focus', (d) => this.handle('/lens/focus', d)),
         pull('/lens/zoom', (d) => this.handle('/lens/zoom', d)),
         pull('/audio/channel/0/supportedInputs', (d) => { if (Array.isArray(d)) this.onUpdate('audInputs', d.map((x) => x.input || x).filter(Boolean)); }),
@@ -296,7 +297,7 @@
         this.ws = ws;
         ws.onopen = () => ws.send(JSON.stringify({ type: 'request', data: { action: 'subscribe', properties: [
           '/transports/0/record', '/transports/0/timecode', '/slates/nextClip', '/lens/focus', '/lens/iris', '/lens/zoom', '/video/iso', '/video/gain', '/video/whiteBalance',
-          '/video/whiteBalanceTint', '/video/shutter', '/colorCorrection/lift', '/colorCorrection/gamma', '/colorCorrection/gain', '/colorCorrection/offset', '/system/format'] } }));
+          '/video/whiteBalanceTint', '/video/shutter', '/video/ndFilter', '/video/ndFilter/displayMode', '/colorCorrection/lift', '/colorCorrection/gamma', '/colorCorrection/gain', '/colorCorrection/offset', '/system/format'] } }));
         ws.onmessage = (ev) => {
           this.lastRx = Date.now();
           try {
@@ -323,7 +324,9 @@
         case '/video/gain': u('gainDb', d.gain); break;
         case '/video/whiteBalance': u('wb', d.whiteBalance); break;
         case '/video/whiteBalanceTint': u('tint', d.whiteBalanceTint); break;
-        case '/video/shutter': u('shutter', d.shutterAngle ? d.shutterAngle + '°' : d.shutterSpeed ? '1/' + d.shutterSpeed : '—'); break;
+        case '/video/shutter': u('shutter', d.shutterAngle ? d.shutterAngle / 100 + '°' : d.shutterSpeed ? '1/' + d.shutterSpeed : '—'); break; // a API REST manda o ângulo x100 (18000 = 180°)
+        case '/video/ndFilter': if (d.stop != null) u('nd', +d.stop); break;
+        case '/video/ndFilter/displayMode': if (d.displayMode) u('ndMode', { Stop: 0, Density: 1, Number: 1, Fraction: 2 }[d.displayMode] ?? 0); break;
         case '/colorCorrection/lift': u('lift', cc(d)); break;
         case '/colorCorrection/gamma': u('gamma', cc(d)); break;
         case '/colorCorrection/gain': u('gain', cc(d)); break;
@@ -343,7 +346,8 @@
         zoom: ['PUT', '/lens/zoom', { normalised: a[0] }],
         iso: ['PUT', '/video/iso', { iso: a[0] }],
         gainDb: ['PUT', '/video/gain', { gain: a[0] }],
-        shutterAngle: ['PUT', '/video/shutter', { shutterAngle: a[0] }],
+        shutterAngle: ['PUT', '/video/shutter', { shutterAngle: Math.round(a[0] * 100) }],
+        nd: ['PUT', '/video/ndFilter', { stop: a[0] }],
         shutterSpeed: ['PUT', '/video/shutter', { shutterSpeed: a[0] }],
         autoWB: ['PUT', '/video/whiteBalance/doAuto'],
         record: a[0] ? ['POST', '/transports/0/record'] : ['POST', '/transports/0/stop'],
@@ -456,7 +460,7 @@
     constructor(log, n) { this.kind = 'Demo'; this.name = 'Demo ' + n; this.log = log; this.onUpdate = () => {}; this.onClose = () => {}; this.frames = 0; }
     async open() {
       this.outputs = Object.keys(O.OUTPUTS);
-      setTimeout(() => { this.onUpdate('fps', '24'); this.onUpdate('shutter', '180°'); this.onUpdate('iso', 800); this.onUpdate('fstop', 2.8); this.onUpdate('wb', 5600); this.onUpdate('tint', 0); }, 50);
+      setTimeout(() => { this.onUpdate('fps', '24'); this.onUpdate('shutter', '180°'); this.onUpdate('iso', 800); this.onUpdate('fstop', 2.8); this.onUpdate('wb', 5600); this.onUpdate('tint', 0); this.onUpdate('nd', 0); }, 50);
       this.timer = setInterval(() => {
         if (this.rec) this.frames++;
         const f = this.frames, s = Math.floor(f / 24);
@@ -472,7 +476,7 @@
         monitor: () => u('mon', { out: a[0], key: a[1], on: a[2] }), focus: () => u('focus', a[0]), iris: () => u('iris', a[0]), fstop: () => u('fstop', a[0]),
         iso: () => u('iso', a[0]), gainDb: () => u('gainDb', a[0]), wb: () => { u('wb', a[0]); u('tint', a[1]); },
         fps: () => { u('fps', String(a[0])); u('offSpeed', +a[1] || 0); }, resolution: () => u('res', [a[0], a[1]]), codec: () => u('codec', [a[0], a[1]]), codecSwitch: () => { u('codec', [a[0], a[1]]); u('res', [a[2], a[3]]); }, sharpening: () => u('sharp', a[0]), displayLut: () => u('dlut', { sel: a[0], on: !!a[1] }), dynamicRange: () => u('dr', a[0]),
-        shutterAngle: () => u('shutter', a[0] + '°'), shutterSpeed: () => u('shutter', '1/' + a[0]),
+        shutterAngle: () => u('shutter', a[0] + '°'), shutterSpeed: () => u('shutter', '1/' + a[0]), nd: () => u('nd', a[0]),
         mediaList: () => u('cards', [{ dev: 'sd1', vol: 'DEMO_SD', free: 40e9, total: 128e9, rem: 3725 }, { dev: 'usb1', vol: 'SSD_T7', free: 900e9, total: 1000e9 }]),
         formatCard: () => setTimeout(() => u('formatResult', { ok: true, msg: `Cartão ${a[0]} formatado como "${a[1]}" (${a[2]}). (demonstração)` }), 1200),
       }[action] || (() => {}))();

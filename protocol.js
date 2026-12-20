@@ -93,6 +93,8 @@
     shutterAngle: (deg) => packet(1, 11, T.int32, Math.round(deg * 100)), // 1.11
     shutterSpeed: (den) => packet(1, 12, T.int32, den),   // 1.12 — 1/den
     gainDb: (db) => packet(1, 13, T.int8, db),            // 1.13
+    // 1.16 filtro ND em stops (0 = sem filtro). [1] opcional = como a câmera mostra: 0 stop, 1 densidade (0.6/1.2/1.8), 2 fração (1/4, 1/16, 1/64)
+    ndFilter: (stop, mode) => packet(1, 16, T.fixed16, mode == null ? [stop] : [stop, mode]),
     iso: (iso) => packet(1, 14, T.int32, iso),            // 1.14
     dynamicRange: (v) => packet(1, 7, T.int8, v),         // 0 film, 1 video, 2 extended video
     micLevel: (v) => packet(2, 0, T.fixed16, v),

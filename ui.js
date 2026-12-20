@@ -8,6 +8,7 @@
     lens: `<svg viewBox="0 0 24 24" ${P}><circle cx="12" cy="12" r="9"/><path d="M12 3l3.5 6.5M21 12l-6.5 1M16.5 19.5L12 14M7.5 19.5L9.5 13M3 12l6-1.5M7.5 4.5L11 10"/></svg>`,
     zoom: `<svg viewBox="0 0 24 24" ${P}><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="3"/></svg>`,
     exp: `<svg viewBox="0 0 24 24" ${P}><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>`,
+    nd: `<svg viewBox="0 0 24 24" ${P}><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor" fill-opacity=".3" stroke="none"/><path d="M12 3.5v17"/></svg>`,
     color: `<svg viewBox="0 0 24 24" ${P}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="7.5" r="1.4"/><circle cx="7.8" cy="13.5" r="1.4"/><circle cx="16.2" cy="13.5" r="1.4"/><path d="M12 12v0"/></svg>`,
     rec: `<svg viewBox="0 0 24 24" ${P}><rect x="2.5" y="6" width="13" height="12" rx="2"/><path d="M15.5 10.5l6-3.5v10l-6-3.5"/></svg>`,
     mon: `<svg viewBox="0 0 24 24" ${P}><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16v4"/></svg>`,
@@ -19,7 +20,7 @@
     menu: `<svg viewBox="0 0 24 24" ${P}><path d="M4 7h16M4 12h16M4 17h16"/></svg>`,
   };
   const name = (t) => document.querySelector(`#tabs button[data-t="${t}"]`)?.textContent.trim() || t;
-  const groups = [['Câmera', ['main', 'lens', 'zoom', 'exp', 'color', 'rec', 'mon', 'audio']], ['Produção', ['slate', 'reclog', 'presets']], ['Sistema', ['atem']]];
+  const groups = [['Câmera', ['main', 'lens', 'zoom', 'exp', 'nd', 'color', 'rec', 'mon', 'audio']], ['Produção', ['slate', 'reclog', 'presets']], ['Sistema', ['atem']]];
   const primary = ['main', 'lens', 'exp'];
   const short = { main: 'Status', lens: 'Íris', exp: 'Exposição', color: 'Cor', rec: 'Gravação' };
   const go = (t) => document.querySelector(`#tabs button[data-t="${t}"]`)?.click();

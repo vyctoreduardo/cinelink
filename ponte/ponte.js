@@ -5,7 +5,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer, WebSocket } = require('ws');
-const { Atem, Commands } = require('atem-connection');
+const { Atem, Commands, Enums } = require('atem-connection');
 
 const PORT = +process.env.PORT || 9911;
 const APP_DIR = path.join(__dirname, '..');
@@ -102,6 +102,7 @@ async function connectAtem(ip) {
       for (const w of wss.clients) if (w.readyState === 1) w.send(s);
     }
   });
+  vigiaCortes(atem);
   console.log(`[ATEM] conectando em ${ip}…`);
   atem.connect(ip).catch((e) => console.error('[ATEM]', e.message));
 }
@@ -129,6 +130,38 @@ function saveRecLog(csv, count) {
   const d = new Date(), f = path.join(REG_DIR, `REC-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.csv`);
   try { fs.writeFileSync(f, csv); console.log(`[REC] ${count} gravação(ões) salvas em ${f}`); }
   catch (e) { console.error('[REC] não consegui salvar (arquivo aberto no Excel?):', e.message); }
+}
+
+// Cortes ao vivo: guarda a hora em que cada entrada foi ao ar (programa da ME 1), com o timecode da ATEM quando ela informa.
+// O VMS Log lê de GET /api/cortes?dia=AAAA-MM-DD e refaz o corte com os arquivos originais das câmeras.
+const cortesArq = (d) => path.join(REG_DIR, `CORTES-${d}.json`);
+let cortes = null; // { dia, entradas, cortes: [{ at, ini, pgm, tcSec, fps }] }
+function abreCortes(d) {
+  if (cortes?.dia === d) return cortes;
+  cortes = { dia: d, entradas: {}, cortes: [] };
+  try { const j = JSON.parse(fs.readFileSync(cortesArq(d), 'utf8')); if (Array.isArray(j.cortes)) cortes = { dia: d, entradas: j.entradas || {}, cortes: j.cortes }; } catch {}
+  return cortes;
+}
+function vigiaCortes(a) {
+  let pgm = null, ini = 0, rel = null; // rel: diferença entre o timecode da ATEM e o relógio deste computador
+  const fpsDe = (st) => { const n = String(Enums.VideoMode[st?.settings?.videoMode] || ''), m = /[pi](\d{2})(\d{2})?$/.exec(n) || /[pi](\d{2})/.exec(n); return m ? +(m[1] + (m[2] ? '.' + m[2] : '')) / (/i\d+$/.test(n) ? 2 : 1) : 0; }; // entrelaçado: o timecode conta metade
+  const ver = (st) => {
+    const me = st?.video?.mixEffects?.[0]; if (!me) return; const agora = Date.now();
+    if (me.transitionPosition?.inTransition) ini ||= agora; // fusão: o corte fica no meio dela
+    if (me.programInput !== pgm) {
+      pgm = me.programInput; const c = abreCortes(dia(agora)), fps = fpsDe(st);
+      for (const [id, inp] of Object.entries(st.inputs || {})) if (inp) c.entradas[id] = inp.longName || inp.shortName || id;
+      c.cortes.push({ at: agora, ...(ini && agora - ini < 10000 ? { ini } : {}), pgm, ...(rel != null ? { tcSec: +((agora + rel) / 1000).toFixed(3), fps } : {}) });
+      try { fs.mkdirSync(REG_DIR, { recursive: true }); fs.writeFileSync(cortesArq(c.dia), JSON.stringify(c)); } catch (e) { console.error('[CORTES] não consegui salvar:', e.message); }
+    }
+    if (!me.transitionPosition?.inTransition) ini = 0;
+  };
+  const hora = () => { if (a === atem && tally.connected) a.requestTime?.().catch(() => {}); };
+  a.on('connected', () => { hora(); setTimeout(() => { if (a === atem) ver(a.state); }, 700); });
+  a.on('disconnected', () => { pgm = null; ini = 0; rel = null; });
+  a.on('stateChanged', (st) => { if (tally.connected) ver(st); });
+  a.on('receivedCommands', (l) => { for (const c of l) if (Commands.TimeCommand && c instanceof Commands.TimeCommand) { const p = c.properties, f = Math.round(fpsDe(a.state)) || 30; rel = (p.hour * 3600 + p.minute * 60 + p.second + p.frame / f) * 1000 - Date.now(); } });
+  const t = setInterval(() => { if (a !== atem) return clearInterval(t); hora(); }, 10000);
 }
 
 // Marcações (DaVinci): cada aparelho manda na hora; a ponte junta, guarda no arquivo do dia e repassa para os outros.
@@ -243,6 +276,7 @@ function api(req, res) {
   if (req.method === 'OPTIONS') return out(204, {});
   if (url.pathname === '/api/estado') return out(200, estado());
   if (url.pathname === '/api/marcas') { const d = url.searchParams.get('dia'); return out(200, { ok: true, marcas: [...marcas.values()].filter((m) => !d || m.date === d).sort((a, b) => a.at - b.at) }); }
+  if (url.pathname === '/api/cortes') { const d = url.searchParams.get('dia') || dia(); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return out(400, { ok: false, error: 'dia inválido' }); return out(200, { ok: true, ...(d === dia() ? abreCortes(d) : (() => { try { return JSON.parse(fs.readFileSync(cortesArq(d), 'utf8')); } catch { return { dia: d, entradas: {}, cortes: [] }; } })()) }); }
   if (url.pathname === '/api/comando') {
     const run = (b) => {
       const cmd = { cam: b.cam ?? 'todas', acao: String(b.acao || b.action || ''), valor: b.valor ?? b.value, modo: b.modo || b.mode || '', tipo: b.tipo || '' };

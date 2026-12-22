@@ -7,15 +7,15 @@ const fsp = fs.promises;
 const path = require('path');
 const os = require('os');
 const { execFile, spawn } = require('child_process');
-const { listFiles, hashFile, copyToMany } = require('./lib/copy');
-const { probe, parseBmdName, fmtDur, mediaKindOf, damagedWhy, isMedia, KIND_LABEL, VIDEO_EXT } = require('./lib/media');
+const { listFiles, hashFile, copyToMany, waitPause } = require('./lib/copy');
+const { probe, clipStartMs, parseBmdName, fmtDur, mediaKindOf, damagedWhy, isMedia, KIND_LABEL, VIDEO_EXT } = require('./lib/media');
 const { writeMhl } = require('./lib/mhl');
 const reg = require('./lib/registro');
 const report = require('./lib/report');
 const dups = require('./lib/dups');
 const agenda = require('./lib/agenda');
 
-const VERSION = '2.0';
+const VERSION = '3.0';
 const PORT = +process.env.PORT || 9922;
 const PUB = path.join(__dirname, 'public');
 const DATA = process.env.DESCARGA_DADOS || path.join(__dirname, 'dados');
@@ -103,7 +103,7 @@ async function scanMedia(root, depth = 3) {
     for (const e of ents) {
       if (++n > 4000 || e.name.startsWith('.')) continue;
       const full = path.join(dir, e.name);
-      if (e.isDirectory() && d > 0 && !/^(ascmhl|System Volume Information|\$RECYCLE\.BIN)$/.test(e.name)) await walk(full, d - 1);
+      if (e.isDirectory() && d > 0 && !/^(ascmhl|Proxy|_DESTAQUES|_DAVINCI|_RELATORIOS|System Volume Information|\$RECYCLE\.BIN)$/.test(e.name)) await walk(full, d - 1);
       else if (e.isFile() && names.length < 300 && /\.(srt|lrf)$/i.test(e.name)) names.push(e.name);
       else if (e.isFile() && isMedia(e.name)) {
         clips++; if (!VIDEO_EXT.has(path.extname(e.name).toLowerCase())) audio++; if (names.length < 300) names.push(e.name); try { bytes += (await fsp.stat(full)).size; } catch {}
@@ -135,7 +135,12 @@ async function listVolumes() {
 const queue = [];
 let current = null;
 const progress = { phase: 'parado', card: '', file: '', done: 0, total: 0, filesDone: 0, filesTotal: 0, speed: 0, eta: 0, errors: [], notes: [], msg: '' };
-const signal = { cancelled: false };
+const signal = { cancelled: false, paused: false, pausedMs: 0, children: new Set() };
+// Conta o andamento (bytes, velocidade, tempo que falta) descontando o tempo em pausa.
+function newTick() {
+  const t0 = Date.now(), p0 = signal.pausedMs;
+  return (n) => { progress.done += n; const sec = (Date.now() - t0 - (signal.pausedMs - p0)) / 1000; progress.speed = sec > 0 ? progress.done / sec : 0; progress.eta = progress.speed ? Math.max(0, progress.total - progress.done) / progress.speed : 0; };
+}
 
 // Pasta: HD/Projeto/Participante/Dia/CAM_A/A001 (participante vem da agenda; sem participante, o nível some).
 // Drone e som: .../Dia/DRONE/<cartão> e .../Dia/AUDIO/<cartão>.
@@ -220,7 +225,7 @@ async function alreadyHave(o, job) {
     for (const g of x.files) {
       if (!g.xxh64) continue;
       const k = `${path.basename(g.rel)}|${g.size}`;
-      for (const d of x.dests) if (g.copies?.[d.folder] === 'ok') known.set(k, [...(known.get(k) || []), { root: d.root, file: path.join(d.folder, g.rel), xxh64: g.xxh64, date: x.date, card: x.card }]);
+      for (const d of x.dests) if (g.copies?.[d.folder] === 'ok') known.set(k, [...(known.get(k) || []), { root: d.root, file: path.join(d.folder, g.rel), xxh64: g.xxh64, date: x.date, card: x.card, id: x.id }]);
     }
   }
   const cand = [];
@@ -233,8 +238,7 @@ async function alreadyHave(o, job) {
   o.skipped = [];
   if (!cand.length) return;
   Object.assign(progress, { phase: 'revisando', card: o.card, done: 0, total: cand.reduce((s, c) => s + c.f.size * (1 + c.per.length), 0), filesDone: 0, filesTotal: cand.length, msg: '' });
-  const t0 = Date.now();
-  const tick = (n) => { progress.done += n; const sec = (Date.now() - t0) / 1000; progress.speed = sec > 0 ? progress.done / sec : 0; progress.eta = progress.speed ? Math.max(0, progress.total - progress.done) / progress.speed : 0; };
+  const tick = newTick();
   const drop = new Set();
   for (const { f, per } of cand) {
     if (signal.cancelled) throw new Error('cancelado');
@@ -244,7 +248,7 @@ async function alreadyHave(o, job) {
     catch (e) { if (signal.cancelled) throw e; if (gone(job.source)) throw new Error(`o cartão ${o.volume} foi removido`); progress.filesDone++; continue; }
     const [card, ...copies] = hs;
     if (card === per[0].xxh64 && copies.every((h) => h === card)) {
-      drop.add(f); o.skipped.push({ rel: f.rel, size: f.size, xxh64: card, where: per.map((c) => `${c.date} ${c.card}`)[0] });
+      drop.add(f); o.skipped.push({ rel: f.rel, size: f.size, xxh64: card, where: per.map((c) => `${c.date} ${c.card}`)[0], de: per[0].id });
     } else if (card === per[0].xxh64) {
       progress.notes.push(`${f.rel}: a cópia antiga em ${per.filter((c, i) => copies[i] !== card).map((c) => c.root).join(', ')} está estragada (xxHash diferente). Vou copiar de novo.`);
       f.xxh64 = card;
@@ -259,7 +263,6 @@ async function alreadyHave(o, job) {
 //    | { kind: 'backup', offloadId, dests[] }        cópia extra a partir de uma cópia conferida
 //    | { kind: 'refazer', offloadId }                 refaz só o que não passou (HD desplugado, arquivo corrompido)
 async function runJob(job) {
-  signal.cancelled = false;
   progress.notes = []; progress.errors = []; progress.filesDone = 0; progress.filesTotal = 0; progress.done = 0; progress.card = job.card || path.basename(job.source || '');
   const missing = (job.dests || []).filter((d) => !fs.existsSync(d));
   if (missing.length) throw new Error(`Destino desconectado: ${missing.join(', ')}`);
@@ -275,11 +278,12 @@ async function runJob(job) {
     o = { id: `${Date.now()}`, kind: 'card', mediaKind, project: job.project || '', date: job.date || today(), operator: job.operator || config.operator || defaultOperator, camLetter, card, volume: path.basename(job.source), source: job.source,
       layoutTpl: layoutTpl({}), started: new Date().toISOString(), finished: null, status: 'copiando', dests: [], files: files.map((f) => ({ ...f, xxh64: null, copies: {} })) };
     // Participante pela agenda: o que mais aparece na hora de cada clip do cartão
-    const clipTimes = o.files.filter((f) => isMedia(f.rel)).map((f) => new Date(f.mtime));
+    const clipTimes = o.files.filter((f) => isMedia(f.rel)).map((f) => new Date(clipStartMs(path.basename(f.rel), f.mtime, probe(path.join(job.source, f.rel)))));
     if (mediaKind !== 'camera') progress.notes.push(`Cartão de ${mediaKind === 'drone' ? 'drone' : 'som'}: vai para a pasta ${slotOf(o)}`);
     if (typeof job.participant === 'string') { o.participant = job.participant.trim(); o.participantManual = true; }
     else o.participant = agenda.participantOf(agendaOf(o.project), o.date, clipTimes);
     if (o.participant) progress.notes.push(`Participante ${o.participantManual ? 'escolhido' : 'pela agenda'}: ${o.participant}`);
+    job.res = o;
     await alreadyHave(o, job);
     if (!o.files.length) return o;
     offloads.push(o);
@@ -315,8 +319,7 @@ async function runJob(job) {
   }
   const phase0 = { card: 'copiando', backup: 'backup', refazer: 'refazendo' }[job.kind];
   Object.assign(progress, { phase: phase0, card: o.card, done: 0, total: plan.reduce((s, x) => s + x.f.size * (1 + x.tg.length), 0), filesDone: 0, filesTotal: plan.length, msg: '' });
-  const t0 = Date.now();
-  const tick = (n) => { progress.done += n; const s = (Date.now() - t0) / 1000; progress.speed = s > 0 ? progress.done / s : 0; progress.eta = progress.speed ? Math.max(0, progress.total - progress.done) / progress.speed : 0; };
+  const tick = newTick();
 
   // De onde ler cada arquivo: o cartão (se ainda estiver ligado e for o mesmo arquivo) ou uma cópia já conferida.
   const sourceOf = (f) => {
@@ -444,13 +447,15 @@ async function pump() {
   if (current || !queue.length) return;
   current = queue.shift();
   const t0 = Date.now();
-  progress.lastReport = null; progress.recent = [];
+  signal.cancelled = false; signal.paused = false; signal.pausedMs = 0;
+  progress.lastReport = null; progress.recent = []; progress.label = ''; progress.result = null; progress.steps = null;
+  if (current.kind === 'tarefa') return runTask(current, t0);
   try {
     const o = await runJob(current);
     if (current.kind === 'card' && !o.files.length) {
       progress.msg = `${o.card}: nada novo. Os ${o.skipped?.length || 0} arquivos deste cartão você já tinha (conferido pelo xxHash64).`;
       progress.lastStatus = 'ok'; progress.lastId = null; progress.phase = 'parado'; progress.file = '';
-      batch.push({ card: o.card, ok: true, msg: progress.msg, files: 0 }); current = null; if (!queue.length) notifyBatch(); return pump();
+      batch.push({ card: o.card, ok: true, msg: progress.msg, files: 0 }); await afterCard(current, o); current = null; if (!queue.length) notifyBatch(); return pump();
     }
     const pend = o.dests.reduce((s, d) => s + (d.pending || 0), 0);
     const skip = o.skipped?.length ? ` ${o.skipped.length} já estavam no HD e foram pulados.` : '';
@@ -460,6 +465,7 @@ async function pump() {
     progress.lastStatus = o.status; progress.lastId = o.id;
     logRun(o, current, t0, o.status);
     await autoReport(o);
+    await afterCard(current, o);
   } catch (e) {
     const o = current.o;
     progress.msg = `${current.card || o?.card || current.source || ''}: ${e.message === 'cancelado' ? 'cancelado' : 'parou: ' + e.message}` + (o ? '. O que já foi conferido está salvo; toque em “Refazer o que falta” para continuar.' : '');
@@ -479,6 +485,30 @@ async function pump() {
   current = null;
   if (!queue.length) notifyBatch();
   pump();
+}
+
+// Tarefas que não são cópia (fiscal, proxies, reconferir, transcrever, fluxo do dia): usam a mesma fila, um por vez, com o mesmo andamento e cancelar.
+// fn(t) devolve { msg, ok, result }. Nada disso entra na fila sem o clique da pessoa.
+async function runTask(job, t0) {
+  Object.assign(progress, { phase: 'tarefa', label: job.label || 'Trabalhando', card: job.title, file: '', done: 0, total: 0, filesDone: 0, filesTotal: 0, speed: 0, eta: 0, errors: [], notes: [], msg: '' });
+  try {
+    const r = (await job.fn({ progress, signal, newTick, wait: () => waitPause(signal), check: () => { if (signal.cancelled) throw new Error('cancelado'); } })) || {};
+    Object.assign(progress, { msg: r.msg || `${job.title}: pronto.`, lastStatus: r.ok === false ? 'com erros' : 'ok', result: r.result || null });
+  } catch (e) { Object.assign(progress, { msg: `${job.title}: ${e.message === 'cancelado' || signal.cancelled ? 'cancelado' : 'parou: ' + e.message}`, lastStatus: 'erro' }); }
+  progress.lastId = null; progress.phase = 'parado'; progress.file = ''; progress.lastTask = job.name || 'tarefa';
+  if (job.aviso !== false && !signal.cancelled && (job.aviso || Date.now() - t0 > 60000)) notify({ title: `VMS Log: ${job.title}`, body: progress.msg, ok: progress.lastStatus === 'ok', voice: progress.lastStatus === 'ok' ? `${job.voz || job.title}. Terminado.` : `Atenção. ${job.voz || job.title} terminou com problema.` });
+  current = null; if (!queue.length) notifyBatch(); pump();
+}
+function enqueueTask(job) { queue.push({ kind: 'tarefa', ...job, card: job.title }); pump(); return { queued: 1, title: job.title }; }
+// Cartão de um fluxo (“Dia pronto” ou opções marcadas ao clicar): guarda o resultado e ejeta, se a pessoa marcou.
+async function afterCard(job, o) {
+  if (!job.flow || job.kind !== 'card') return;
+  const ok = !o.files.length || o.status === 'ok';
+  job.flow.cards.push({ id: o.files.length ? o.id : null, ok, card: o.card, skippedFrom: [...new Set((o.skipped || []).map((x) => x.de).filter(Boolean))] });
+  if (!job.flow.steps.ejetar) return;
+  if (!ok) { job.flow.log.push({ passo: `Ejetar ${o.volume}`, ok: false, msg: 'não ejetei: a cópia não terminou bem' }); return; }
+  try { await eject(job.source); job.flow.log.push({ passo: `Ejetar ${o.volume}`, ok: true, msg: 'ejetado depois de conferido' }); }
+  catch (e) { job.flow.log.push({ passo: `Ejetar ${o.volume}`, ok: false, msg: e.message }); }
 }
 
 // ---------- Avisos quando termina ----------
@@ -558,6 +588,11 @@ async function loadRegistry(project, warnings) {
   return [...all.values()];
 }
 
+// Notas e etiquetas de cada clip (presas ao conteúdo do arquivo, então valem em qualquer HD) e resultado do fiscal de problemas.
+const TAGS = { melhor: 'Melhor', 'nao-usar': 'Não usar' };
+const notas = jread('notas.json', {}), fiscal = jread('fiscal.json', {});
+const notaKey = (f) => `${f.xxh64 || path.basename(f.rel)}:${f.size}`;
+
 async function buildDay(date, project) {
   const warnings = [];
   const day = offloads.filter((o) => o.date === date && (!project || o.project === project) && o.status !== 'copiando');
@@ -587,7 +622,9 @@ async function buildDay(date, project) {
       const st = o.dests.map((d) => f.copies?.[d.folder] || 'pendente');
       const status = st.length && st.every((x) => x === 'ok') ? 'OK' : st.includes('erro') ? 'CORROMPIDO' : st.includes('conflito') ? 'CONFLITO' : 'FALTOU';
       const destsTxt = o.dests.map((d, i) => `${path.basename(d.root)}: ${{ ok: 'ok', erro: 'corrompido', conflito: 'conflito', pendente: 'faltou' }[st[i]] || st[i]}`).join(' | ');
-      rows.push({ id: `${o.id}:${f.rel}`, card: o.card, project: o.project, mtime: f.mtime, reel: bmd.reel || '', mediaKind, kindTxt: KIND_LABEL[mediaKind], camLetter: isCam ? bmd.camLetter || o.camLetter : camLabelOf(o), name: name.replace(/\.[^.]+$/, ''), ext, rel: f.rel, isClip,
+      const t0 = clipStartMs(name, f.mtime, m), nota = notas[notaKey(f)] || {};
+      rows.push({ key: notaKey(f), startAt: t0 ? new Date(t0).toISOString() : '', files: o.dests.map((d) => ({ root: d.root, file: path.join(d.folder, f.rel), ok: f.copies?.[d.folder] === 'ok' })), slot: slotOf(o), stars: nota.stars || 0, starsTxt: nota.stars ? '★'.repeat(nota.stars) : '', tag: nota.tag || '', tagTxt: TAGS[nota.tag] || '', notaTxt: nota.text || '',
+        fiscal: fiscal[notaKey(f)]?.problems?.length ? fiscal[notaKey(f)].problems.map((x) => x.text).join(' | ') : fiscal[notaKey(f)] ? 'sem problemas' : '', drop: !!m.drop, audioCh: m.channels || '', audioSec: m.audioSec || 0, frames: m.frames || 0, id: `${o.id}:${f.rel}`, card: o.card, project: o.project, mtime: f.mtime, reel: bmd.reel || '', mediaKind, kindTxt: KIND_LABEL[mediaKind], camLetter: isCam ? bmd.camLetter || o.camLetter : camLabelOf(o), name: name.replace(/\.[^.]+$/, ''), ext, rel: f.rel, isClip,
         size: f.size, sizeTxt: report.gb(f.size), xxh64: f.xxh64 || '', copies, copiesTxt: `${copies}/${o.dests.length}`, status, destsTxt, retries: f.retries || 0, offloadAt: o.finished || o.started, offloadBy: o.operator || '', cardComplete, verified: copies === o.dests.length && copies > 0 ? 'Sim' : 'Não',
         tcIn: m.tcIn || '', tcOut: m.tcOut || '', duration: fmtDur(m.durationSec), durationSec: m.durationSec || 0, fps: m.fps || '', codec: m.codec || '',
         res: m.width ? `${m.width}x${m.height}` : '', damaged: f.damaged || '', ...(isCam ? {} : { matchHow: isClip ? `não se aplica (${mediaKind === 'drone' ? 'drone' : 'som'})` : '', scene: m.scene || '', take: m.take || '', note: m.note || '' }), nameTime: bmd.hour != null ? { hour: bmd.hour, minute: bmd.minute } : null, startGuess: bmd.hour != null ? new Date(+o.date.slice(0, 4), bmd.month - 1, bmd.day, bmd.hour, bmd.minute).getTime() : null, date: o.date });
@@ -604,11 +641,11 @@ async function buildDay(date, project) {
     Object.defineProperty(r, 'rec', { value: x, enumerable: false });
     Object.assign(r, { matchHow: x.conn === 'Arquivo' ? 'gerado do arquivo' : m.how, scene: x.scene, take: x.take, shot: x.shot, good: x.goodTake, recStart: x.start, iso: x.iso, shutter: x.shutter, wb: x.wb, iris: x.iris, onAir: x.onAir, operator: x.operator, note: x.note, recCodec: x.codec });
   }
-  // Agenda: local e pessoas de cada clip (pela hora de início do clip = hora do arquivo − duração)
+  // Agenda: local e pessoas de cada clip (pela hora de início do clip)
   for (const r of rows) {
     const o = cards.find((c) => c.card === r.card);
     const entries = agendaOf(o?.project ?? project);
-    let ag = agenda.forClip(entries, date, r.mtime ? new Date(new Date(r.mtime).getTime() - (r.durationSec || 0) * 1000) : null);
+    let ag = agenda.forClip(entries, date, r.startAt ? new Date(r.startAt) : null);
     // Gravação adiantada/atrasada: escolhido à mão um participante que não está na agenda deste dia → usa os dados dele na agenda
     if (o?.participantManual && o.participant && !(ag?.participant || '').includes(o.participant)) {
       const his = entries.filter((e) => e.participant === o.participant);
@@ -638,31 +675,34 @@ async function buildDay(date, project) {
   return { project, date, dupGroups, dayAgenda, dateBr: `${d}/${mo}/${y}`, host: os.hostname(), cards: cardsOut, tree, rows, orphanRecs, totals, warnings };
 }
 
-async function makeReport(date, project) {
+async function makeReport(date, project, opt = {}) {
   const log = await buildDay(date, project);
+  log.logo = ['logo.png', 'logo.jpg'].map((f) => path.join(DATA, f)).find((f) => fs.existsSync(f)) || '';
+  if (opt.miniaturas) await extras.smallThumbs(log, opt.onThumb);
   const base = `Descarga_${safe(project || 'Projeto').replace(/ /g, '_')}_${date}`;
   const pdf = path.join(REPORTS, base + '.pdf'), csv = path.join(REPORTS, base + '.csv');
   fs.writeFileSync(csv, report.toCsv(log));
   await report.toPdf(log, pdf);
+  const html = path.join(REPORTS, base + '.html');
+  if (opt.web) fs.writeFileSync(html, report.toHtml(log));
   const copiedTo = [];
   const roots = new Set(log.cards.flatMap((c) => c.dests.map((d) => path.join(d.root, safe(project) || 'Sem projeto'))));
   for (const r of roots) {
     try {
       if (!fs.existsSync(r)) continue;
       const dir = path.join(r, '_RELATORIOS'); fs.mkdirSync(dir, { recursive: true });
-      fs.copyFileSync(pdf, path.join(dir, base + '.pdf')); fs.copyFileSync(csv, path.join(dir, base + '.csv'));
+      fs.copyFileSync(pdf, path.join(dir, base + '.pdf')); fs.copyFileSync(csv, path.join(dir, base + '.csv')); if (opt.web) fs.copyFileSync(html, path.join(dir, base + '.html'));
       copiedTo.push(dir);
     } catch (e) { log.warnings.push(`Não salvei o relatório em ${r}: ${e.message}`); }
   }
-  return { pdf: '/relatorios/' + encodeURIComponent(base + '.pdf'), csv: '/relatorios/' + encodeURIComponent(base + '.csv'), copiedTo, warnings: log.warnings };
+  return { pdf: '/relatorios/' + encodeURIComponent(base + '.pdf'), csv: '/relatorios/' + encodeURIComponent(base + '.csv'), web: opt.web ? '/relatorios/' + encodeURIComponent(base + '.html') : '', paths: [pdf, csv, ...(opt.web ? [html] : [])], copiedTo, warnings: log.warnings };
 }
 
 // Linhas de REC criadas a partir dos arquivos (dia gravado sem o VMSLink).
 function genRecs(missing, date, project) {
   const p2 = (n) => String(n).padStart(2, '0'), hms = (d) => `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
   return missing.slice().sort((a, b) => a.name.localeCompare(b.name)).map((r) => {
-    // O Mac guarda a hora em que a câmera fechou o arquivo (fim do REC); início = fim − duração.
-    const end = new Date(r.mtime), start = new Date(end.getTime() - Math.round(r.durationSec || 0) * 1000);
+    const start = new Date(r.startAt || r.mtime), end = new Date(start.getTime() + Math.round(r.durationSec || 0) * 1000);
     return { id: `arq-${r.name}`, camLabel: r.camLetter, camera: r.camLetter, clip: r.name, prefix: r.reel, tcIn: r.tcIn, tcOut: r.tcOut, duration: r.duration,
       date: `${p2(start.getDate())}/${p2(start.getMonth() + 1)}/${start.getFullYear()}`, start: hms(start), end: hms(end), reel: r.reel,
       fps: r.fps, codec: r.codec, res: r.res, note: 'Gerado dos arquivos do cartão (gravado sem o VMSLink)', dateIso: date, startIso: start.toISOString(),
@@ -676,7 +716,8 @@ const LOG_COLS = [['date', 'Dia de filmagem'], ['participant', 'Participante'], 
   ['copies', 'Cópias conferidas'], ['dests', 'Destinos'], ['retries', 'Cópias refeitas'], ['damaged', 'Danificado'], ['operator', 'Descarregado por'], ['at', 'Descarregado em'],
   ['place', 'Local'], ['people', 'Pessoas'], ['scene', 'Cena'], ['take', 'Take'], ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['codec', 'Codec'], ['res', 'Resolução'], ['fps', 'FPS'],
   ['sizeTxt', 'Tamanho'], ['size', 'Bytes'], ['xxh64', 'xxHash64'], ['matchHow', 'Cruzado com REC por'],
-  ['id', 'ID'], ['dateIso', 'Data ISO'], ['project', 'Projeto'], ['rel', 'Caminho no cartão']];
+  ['id', 'ID'], ['dateIso', 'Data ISO'], ['project', 'Projeto'], ['rel', 'Caminho no cartão'],
+  ['stars', 'Estrelas'], ['tagTxt', 'Etiqueta'], ['notaTxt', 'Nota do clip'], ['fiscal', 'Fiscal de problemas']];
 const brTime = (iso) => iso ? new Date(iso).toLocaleString('pt-BR') : '';
 const descFields = (r) => ({ descStatus: r.status === 'OK' ? 'OK' : r.status, descCopies: r.copiesTxt, descDests: r.destsTxt, descXxh: r.xxh64, descSize: r.sizeTxt, descDamaged: r.damaged || '', descAt: brTime(r.offloadAt) });
 
@@ -883,9 +924,43 @@ function streamFile(req, res, file, type) {
 }
 
 // ---------- HTTP ----------
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.pdf': 'application/pdf', '.csv': 'text/csv; charset=utf-8' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.pdf': 'application/pdf', '.csv': 'text/csv; charset=utf-8', '.mp4': 'video/mp4', '.jpg': 'image/jpeg' };
 const send = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
 const body = (req) => new Promise((resolve) => { let b = ''; req.on('data', (c) => { b += c; if (b.length > 50e6) req.destroy(); }); req.on('end', () => resolve(b)); });
+
+async function sendLog(b) {
+  if (!config.sheetUrl) throw new Error('Configure a planilha na aba Registro do VMSLink.');
+  const project = b.project || '';
+  const dates = [...new Set(offloads.filter((o) => (!project || o.project === project) && o.status !== 'copiando').map((o) => o.date))].sort();
+  if (!dates.length) throw new Error('Nenhuma descarga neste projeto ainda.');
+  const out = { recs: 0, files: 0, errors: [], warnings: [], days: dates.length };
+  const progress2 = (d, t) => { genProgress = { done: d, total: t }; };
+  const all = [];
+  for (const date of dates) {
+    const day = await buildDay(date, project);
+    out.warnings.push(...day.warnings.filter((w) => !out.warnings.includes(w)));
+    for (const r of day.rows) all.push({ r, date });
+    if (b.marcarRec) {
+      const bySheet = new Map();
+      for (const r of day.rows.filter((x) => x.isClip && x.rec && x.rec.conn !== 'Arquivo')) { const sh = r.rec._tab || r.rec.project || r.participant || project || 'REC'; bySheet.set(sh, [...(bySheet.get(sh) || []), { ...r.rec, participant: r.rec.participant || r.participant || '', ...descFields(r) }]); }
+      for (const [sh, rows] of bySheet) { const x = await reg.sendRows(config.sheetUrl, sh, rows, progress2, [...reg.SHEET_COLS, ...REC_DESC_COLS]); out.recs += x.sent; out.errors.push(...x.errors); }
+    }
+  }
+  // Aba única de log do projeto: todos os arquivos de todos os dias (o ID inclui o dia, então reenviar só atualiza).
+  const logSheet = `Log de cartões ${project || 'geral'}`.slice(0, 90);
+  const p2 = (n) => String(n).padStart(2, '0');
+  const logRows = all.map(({ r, date }) => ({ date: `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`, participant: r.participant || '', camLabel: r.camLetter, kindTxt: r.kindTxt, card: r.card, cardComplete: r.cardComplete, file: path.basename(r.rel), ext: r.ext,
+    status: r.status, copies: r.copiesTxt, dests: r.destsTxt, retries: r.retries || '', damaged: r.damaged, operator: r.offloadBy, at: brTime(r.offloadAt),
+    place: r.place || '', people: r.people || '', scene: r.scene || '', take: r.take || '', tcIn: r.tcIn, tcOut: r.tcOut, duration: r.duration, codec: r.codec, res: r.res, fps: r.fps, sizeTxt: r.sizeTxt, size: r.size,
+    xxh64: r.xxh64, matchHow: r.matchHow || '', id: `${date}|${r.project}|${r.card}|${r.rel}`, dateIso: date, project: r.project, rel: r.rel, stars: r.stars || '', tagTxt: r.tagTxt, notaTxt: r.notaTxt, fiscal: r.fiscal }));
+  // Câmeras A, B… primeiro; depois drone e som.
+  const ord = (r) => r.kindTxt === 'Drone' ? 1 : r.kindTxt === 'Som' ? 2 : 0;
+  logRows.sort((a, b) => ord(a) - ord(b) || String(a.camLabel).localeCompare(String(b.camLabel), 'pt', { numeric: true }) || a.id.localeCompare(b.id));
+  const r2 = await reg.sendRows(config.sheetUrl, logSheet, logRows, progress2, LOG_COLS);
+  out.files = r2.sent; out.errors.push(...r2.errors); out.logSheet = logSheet; out.batch = r2.batch;
+  genProgress = null;
+  return out;
+}
 
 const routes = {
   'GET /api/info': async () => ({ version: VERSION, defaultOperator, platform: process.platform, host: os.hostname(), today: today(), config, ponteReg: fs.existsSync(PONTE_REG), imported: imported.length }),
@@ -986,8 +1061,14 @@ const routes = {
     for (const id of b.ids || []) { const o = offloads.find((x) => x.id === id); if (o) queue.push({ kind: 'refazer', offloadId: id, card: o.card }); }
     pump(); return { queued: (b.ids || []).length };
   },
-  'POST /api/cancelar': async () => { queue.length = 0; signal.cancelled = true; return {}; },
-  'GET /api/estado': async () => ({ progress, current: current && { card: current.card || path.basename(current.source || '') }, queue: queue.map((j) => j.card || path.basename(j.source || '')) }),
+  'POST /api/cancelar': async () => { queue.length = 0; signal.cancelled = true; signal.paused = false; for (const c of signal.children) { try { c.kill('SIGCONT'); c.kill('SIGKILL'); } catch {} } return {}; },
+  'POST /api/pausar': async (b) => {
+    if (!current) throw new Error('Nada está rodando agora.');
+    signal.paused = b.pausar !== false;
+    for (const c of signal.children) { try { c.kill(signal.paused ? 'SIGSTOP' : 'SIGCONT'); } catch {} }
+    return { paused: signal.paused };
+  },
+  'GET /api/estado': async () => ({ progress, paused: signal.paused, current: current && { card: current.card || path.basename(current.source || '') }, queue: queue.map((j) => j.card || path.basename(j.source || '')) }),
   'GET /api/descargas': async () => ({ offloads: offloads.slice().reverse().map((o) => ({ id: o.id, project: o.project, date: o.date, card: o.card, camLetter: camLabelOf(o), mediaKind: o.mediaKind || 'camera', volume: o.volume, status: o.status, started: o.started, finished: o.finished, files: o.files.length, bytes: o.files.reduce((s, f) => s + f.size, 0), damaged: o.files.filter((f) => f.damaged).length, dests: o.dests })) }),
   'POST /api/abas': async () => ({ abas: config.sheetUrl ? await reg.listSheets(config.sheetUrl, config.sheetKey) : [] }),
   // Dia gravado sem o VMSLink: cria o registro a partir dos próprios arquivos (do primeiro ao último REC)
@@ -1012,39 +1093,7 @@ const routes = {
     return { created: recs.length, sent, errors, sheet: !!config.sheetUrl };
   },
   // Log da descarga na planilha: status de descarga na linha de cada REC + aba "Descarga <projeto>" com todos os arquivos.
-  'POST /api/enviar-log': async (b) => {
-    if (!config.sheetUrl) throw new Error('Configure a planilha na aba Registro do VMSLink.');
-    const project = b.project || '';
-    const dates = [...new Set(offloads.filter((o) => (!project || o.project === project) && o.status !== 'copiando').map((o) => o.date))].sort();
-    if (!dates.length) throw new Error('Nenhuma descarga neste projeto ainda.');
-    const out = { recs: 0, files: 0, errors: [], warnings: [], days: dates.length };
-    const progress2 = (d, t) => { genProgress = { done: d, total: t }; };
-    const all = [];
-    for (const date of dates) {
-      const day = await buildDay(date, project);
-      out.warnings.push(...day.warnings.filter((w) => !out.warnings.includes(w)));
-      for (const r of day.rows) all.push({ r, date });
-      if (b.marcarRec) {
-        const bySheet = new Map();
-        for (const r of day.rows.filter((x) => x.isClip && x.rec && x.rec.conn !== 'Arquivo')) { const sh = r.rec._tab || r.rec.project || r.participant || project || 'REC'; bySheet.set(sh, [...(bySheet.get(sh) || []), { ...r.rec, participant: r.rec.participant || r.participant || '', ...descFields(r) }]); }
-        for (const [sh, rows] of bySheet) { const x = await reg.sendRows(config.sheetUrl, sh, rows, progress2, [...reg.SHEET_COLS, ...REC_DESC_COLS]); out.recs += x.sent; out.errors.push(...x.errors); }
-      }
-    }
-    // Aba única de log do projeto: todos os arquivos de todos os dias (o ID inclui o dia, então reenviar só atualiza).
-    const logSheet = `Log de cartões ${project || 'geral'}`.slice(0, 90);
-    const p2 = (n) => String(n).padStart(2, '0');
-    const logRows = all.map(({ r, date }) => ({ date: `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`, participant: r.participant || '', camLabel: r.camLetter, kindTxt: r.kindTxt, card: r.card, cardComplete: r.cardComplete, file: path.basename(r.rel), ext: r.ext,
-      status: r.status, copies: r.copiesTxt, dests: r.destsTxt, retries: r.retries || '', damaged: r.damaged, operator: r.offloadBy, at: brTime(r.offloadAt),
-      place: r.place || '', people: r.people || '', scene: r.scene || '', take: r.take || '', tcIn: r.tcIn, tcOut: r.tcOut, duration: r.duration, codec: r.codec, res: r.res, fps: r.fps, sizeTxt: r.sizeTxt, size: r.size,
-      xxh64: r.xxh64, matchHow: r.matchHow || '', id: `${date}|${r.project}|${r.card}|${r.rel}`, dateIso: date, project: r.project, rel: r.rel }));
-    // Câmeras A, B… primeiro; depois drone e som.
-    const ord = (r) => r.kindTxt === 'Drone' ? 1 : r.kindTxt === 'Som' ? 2 : 0;
-    logRows.sort((a, b) => ord(a) - ord(b) || String(a.camLabel).localeCompare(String(b.camLabel), 'pt', { numeric: true }) || a.id.localeCompare(b.id));
-    const r2 = await reg.sendRows(config.sheetUrl, logSheet, logRows, progress2, LOG_COLS);
-    out.files = r2.sent; out.errors.push(...r2.errors); out.logSheet = logSheet; out.batch = r2.batch;
-    genProgress = null;
-    return out;
-  },
+  'POST /api/enviar-log': async (b) => sendLog(b),
   'GET /api/gerar-progresso': async () => ({ progress: genProgress }),
   'POST /api/agenda': async (b) => {
     if (b.sync) await syncAgendas(!!b.forcar);
@@ -1060,7 +1109,7 @@ const routes = {
   },
   'POST /api/agenda/limpar': async (b) => { delete agendas[b.project || '']; jwrite('agenda.json', agendas); return {}; },
   'POST /api/dia': async (b) => buildDay(b.date || today(), b.project || ''),
-  'POST /api/relatorio': async (b) => makeReport(b.date || today(), b.project || ''),
+  'POST /api/relatorio': async (b) => makeReport(b.date || today(), b.project || '', { miniaturas: !!b.miniaturas, web: !!b.web }),
   'POST /api/registro/importar': async (b) => {
     const rows = reg.fromCsv(b.csv || '');
     if (!rows.length) throw new Error('Não achei linhas no CSV.');
@@ -1069,6 +1118,14 @@ const routes = {
   },
   'POST /api/registro/limpar': async () => { imported = []; jwrite('registro-importado.json', imported); return {}; },
 };
+
+const extras = require('./lib/extras')({
+  DATA, REPORTS, PONTE_REG, THUMBS, VERSION, progress, signal, queue, notas, fiscal, TAGS, notaKey,
+  config: () => config, setConfig: (x) => { config = { ...config, ...x }; jwrite('config.json', config); return config; },
+  offloads: () => offloads, saveOffloads, jread, jwrite, safe, today, pump, enqueueTask, buildDay, makeReport, sendLog, preflight,
+  listVolumes, volumeRoots, allowed, agendaOf, cardFolder, slotOf, thumb, eject, notify, fsInfo, chooseFolder, busy: () => !!current,
+});
+Object.assign(routes, extras.routes);
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -1095,7 +1152,7 @@ http.createServer(async (req, res) => {
   const file = path.normalize(path.join(dir, p));
   if (!file.startsWith(dir + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
   const h = { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' };
-  if (dir === REPORTS) h['Content-Disposition'] = `attachment; filename="${path.basename(file)}"`;
+  if (dir === REPORTS && !/\.html$/.test(file)) h['Content-Disposition'] = `attachment; filename="${path.basename(file)}"`;
   res.writeHead(200, h);
   fs.createReadStream(file).pipe(res);
 }).listen(PORT, '127.0.0.1', () => console.log(`VMS Log v${VERSION} em http://localhost:${PORT}`));

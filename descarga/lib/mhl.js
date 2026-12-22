@@ -49,6 +49,7 @@ function writeMhl(folder, files, { process = 'transfer', tool = 'VMS Log', versi
       <pattern>.Spotlight-V100</pattern>
       <pattern>.fseventsd</pattern>
       <pattern>.Trashes</pattern>
+      <pattern>Proxy</pattern>
     </ignore>
   </processinfo>
   <hashes>
@@ -67,4 +68,20 @@ ${files.map((f) => `    <hash>
   return path.join(dir, name);
 }
 
-module.exports = { writeMhl, c4, isoTz };
+// Lê as listas MHL de uma pasta de cartão. Vale o PRIMEIRO hash gravado de cada arquivo (o do cartão).
+const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&amp;/g, '&');
+function readMhl(folder) {
+  const dir = path.join(folder, 'ascmhl'), out = new Map();
+  for (const f of fs.readdirSync(dir).filter((x) => /\.mhl$/i.test(x) && !x.startsWith('._')).sort()) {
+    const xml = fs.readFileSync(path.join(dir, f), 'utf8');
+    for (const m of xml.matchAll(/<hash>([\s\S]*?)<\/hash>/g)) {
+      const p = /<path([^>]*)>([^<]*)<\/path>/.exec(m[1]), h = /<(xxh64|md5|sha1)\b[^>]*>\s*([0-9a-fA-F]+)\s*<\/\1>/.exec(m[1]);
+      if (!p || !h) continue;
+      const rel = unesc(p[2]); if (out.has(rel)) continue;
+      out.set(rel, { rel, size: +(/size="(\d+)"/.exec(p[1])?.[1] ?? -1), algo: h[1], hash: h[2].toLowerCase() });
+    }
+  }
+  return [...out.values()];
+}
+
+module.exports = { readMhl, writeMhl, c4, isoTz };

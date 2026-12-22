@@ -82,6 +82,9 @@ function parseQuickTime(file) {
       const ts = v === 1 ? moov.readUInt32BE(mvhd.start + 20) : moov.readUInt32BE(mvhd.start + 12);
       const du = v === 1 ? Number(moov.readBigUInt64BE(mvhd.start + 24)) : moov.readUInt32BE(mvhd.start + 16);
       if (ts) info.durationSec = du / ts;
+      // Hora em que o arquivo foi criado (UTC, segundos desde 1904). Nas Blackmagic é o INÍCIO do REC.
+      const cr = v === 1 ? Number(moov.readBigUInt64BE(mvhd.start + 4)) : moov.readUInt32BE(mvhd.start + 4);
+      if (cr > 2082844800 + 1.4e9) info.created = new Date((cr - 2082844800) * 1000).toISOString();
     }
     for (const trak of children(moov, 0, moov.length).filter((c) => c.type === 'trak')) {
       const hdlr = path(moov, trak, 'mdia', 'hdlr');
@@ -105,10 +108,13 @@ function parseQuickTime(file) {
         if (stts && moov.readUInt32BE(stts.start + 4) > 0 && timescale) {
           const count = moov.readUInt32BE(stts.start + 8), delta = moov.readUInt32BE(stts.start + 12);
           if (delta) info.fps = +(timescale / delta).toFixed(3);
-          if (count) info.frames = count;
+          const n = moov.readUInt32BE(stts.start + 4); let sum = 0;
+          for (let i = 0; i < n && stts.start + 16 + i * 8 <= stts.end; i++) sum += moov.readUInt32BE(stts.start + 8 + i * 8);
+          if (count) info.frames = sum || count;
         }
         if (timescale && mdDur) info.durationSec = mdDur / timescale;
       }
+      if (handler === 'soun' && !info.audioSec && timescale && mdDur) { info.audioSec = +(mdDur / timescale).toFixed(3); if (entry) info.channels = moov.readUInt16BE(entry.start + 24); }
       if ((handler === 'tmcd' || fourcc === 'tmcd') && entry) {
         // Entrada tmcd: reservado(6) refIdx(2) reservado(4) flags(4) timescale(4) frameDuration(4) nFrames(1)
         const flags = moov.readUInt32BE(entry.start + 20);
@@ -121,7 +127,7 @@ function parseQuickTime(file) {
         if (off != null && off + 4 <= size) {
           const startFrame = readAt(fd, off, 4).readUInt32BE(0);
           info.tcFps = nFrames || (fd2 ? ts / fd2 : 25);
-          info.dropFrame = !!(flags & 1);
+          info.dropFrame = info.drop = !!(flags & 1);
           info.tcStartFrame = startFrame;
         }
       }
@@ -223,6 +229,21 @@ function damagedWhy(m, file) {
   return '';
 }
 
+// Quando o clip começou (ms). A hora do arquivo no cartão muda de câmera para câmera: a Pocket 6K Pro guarda o INÍCIO do REC
+// (conferido em cartão real, firmware 8.1); gravadores e outras câmeras guardam o fim. Decide pelo cabeçalho e pelo nome do clip.
+function clipStartMs(name, mtime, m) {
+  const end = new Date(mtime).getTime(), dur = Math.round((m?.durationSec || 0) * 1000);
+  if (isNaN(end)) return null;
+  const cr = m?.created ? Date.parse(m.created) : NaN;
+  if (!isNaN(cr) && (Math.abs(cr - end) < 10000 || Math.abs(cr - (end - dur)) < 10000)) return Math.abs(cr - end) < 2000 ? end : cr;
+  const b = parseBmdName(name);
+  if (b.hour != null && dur > 90000) { // nome A001_12201343 = 13:43: se bate com a hora do arquivo, ela é o início
+    const d = new Date(end), min = d.getHours() * 60 + d.getMinutes(), nm = b.hour * 60 + b.minute;
+    if (d.getDate() === b.day && Math.abs(min - nm) <= 1) return end;
+  }
+  return end - dur;
+}
+
 const fmtDur = (s) => {
   if (s == null || !isFinite(s)) return '';
   s = Math.round(s);
@@ -230,4 +251,4 @@ const fmtDur = (s) => {
   return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`;
 };
 
-module.exports = { probe, parseBmdName, frameToTc, fmtDur, parseWav, mediaKindOf, damagedWhy, isMedia, isAudio, KIND_LABEL, VIDEO_EXT, AUDIO_EXT, DRONE_SIDE_EXT };
+module.exports = { probe, clipStartMs, parseBmdName, frameToTc, fmtDur, parseWav, mediaKindOf, damagedWhy, isMedia, isAudio, KIND_LABEL, VIDEO_EXT, AUDIO_EXT, DRONE_SIDE_EXT };

@@ -4,6 +4,6 @@
   "private": true,
   "description": "Descarga dos cartões com verificação xxHash, relatório (PDF/CSV/MHL) e cruzamento com o registro de REC do CineLink",
   "main": "descarga.js",
-  "scripts": { "start": "node descarga.js", "test": "node teste/teste.js" },
+  "scripts": { "start": "node descarga.js", "test": "node teste/teste.js && node teste/extras.js" },
   "dependencies": { "pdfkit": "^0.17.2", "xxhash-wasm": "^1.1.0" }
 }

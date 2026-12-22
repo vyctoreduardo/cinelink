@@ -35,11 +35,19 @@ async function listFiles(root) {
   return out;
 }
 
+// Pausa: segura a leitura sem fechar os arquivos; o tempo parado não entra na velocidade nem no tempo que falta.
+async function waitPause(signal) {
+  if (!signal?.paused) return;
+  const t = Date.now(), base = signal.pausedMs || 0;
+  while (signal.paused && !signal.cancelled) { await new Promise((r) => setTimeout(r, 150)); signal.pausedMs = Math.max(signal.pausedMs || 0, base + Date.now() - t); }
+}
+
 async function readChunks(file, onChunk, signal) {
   const fh = await fsp.open(file, 'r');
   try {
     const buf = Buffer.allocUnsafe(CHUNK);
     for (;;) {
+      await waitPause(signal);
       if (signal?.cancelled) throw new Error('cancelado');
       const { bytesRead } = await fh.read(buf, 0, CHUNK, null);
       if (!bytesRead) break;
@@ -82,4 +90,4 @@ async function copyToMany(src, targets, onBytes, signal) {
   }
 }
 
-module.exports = { listFiles, hashFile, copyToMany, ignored, hasher, hex64 };
+module.exports = { listFiles, hashFile, copyToMany, ignored, hasher, hex64, readChunks, waitPause };

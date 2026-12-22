@@ -97,7 +97,11 @@
     log('✓', `${c.name}: ${keys.length} ajuste(s) reaplicado(s)`); toast(`${c.name}: ajustes reaplicados (${keys.length})`);
     c.needRestore = false; drawCardAlert();
   }
+  // caps = o que a câmera de outra marca tem. Blackmagic não informa caps: tem tudo.
+  const tem = (c, ...as) => !c.caps || as.some((a) => c.caps.includes(a));
+  const podeRec = (c) => tem(c, 'record');
   function doOn(c, action, args) {
+    if (action === 'record' && !podeRec(c)) return; // PTZ e outras sem REC pela rede
     const r = c.kind === 'ATEM' || c.kind === 'Remoto' ? 'direct' : atemRouteOf(c);
     if (r !== 'atem') c.do(action, ...args);
     if (r === 'atem' || r === 'both') atemShadow(c)?.do(action, ...args);
@@ -110,10 +114,11 @@
   const clientId = Math.random().toString(36).slice(2, 8);
   const shareId = (c) => clientId + ':' + (c.id || c.host || c.name);
   T.remoteBus.send = (m) => bridgeSend(m);
+  T.marcaBus.send = (m) => bridgeSend(m); T.marcaBus.ready = () => typeof atem !== 'undefined' && atem.ws?.readyState === 1;
   function bridgeSend(m) { if (typeof atem !== 'undefined' && atem.ws?.readyState === 1) { atem.ws.send(JSON.stringify(m)); return true; } return false; }
   function shareCams() {
     onRemoteList(lastRemote);
-    bridgeSend({ type: 'share', cams: state.cams.filter((c) => c.kind !== 'Remoto' && c.kind !== 'Demo').map((c) => ({ id: shareId(c), name: c.name, label: camLbl(c), kind: c.kind, model: c.model || '', outputs: c.outputs || [] })) });
+    bridgeSend({ type: 'share', cams: state.cams.filter((c) => c.kind !== 'Remoto' && c.kind !== 'Demo').map((c) => ({ id: shareId(c), name: c.name, label: camLbl(c), kind: c.kind, model: c.model || '', outputs: c.outputs || [], ...(c.caps ? { caps: c.caps, marca: c.marca } : {}) })) });
     if (state.cams.some((c) => c.kind !== 'Remoto' && c.kind !== 'Demo')) for (const c of state.cams) if (c.kind !== 'Remoto' && c.kind !== 'Demo') for (const [k, v] of Object.entries(c.state || {})) bridgeSend({ type: 'upd', id: shareId(c), k, v });
   }
   let lastRemote = [];
@@ -157,7 +162,7 @@
   function persist() { localStorage.setItem('savedCams', JSON.stringify(saved)); }
   function remember(cam) {
     if (cam.kind === 'Remoto') return;
-    const e = { kind: cam.kind, host: cam.host, id: cam.id, name: cam.name };
+    const e = { kind: cam.kind, host: cam.host, id: cam.id, name: cam.name, ...(cam.marca ? { marca: cam.marca } : {}) };
     const i = saved.findIndex((x) => keyOf(x) === keyOf(e)); if (i >= 0) saved[i] = e; else saved.push(e); persist();
   }
   function forget(cam) { const k = keyOf({ kind: cam.kind, host: cam.host, id: cam.id, name: cam.name }); const i = saved.findIndex((x) => keyOf(x) === k); if (i >= 0) { saved.splice(i, 1); persist(); } }
@@ -169,7 +174,9 @@
     log('·', `reconexão automática Bluetooth: ${canAuto ? 'disponível (' + btDevs.length + ' aparelho(s) autorizados)' : 'o navegador não permite'}`);
 
     for (const e of saved.slice()) {
-      if (e.kind === 'Rede') addCam(new T.RestCam(e.host, log), { silent: true, entry: e });
+      if (e.marca && T.MARCAS[e.marca]?.ble) { const dev = btDevs.find((d) => d.id === e.id); if (dev) addCam(T.criarMarca(log, e.marca, { device: dev, name: e.name }), { silent: true, entry: e }); else { state.pending.push(e); drawCams(); } }
+      else if (e.marca) addCam(T.criarMarca(log, e.marca, { host: e.host }), { silent: true, entry: e });
+      else if (e.kind === 'Rede') addCam(new T.RestCam(e.host, log), { silent: true, entry: e });
       else if (e.kind === 'Demo') addCam(new T.DemoCam(log, ++demoN), { silent: true });
       else if (e.kind === 'ATEM') addCam(new T.AtemCam(log, String(e.id).replace('atem', '')), { silent: true, entry: e });
       else if (e.kind === 'Bluetooth') {
@@ -184,6 +191,7 @@
     cam.onUpdate = (k, v) => {
       if (k === 'mon') { cam.mon = cam.mon || {}; (cam.mon[v.out] = cam.mon[v.out] || {})[v.key] = v.on; if (cam === viewCam()) drawMonitor(); return; }
       if (k === 'slate') { Object.assign(slateOf(cam), Object.fromEntries(Object.entries(v).filter(([, x]) => x != null && x !== ''))); saveSlates(); if (cam === viewCam()) fillSlate(); return; }
+      if (k === 'caps') { cam.caps = v; drawCaps(); shareCams(); return; }
       if (k === 'alarm') { cam.alarm = v || ''; drawCams(); return; }
       if (k === 'recFail') { cam.recFail = !!v; if (v) { if (!state.cams.some((x) => x.state?.recording)) setRec(false); recBeep(); navigator.vibrate?.([200, 80, 200]); notify(`${camLbl(cam)} NÃO está gravando!`); toast(`${camLbl(cam)} NÃO está gravando`, true); } drawCams(); return; }
       if (k === 'link') {
@@ -227,7 +235,7 @@
       if (k === 'timecode' && cam.state.recording) { if (!cam.tcSeen || cam.tcSeen.v !== v) cam.tcSeen = { v, t: Date.now(), n: (cam.tcSeen?.n || 0) + 1 }; }
       if (cam === viewCam()) applyUpdate(k, v); drawCams(); publishSoon();
     };
-    cam.onClose = () => { if (!cam.closed && cam.kind === 'Bluetooth') connAlarm(cam, 'desconectou de vez. Toque para reconectar'); state.cams = state.cams.filter((c) => c !== cam); if (state.target === cam) state.target = 'all'; if (cam.kind !== 'Remoto') shareCams(); drawCams(); fillSlate(); publishSoon(); log('!', cam.name + ' desconectada'); };
+    cam.onClose = () => { if (!cam.closed && (cam.kind === 'Bluetooth' || cam.ble)) connAlarm(cam, 'desconectou de vez. Toque para reconectar'); state.cams = state.cams.filter((c) => c !== cam); if (state.target === cam) state.target = 'all'; if (cam.kind !== 'Remoto') shareCams(); drawCams(); fillSlate(); publishSoon(); log('!', cam.name + ' desconectada'); };
     try {
       $('camName').textContent = 'conectando…';
       await cam.open();
@@ -237,7 +245,7 @@
     } catch (e) {
       log('!', (cam.name || '') + ' ' + e.message);
       if (opt.entry && !state.pending.includes(opt.entry)) state.pending.push(opt.entry);
-      if (!opt.silent && e.name !== 'NotFoundError') alert('Não foi possível conectar: ' + e.message);
+      if (opt.erro) opt.erro(e); else if (!opt.silent && e.name !== 'NotFoundError') alert('Não foi possível conectar: ' + e.message);
       drawCams();
     }
   }
@@ -255,7 +263,7 @@
       const b = document.createElement('button'); b.className = 'chip'; b.innerHTML = `↻ ${p.name && String(p.name).includes(':') ? camLbl({ name: p.name }) : p.name || p.host} <small style="opacity:.6">toque para reconectar</small><span class="x">✕</span>`;
       b.onclick = (ev) => {
         if (ev.target.classList.contains('x')) { state.pending = state.pending.filter((x) => x !== p); const i = saved.indexOf(p); if (i >= 0) { saved.splice(i, 1); persist(); } drawCams(); return; }
-        addCam(p.kind === 'Rede' ? new T.RestCam(p.host, log) : new T.BleCam(log, null, p.name), { entry: p });
+        addCam(p.marca ? T.criarMarca(log, p.marca, p) : p.kind === 'Rede' ? new T.RestCam(p.host, log) : new T.BleCam(log, null, p.name), { entry: p });
       };
       bar.appendChild(b);
     }
@@ -274,14 +282,63 @@
         if (e.target.classList.contains('x')) { if (confirm('Desconectar ' + c.name + '?')) { forget(c); c.close(); } } else selectCam(c);
       }, c);
     });
-    drawTallyBanner(); drawCardAlert(); drawAtemMap(); drawMonitor(); if (fcard) { const vc = viewCam(); if (vc !== fcard.cam) { fcard.cam = vc; fcard.list = undefined; vc?.do('mediaList'); } drawFmt(); } autoExpoMode(); if (typeof drawAud === 'function') drawAud();
+    drawCaps(); drawTallyBanner(); drawCardAlert(); drawAtemMap(); drawMonitor(); if (fcard) { const vc = viewCam(); if (vc !== fcard.cam) { fcard.cam = vc; fcard.list = undefined; vc?.do('mediaList'); } drawFmt(); } autoExpoMode(); if (typeof drawAud === 'function') drawAud();
     const anyRec = state.cams.some((c) => c.state?.recording);
     setRec(state.target === 'all' ? anyRec : !!viewCam()?.state?.recording);
   }
   function selectCam(t) {
-    state.target = t; drawCams(); drawMonitor(); fillSlate(); publishSoon();
-    const c = viewCam(); if (c?.state) for (const [k, v] of Object.entries(c.state)) applyUpdate(k, v);
+    ptzPara(); state.target = t; drawCaps(); drawCams(); drawMonitor(); fillSlate(); publishSoon();
+    const c = viewCam();
+    // o que esta câmera não informa fica com traço, em vez do valor da câmera anterior
+    if (c?.caps) { const s = c.state || {}; if (!s.timecode) $('tc').textContent = '--:--:--:--'; if (s.wb == null) { $('sWb').textContent = '—'; $('wbRead').textContent = '—'; } if (s.tint == null) $('vWbT').textContent = '—'; }
+    if (c?.state) for (const [k, v] of Object.entries(c.state)) applyUpdate(k, v);
   }
+
+  // ---------- Só os controles que a câmera escolhida tem ----------
+  const CAPS = [
+    ['cIris', 'iris fstop'], ['aiBtn', 'autoIris'], [$('ois').closest('.toggle'), 'ois'], [$('focus').closest('.card'), 'focus'], [$('rackPts').closest('.card'), 'focus'], [$('zoom').closest('.card'), 'zoom'], [$('zLoop').closest('.card'), 'zoom'],
+    ['cIso', 'iso gainDb'], ['cShut', 'shutterAngle shutterSpeed'], ['cWb', 'wb autoWB'], ['awbBtn', 'autoWB'], ['cNd', 'nd'], [$('ndCams').closest('.card'), 'nd'],
+    ...['lift', 'gamma', 'gain', 'offset'].map((k) => [document.querySelector(`.wheel[data-wheel="${k}"]`), k]), [document.querySelector('#t-color > .hint'), 'lift gamma gain offset'], [document.querySelector('#t-color details'), 'lift gamma gain offset'],
+    ...['lift', 'gamma', 'gain', 'offset'].flatMap((k) => { const r = document.querySelector(`#t-color [data-cc="${k}"]`); return [[r, k], [r.previousElementSibling, k]]; }),
+    [$('ctr').closest('.knob'), 'contrast'], [$('piv').closest('.knob'), 'contrast'], [$('sat').closest('.knob'), 'hueSat'], [$('hue').closest('.knob'), 'hueSat'], [$('lmix').closest('.knob'), 'lumaMix'], [$('ctr').closest('.card'), 'contrast hueSat lumaMix resetColor'], ['ccReset', 'resetColor'],
+    ['cFps', 'fps'], [$('offSpd').closest('.swgrid'), 'offSpeed'], ['cRecOpts', 'sharpening'], ['cFormat', 'formatCard'], [document.querySelector('[data-dr]').closest('.card'), 'dynamicRange'], [$('codecFam').closest('.card'), 'codec'],
+    ...[...document.querySelectorAll('#t-mon > .card')].map((e) => [e, 'monitor']), ...[...document.querySelectorAll('#t-audio > *')].map((e) => [e, 'audio']),
+  ].map(([e, a]) => [typeof e === 'string' ? $(e) : e, a.split(' ')]);
+  function drawCaps() {
+    const cams = targets(), algum = (...as) => !cams.length || cams.some((c) => tem(c, ...as)), soMarca = (...as) => cams.some((c) => c.caps && as.some((a) => c.caps.includes(a)));
+    for (const [e, as] of CAPS) e.classList.toggle('semCtl', !algum(...as));
+    const mov = soMarca('panTilt'), zv = soMarca('zoomVel'), fv = soMarca('focoVel');
+    $('cPtz').hidden = !(mov || zv || fv); $('ptzMov').hidden = !mov; $('ptzZoom').hidden = !zv; $('ptzFoco').hidden = !fv; $('ptzHome').hidden = !soMarca('posInicial'); $('ptzAf').hidden = !(soMarca('autoFocus') && $('focus').closest('.card').classList.contains('semCtl')); $('ptzGrade').style.gridTemplateColumns = mov ? '' : 'minmax(0,1fr)';
+    $('cPresets').hidden = !soMarca('presetIr'); $('ptzSalvar').hidden = !soMarca('presetSalvar');
+    const aba = document.querySelector('main section.act'), ctl = ['t-lens', 't-zoom', 't-exp', 't-nd', 't-color', 't-mon', 't-rec', 't-audio'].includes(aba?.id), vazia = ctl && !aba.querySelector('.card:not(.semCtl):not([hidden]):not(.semCtl *)'), c = viewCam();
+    $('semNota').hidden = !vazia; if (vazia) $('semNota').textContent = `${cams.length === 1 ? camLbl(c) + ' (' + c.kind + ')' : 'As câmeras escolhidas'} não ${cams.length === 1 ? 'tem' : 'têm'} esses controles pelo app. Use o menu da câmera.`;
+  }
+  // Movimento: manda velocidade enquanto o dedo está na tela e "parar" assim que solta, perde o foco ou sai do app
+  const ptz = { t: 0, v: {}, prox: null };
+  function ptzMandar(acao, x, y) {
+    const a = [x, y ?? 0].map((v) => Math.round(v * 100) / 100), s = a.join(); if (ptz.v[acao] === s) return; const parar = !a[0] && !a[1], vai = () => { ptz.t = Date.now(); ptz.v[acao] = s; for (const c of targets()) if (c.caps?.includes(acao)) c.do(acao, ...a); };
+    clearTimeout(ptz.prox); if (parar || Date.now() - ptz.t > 80) vai(); else ptz.prox = setTimeout(vai, 80);
+  }
+  function ptzPara() { for (const k of Object.keys(ptz.v)) if (!/^0,0$/.test(ptz.v[k])) ptzMandar(k, 0, 0); if (ptz.pino) { $('ptzPino').style.transform = ''; ptz.pino = null; } }
+  const ptzVel = () => +$('ptzVel').value / 100;
+  $('ptzVel').oninput = () => { $('vPtzVel').textContent = $('ptzVel').value + '%'; };
+  $('ptzPad').onpointerdown = (e) => { $('ptzPad').setPointerCapture(e.pointerId); ptz.pino = e.pointerId; $('ptzPad').onpointermove(e); };
+  $('ptzPad').onpointermove = (e) => {
+    if (ptz.pino !== e.pointerId) return; const r = $('ptzPad').getBoundingClientRect(), m = r.width / 2; let x = (e.clientX - r.left - m) / m, y = (e.clientY - r.top - m) / m; const d = Math.hypot(x, y); if (d > 1) { x /= d; y /= d; }
+    $('ptzPino').style.transform = `translate(${x * m * 0.66}px,${y * m * 0.66}px)`; const f = (v) => (Math.abs(v) < 0.12 ? 0 : v * ptzVel()); ptzMandar('panTilt', f(x), -f(y) || 0);
+  };
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) $('ptzPad').addEventListener(ev, ptzPara);
+  document.querySelectorAll('.ptzEixo button').forEach((b) => {
+    b.onpointerdown = (e) => { b.setPointerCapture(e.pointerId); ptzMandar(b.dataset.v, +b.dataset.s * ptzVel()); }; for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, ptzPara);
+    b.onkeydown = (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); e.stopPropagation(); ptzMandar(b.dataset.v, +b.dataset.s * ptzVel()); } }; b.onkeyup = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.stopPropagation(); ptzPara(); } }; b.oncontextmenu = (e) => e.preventDefault();
+  });
+  addEventListener('blur', ptzPara); document.addEventListener('visibilitychange', () => { if (document.hidden) ptzPara(); });
+  $('ptzHome').onclick = () => act('posInicial'); $('ptzAf').onclick = () => act('autoFocus');
+  let ptzGuardar = false;
+  const ptzModo = (on) => { ptzGuardar = on; $('ptzSalvar').classList.toggle('sel', on); $('ptzSalvar').setAttribute('aria-pressed', on); $('ptzPreTxt').textContent = on ? 'Toque no número que vai guardar a posição de agora.' : ''; };
+  $('ptzSalvar').onclick = () => ptzModo(!ptzGuardar);
+  $('ptzPre').innerHTML = Array.from({ length: 12 }, (_, i) => `<button data-n="${i + 1}">${i + 1}</button>`).join('');
+  $('ptzPre').onclick = (e) => { const n = +e.target.dataset?.n; if (!n) return; if (ptzGuardar) { act('presetSalvar', n); toast(`Posição ${n} guardada na câmera`); ptzModo(false); } else act('presetIr', n); };
 
   // ---------- Atualizações vindas da câmera ----------
   function applyUpdate(k, v) {
@@ -340,6 +397,7 @@
     const t = e.target.dataset.t; if (!t) return;
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('sel', b.dataset.t === t));
     document.querySelectorAll('main section').forEach((s) => s.classList.toggle('act', s.id === 't-' + t));
+    drawCaps();
     e.target.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   });
   function markSel(gridId, val) { document.querySelectorAll('#' + gridId + ' button').forEach((b) => b.classList.toggle('sel', b.dataset.v === val)); }
@@ -412,7 +470,7 @@
   // Para a voz: "CAM C" vira "Câmera C"
   const camSay = (c) => camLbl(c).replace(/^c[aâ]m(era)?\s*/i, 'Câmera ');
   function watchRec(c, t0) {
-    c.alarm = ''; c.alarmRepeat = false; c.recFail = false; c.recPress = t0; if (c.kind === 'ATEM' || c.kind === 'Remoto') return;
+    c.alarm = ''; c.alarmRepeat = false; c.recFail = false; if (!podeRec(c)) return; c.recPress = t0; if (c.kind === 'ATEM' || c.kind === 'Remoto') return;
     const ok = () => { const r = c.recRep; return r && r.on && r.t >= t0 - 50; };
     // a câmera pode demorar 1–2 s para confirmar pelo Bluetooth: primeiro só avisa "confirmando"
     setTimeout(() => { if (!c.closed && c.recPress === t0 && !ok()) { c.recConfirming = true; drawCams(); toast(`${camLbl(c)}: confirmando o REC…`); } }, 1200);
@@ -620,7 +678,7 @@
   // ISO (câmeras de cinema) ou Ganho em dB (Studio Camera, URSA Broadcast, Micro Studio)
   const GAINS = [-12, -10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36];
   const expo = { mode: 'iso', manual: false, iso: null, gain: null };
-  const isGainCam = (c) => /studio camera|ursa broadcast|micro studio/i.test(`${c?.model || ''} ${c?.name || ''}`);
+  const isGainCam = (c) => c?.caps ? c.caps.includes('gainDb') && !c.caps.includes('iso') : /studio camera|ursa broadcast|micro studio/i.test(`${c?.model || ''} ${c?.name || ''}`);
   const gTxt = (g) => (g > 0 ? '+' : '') + g + ' dB';
   function expoList() { return expo.mode === 'gain' ? GAINS : ISOS; }
   function expoTxt(v) { return expo.mode === 'gain' ? gTxt(v) : String(v); }
@@ -1076,6 +1134,7 @@
   function openSheet(id, btn) {
     if (sheet.card) closeSheet(true);
     const card = $(id); if (!card) return;
+    if (card.classList.contains('semCtl')) { toast('Esta câmera não tem esse controle pelo app.'); return; }
     sheet.ph = document.createComment('sheet'); card.before(sheet.ph);
     $('sheetBody').appendChild(card); sheet.card = card; sheet.btn = btn; btn.classList.add('open');
     $('sheetTab').dataset.go = btn.dataset.go;
@@ -1304,10 +1363,10 @@
     atem.ws?.close();
     const proto = location.protocol === 'https:' && !/^(localhost|127\.)/.test(host) ? 'wss' : 'ws';
     const ws = new WebSocket(`${proto}://${host}/atem`); atem.ws = ws;
-    ws.onopen = () => { shareCams(); bridgeSend({ type: 'ctxAsk' }); publishSoon(0); if (localStorage.getItem('gsKeyUser') === '1') setTimeout(() => bridgeSend({ type: 'ctx', sheetUrl: localStorage.getItem('sheetUrl') || '', gsKey: localStorage.getItem('gsKey') || '' }), 1500); };
+    ws.onopen = () => { T.marcaBus.voltou(); shareCams(); bridgeSend({ type: 'ctxAsk' }); publishSoon(0); if (localStorage.getItem('gsKeyUser') === '1') setTimeout(() => bridgeSend({ type: 'ctx', sheetUrl: localStorage.getItem('sheetUrl') || '', gsKey: localStorage.getItem('gsKey') || '' }), 1500); };
     $('atemStatus').textContent = 'conectando à ponte…';
-    ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') { T.atemBus.deliver(d); onMesa(d); } if (d.type === 'ids') onIds(d); if (d.type === 'remote') onRemoteList(d.cams || []); if (d.type === 'rupd') { const c = state.cams.find((x) => x.kind === 'Remoto' && x.rid === d.id); if (c) c.onUpdate(d.k, d.v); } if (d.type === 'rcmd') onRemoteCmd(d); if (d.type === 'companion') onCompanion(d); if (d.type === 'ctx') applyCtx(d); if (d.type === 'aviso') onAviso(d); if (/^marks?$|^markUpd$|^markDel$/.test(d.type)) onMarkMsg(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };
-    ws.onclose = () => { if (atem.ws !== ws) return; state.cams.filter((c) => c.kind === 'Remoto').forEach((c) => c.close()); atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
+    ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (/^marca/.test(d.type)) { T.marcaBus.receber(d); return; } if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') { T.atemBus.deliver(d); onMesa(d); } if (d.type === 'ids') onIds(d); if (d.type === 'remote') onRemoteList(d.cams || []); if (d.type === 'rupd') { const c = state.cams.find((x) => x.kind === 'Remoto' && x.rid === d.id); if (c) c.onUpdate(d.k, d.v); } if (d.type === 'rcmd') onRemoteCmd(d); if (d.type === 'companion') onCompanion(d); if (d.type === 'ctx') applyCtx(d); if (d.type === 'aviso') onAviso(d); if (/^marks?$|^markUpd$|^markDel$/.test(d.type)) onMarkMsg(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };
+    ws.onclose = () => { if (atem.ws !== ws) return; T.marcaBus.caiu(); state.cams.filter((c) => c.kind === 'Remoto').forEach((c) => c.close()); atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
   }
   $('bridgeBtn').onclick = connectBridge;
   function drawTheme() { const t = localStorage.getItem('theme') || 'auto'; document.querySelectorAll('#themeGrid [data-th]').forEach((b) => b.classList.toggle('sel', b.dataset.th === t)); }
@@ -1781,7 +1840,7 @@
     const st = c.state || {}, rec = !!st.recording, now = Date.now(), t = [];
     const add = (k, v, cls = '', wide = false) => t.push(`<div class="${cls}${wide ? ' wide' : ''}"><i data-k="${k}"></i><small>${k}</small><b>${v}</b></div>`);
     add('Câmera', `${camLbl(c)} · ${c.kind}${c.model ? ' · ' + c.model : ''}`, '', true);
-    add('Gravação', c.alarm ? '⚠ ' + c.alarm : rec ? '● GRAVANDO' : c.recFail ? '⚠ NÃO GRAVOU' : '■ PARADA', c.alarm || c.recFail ? 'bad' : rec ? 'bad' : '', true);
+    add('Gravação', !podeRec(c) ? 'só pela câmera ou pela mesa' : c.alarm ? '⚠ ' + c.alarm : rec ? '● GRAVANDO' : c.recFail ? '⚠ NÃO GRAVOU' : '■ PARADA', c.alarm || c.recFail ? 'bad' : rec ? 'bad' : '', true);
     // cartão: REST traz a lista com espaço livre; Bluetooth traz os slots
     let card = 'aguardando a câmera informar', ccls = '', rem = null;
     if (Array.isArray(st.cards)) {
@@ -1837,7 +1896,7 @@
       if (c.alarm) add('bad', `${n}: ${c.alarm}`, 'Confira a câmera e o cartão.');
       else if (c.recFail) add('bad', `${n}: REC não confirmado`, 'Ela não confirmou que começou a gravar.');
       if (c.noCard) add('bad', `${n}: sem cartão`);
-      if (anyRec && !st.recording && state.target === 'all' && !c.alarm && c.kind !== 'Remoto') add('bad', `${n}: NÃO está gravando`, 'Outras câmeras estão gravando.');
+      if (anyRec && podeRec(c) && !st.recording && state.target === 'all' && !c.alarm && c.kind !== 'Remoto') add('bad', `${n}: NÃO está gravando`, 'Outras câmeras estão gravando.');
       const cd = Array.isArray(st.cards) ? st.cards[0] : null;
       if (cd?.rem != null && cd.rem < 600) add('bad', `${n}: cartão acaba em ${Math.floor(cd.rem / 60)} min`, 'Troque o cartão no próximo intervalo.', ['card10:' + c.name, `${camSay(c)}, cartão acaba em menos de 10 minutos.`]);
       else if (cd?.rem != null && cd.rem < 1800) add('warn', `${n}: cartão com ${Math.floor(cd.rem / 60)} min livres`, '', ['card30:' + c.name, `${camSay(c)}, cartão com menos de meia hora.`]);
@@ -1845,7 +1904,7 @@
       const b = st.battery;
       if (b?.pct != null && b.pct <= 100) { if (b.pct <= 10) add('bad', `${n}: bateria ${b.pct}%`, 'Troque a bateria antes de gravar.', ['bat10:' + c.name, `${camSay(c)}, bateria acabando.`]); else if (b.pct <= 20) add('warn', `${n}: bateria ${b.pct}%`, '', ['bat20:' + c.name, `${camSay(c)}, bateria em ${b.pct} por cento.`]); }
       if (c.needRestore) add('warn', `${n}: reconectou`, 'A câmera pode ter voltado ao padrão. Toque em Reaplicar ajustes.');
-      if (typeof tallyOf === 'function' && tallyOf(c) === 'pgm' && !st.recording && c.kind !== 'Remoto') add('warn', `${n}: no ar sem gravar`);
+      if (typeof tallyOf === 'function' && tallyOf(c) === 'pgm' && podeRec(c) && !st.recording && c.kind !== 'Remoto') add('warn', `${n}: no ar sem gravar`);
     }
     // timecodes desencontrados entre as câmeras
     const live = cams.filter((c) => c.tcAt && now - c.tcAt < 3000 && tcSec(c.state?.timecode) != null);
@@ -1876,7 +1935,7 @@
     if (!muted && (!actx || actx.state !== 'running')) add('warn', 'Som ainda não liberado', 'Toque uma vez em qualquer lugar da tela.');
     if (cams.length && !wake) add('warn', 'A tela pode apagar', wakeErr === 'sem suporte' ? 'Este navegador não mantém a tela acesa: desligue o bloqueio automático.' : 'Com a tela apagada, os alarmes atrasam. Mantenha o app aberto.');
     if (lastHidden && now - lastHidden.t < 300000) add('warn', `O app ficou ${lastHidden.d} s em segundo plano durante o REC`, 'Nesse tempo os alertas podem ter atrasado.');
-    const wantBridge = location.port === '9911' || !!localStorage.getItem('atemIp') || cams.some((c) => c.kind === 'ATEM' || c.kind === 'Remoto');
+    const wantBridge = location.port === '9911' || !!localStorage.getItem('atemIp') || cams.some((c) => c.kind === 'ATEM' || c.kind === 'Remoto' || (c.marca && !c.ble));
     if (wantBridge && !(typeof atem !== 'undefined' && atem.ws?.readyState === 1)) add('bad', 'Ponte desconectada', 'ATEM, celular, relógio e Stream Deck param. Abra a ponte no notebook.', now - BOOT > 10000 ? ['ponte', 'A ponte desconectou.'] : null);
     if (typeof atem !== 'undefined' && atem.data && atem.data.atemIp && !atem.data.connected) add('warn', 'ATEM não conectada', 'Confira o IP da ATEM e o cabo de rede.');
     // planilha
@@ -1918,7 +1977,7 @@
     const many = state.target === 'all' && state.cams.length > 1;
     document.querySelector('#hud .tcc').style.display = many ? 'none' : ''; $('tcOne').style.display = many ? 'none' : ''; $('tcAll').style.display = many ? '' : 'none';
     if (many) {
-      const html = '<div class="row3 hd"><span>CÂMERA</span><span class="st">REC</span><span>TIMECODE</span></div>' + state.cams.map((x) => { const r = !!x.state?.recording; const cs = x.alarm || x.noCard ? ' · ⚠ cartão' : Array.isArray(x.state?.cards) ? (x.state.cards.length ? ' · 💾 ' + (x.state.cards[0].rem != null ? Math.floor(x.state.cards[0].rem / 60) + ' min' : 'ok') : ' · ⚠ sem cartão') : x.state?.media?.slots?.length ? ' · 💾 ' + (MEDIA[x.state.media.slots[0]] || 'ok') : ''; return `<div class="row3 ${r ? 'rec' : ''}"><small>${camLbl(x).toUpperCase()}${cs}</small><span class="st">${r ? '● REC ' + (x.recStart ? hms(Math.floor((Date.now() - x.recStart.t) / 1000)) : '') : x.alarm ? '⚠ ' + x.alarm : '■ parada'}</span><span>${x.state?.timecode || '--:--:--:--'}</span></div>`; }).join('');
+      const html = '<div class="row3 hd"><span>CÂMERA</span><span class="st">REC</span><span>TIMECODE</span></div>' + state.cams.map((x) => { const r = !!x.state?.recording; const cs = x.alarm || x.noCard ? ' · ⚠ cartão' : Array.isArray(x.state?.cards) ? (x.state.cards.length ? ' · ' + (x.state.cards[0].rem != null ? Math.floor(x.state.cards[0].rem / 60) + ' min' : 'ok') : ' · ⚠ sem cartão') : x.state?.media?.slots?.length ? ' · ' + (MEDIA[x.state.media.slots[0]] || 'ok') : ''; return `<div class="row3 ${r ? 'rec' : ''}"><small>${camLbl(x).toUpperCase()}${cs}</small><span class="st">${r ? '● REC ' + (x.recStart ? hms(Math.floor((Date.now() - x.recStart.t) / 1000)) : '') : x.alarm ? '⚠ ' + x.alarm : '■ parada'}</span><span>${x.state?.timecode || '--:--:--:--'}</span></div>`; }).join('');
       if ($('tcAll')._h !== html) { $('tcAll')._h = html; $('tcAll').innerHTML = html; }
     }
     for (const id of ['clipBox', 'statusOne', 'recWho']) $(id).style.display = many ? 'none' : '';
@@ -2047,6 +2106,25 @@
   $('addNet').onclick = () => { const h = $('hostIn').value.trim(); if (h) { localStorage.setItem('lastHost', h); addCam(new T.RestCam(h, log)); } };
   $('hostIn').value = localStorage.getItem('lastHost') || '';
   $('addDemo').onclick = () => addCam(new T.DemoCam(log, ++demoN));
+  // ---------- Outras marcas ----------
+  $('mkSel').innerHTML = `<optgroup label="Pela rede (Wi-Fi ou cabo)">${Object.entries(T.MARCAS).filter(([, m]) => !m.ble).map(([k, m]) => `<option value="${k}">${m.nome}</option>`).join('')}</optgroup><optgroup label="Por Bluetooth">${Object.entries(T.MARCAS).filter(([, m]) => m.ble).map(([k, m]) => `<option value="${k}">${m.nome}</option>`).join('')}</optgroup>`;
+  const mkIps = JSON.parse(localStorage.getItem('marcaIps') || '{}');
+  function drawMk() {
+    const k = $('mkSel').value, m = T.MARCAS[k]; localStorage.setItem('marcaUlt', k); $('mkIpRow').hidden = !!m.ble; $('mkSenhaRow').hidden = !m.senha;
+    $('mkIp').placeholder = `IP da câmera, ex.: ${m.ex || ''}`; $('mkIp').value = mkIps[k] || ''; $('mkDica').textContent = m.dica; $('mkErro').hidden = true; $('mkAdd').disabled = !!m.ble && !navigator.bluetooth;
+  }
+  if (T.MARCAS[localStorage.getItem('marcaUlt')]) $('mkSel').value = localStorage.getItem('marcaUlt');
+  $('mkSel').onchange = drawMk; drawMk();
+  $('mkAdd').onclick = async () => {
+    const k = $('mkSel').value, m = T.MARCAS[k], host = $('mkIp').value.trim(), erro = (t) => { $('mkErro').textContent = t; $('mkErro').hidden = false; }; $('mkErro').hidden = true;
+    if (!m.ble && !host) { erro('Digite o IP da câmera.'); $('mkIp').focus(); return; }
+    const cam = T.criarMarca(log, k, { host, acesso: m.senha && $('mkUser').value ? { usuario: $('mkUser').value, senha: $('mkPass').value } : {} });
+    if (!m.ble && state.cams.some((c) => c.marca === k && c.host === cam.host)) { erro('Essa câmera já está na lista.'); return; }
+    if (!m.ble) { mkIps[k] = host; localStorage.setItem('marcaIps', JSON.stringify(mkIps)); }
+    $('mkAdd').disabled = true; $('mkAdd').textContent = 'Conectando…';
+    await addCam(cam, { erro: (e) => { if (e.name !== 'NotFoundError') erro('Não conectou: ' + e.message); } });
+    $('mkAdd').disabled = false; $('mkAdd').textContent = 'Conectar'; $('mkPass').value = '';
+  };
   T.atemBus.ready = () => atem.ws?.readyState === 1 && !!atem.data?.connected;
   T.atemBus.send = (m) => { if (!T.atemBus.ready()) return false; atem.ws.send(JSON.stringify(m)); return true; };
   $('addAtem').onclick = () => {

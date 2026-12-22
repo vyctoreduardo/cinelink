@@ -41,6 +41,7 @@ document.querySelectorAll('nav button[data-tab]').forEach((b) => b.onclick = () 
   movePill();
   if (b.dataset.tab === 'dia') loadDay();
   if (b.dataset.tab === 'hist') loadHist();
+  window.onTab?.(b.dataset.tab);
   if (b.dataset.tab === 'ag') { if (!$('aProj').value) $('aProj').value = $('proj').value; loadAgenda(); }
 });
 
@@ -101,7 +102,7 @@ setInterval(async () => {
   if (document.hidden) return;
   try {
     const sig = (await api('volumes-nomes')).paths.join('|');
-    if (volSig && sig !== volSig) loadVolumes();
+    if (volSig && sig !== volSig) { const antes = new Set(volSig.split('|')); await loadVolumes(); window.onNewCards?.(volumes.filter((v) => v.isCard && !antes.has(v.path))); }
     volSig = sig;
   } catch {}
 }, 2500);
@@ -161,6 +162,7 @@ function drawPreview() {
   const cs = [...selCards.values()], ds = selDests.filter((p) => volumes.some((v) => v.path === p) || extraDests.includes(p));
   const bytes = cs.reduce((s, c) => s + ((volumes.find((v) => v.path === c.path) || extraCards.find((v) => v.path === c.path))?.mediaBytes || 0), 0);
   $('go').disabled = !cs.length || !ds.length;
+  window.onSel?.(cs, ds);
   $('go').textContent = cs.length && ds.length ? `Descarregar ${cs.length} cartão(ões) para ${ds.length} destino(s)` : 'Descarregar';
   if (!cs.length || !ds.length) { $('preview').textContent = 'Escolha os cartões e pelo menos um destino.'; scheduleCheck(); return; }
   $('preview').innerHTML = `${cs.length} cartão(ões), cerca de <b>${gb(bytes)}</b>, para ${ds.length} destino(s). Cada arquivo é lido uma vez do cartão, gravado em todos os destinos ao mesmo tempo e relido em cada um para conferir o xxHash64. O que você já tem é conferido e pulado. No fim, o relatório (PDF + CSV) é salvo sozinho nos HDs.`;
@@ -198,6 +200,7 @@ async function runCheck() {
   drawTree(r.folders, ds.length ? ds : ['(escolha o HD)']);
   $('go').disabled = r.blocked || !ds.length;
   if (r.blocked) $('go').textContent = 'Resolva os itens em vermelho';
+  if ($('goFluxo')) $('goFluxo').disabled = $('go').disabled;
 }
 function drawTree(folders, roots) {
   let i = 0;
@@ -263,7 +266,8 @@ $('clipsModal').onclick = (e) => { if (e.target === $('clipsModal')) $('clipsClo
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('clipsClose').onclick(); });
 
 // ---------- Descarregar ----------
-$('go').onclick = async () => {
+$('go').onclick = () => startCopy();
+async function startCopy(steps) {
   const project = $('proj').value.trim();
   if (!project && !confirm('Sem nome de projeto. Continuar assim?')) return;
   try {
@@ -273,16 +277,16 @@ $('go').onclick = async () => {
     const chk = lastCheck || { items: [] };
     if (chk.blocked) { toast('Resolva os itens em vermelho antes de descarregar.'); $('checks').scrollIntoView({ behavior: 'smooth' }); return; }
     const alerts = chk.items.filter((w) => w.level === 'alerta');
-    if (alerts.length && !confirm(`Atenção:\n\n${alerts.map((a) => '• ' + a.text).join('\n')}\n\nDescarregar mesmo assim?`)) { $('go').disabled = false; return; }
+    if (alerts.length && !confirm(`Atenção:\n\n${alerts.map((a) => '- ' + a.text).join('\n')}\n\nDescarregar mesmo assim?`)) { $('go').disabled = false; return; }
     $('done').innerHTML = '';
-    const r = await api('descarregar', { cards: [...selCards.values()], dests: selDests, project, date: $('date').value, operator: $('oper').value.trim() });
+    const r = await api(steps ? 'dia-pronto' : 'descarregar', { steps, cards: [...selCards.values()], dests: selDests, project, date: $('date').value, operator: $('oper').value.trim() });
     toast(`${r.queued} cartão(ões) na fila`);
     selCards.clear(); drawVols();
   } catch (e) { toast(e.message); }
-};
+}
 $('cancel').onclick = async () => { if (confirm('Cancelar a descarga em andamento? O arquivo pela metade é apagado do destino.')) await api('cancelar', {}); };
 
-let wasBusy = false, lastMsg = '', recentKey = '';
+let wasBusy = false, lastSeq = null, recentKey = '';
 const speeds = [];
 function drawSpark() {
   const max = Math.max(1, ...speeds), n = speeds.length; if (n < 2) return;
@@ -298,14 +302,16 @@ function chime(ok) {
 }
 const CHECK = '<svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" fill="rgba(47,191,113,.18)" stroke="#2fbf71" stroke-width="2"/><path d="M15 27l7 7 15-16" fill="none" stroke="#2fbf71" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const WARN = '<svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" fill="rgba(255,77,90,.16)" stroke="#ff4d5a" stroke-width="2"/><path d="M26 14v16M26 37v1" fill="none" stroke="#ff4d5a" stroke-width="4" stroke-linecap="round"/></svg>';
+let pollT = 0;
 async function poll() {
   try {
     const s = await api('estado'), p = s.progress, busy = p.phase !== 'parado';
     $('prog').style.display = busy ? '' : 'none';
     $('cancel').disabled = !busy;
+    window.onPoll?.(s, busy);
     if (busy) {
       const pct = p.total ? (p.done / p.total) * 100 : 0;
-      const ph = { copiando: 'Copiando', conferindo: 'Conferindo xxHash', backup: 'Backup', refazendo: 'Refazendo', mhl: 'Gravando MHL', revisando: 'Revisando o que já tem', relatorio: 'Relatório' }[p.phase] || p.phase;
+      const ph = { copiando: 'Copiando', conferindo: 'Conferindo xxHash', backup: 'Backup', refazendo: 'Refazendo', mhl: 'Gravando MHL', revisando: 'Revisando o que já tem', relatorio: 'Relatório' }[p.phase] || p.label || p.phase;
       $('pPhase').textContent = ph; $('pPhase').className = 'phase ' + p.phase;
       $('pTitle').textContent = p.card;
       speeds.push(p.speed || 0); if (speeds.length > 90) speeds.shift(); drawSpark();
@@ -313,30 +319,32 @@ async function poll() {
       if (rk !== recentKey) { recentKey = rk; $('recent').innerHTML = (p.recent || []).map((x) => `<li class="${x.ok ? '' : 'bad'}" data-k="${esc(x.rel)}">${I(x.ok ? 'check' : 'x')}<span>${esc(x.rel)}</span> <span class="hint">${gb(x.size)}</span></li>`).join(''); markNew($('recent'), 'li', (el) => el.dataset.k, seenRecent); }
       tween($('pPct'), pct, (v) => v.toFixed(1) + '%'); $('pBar').style.width = pct + '%';
       $('pFile').textContent = p.file || '-'; $('pFiles').textContent = `${p.filesDone}/${p.filesTotal}`;
-      $('pSpeed').textContent = p.speed ? (p.speed / 1e6).toFixed(0) + ' MB/s' : '-'; $('pEta').textContent = p.eta ? hms(p.eta) : '-';
+      $('pSpeed').textContent = p.speed && p.phase !== 'tarefa' ? (p.speed / 1e6).toFixed(0) + ' MB/s' : '-'; $('pEta').textContent = p.eta ? hms(p.eta) : '-';
       $('pQueue').textContent = s.queue.length ? `Na fila: ${s.queue.join(', ')}` : '';
       document.title = `${pct.toFixed(0)}% · VMS Log`;
     } else document.title = 'VMS Log';
     $('pErr').innerHTML = p.errors.slice(-8).map((e) => `<div class="err">${I('alert')} ${esc(e)}</div>`).join('') + (p.notes || []).slice(-6).map((e) => `<div class="hint y">${I('info')} ${esc(e)}</div>`).join('');
-    if (wasBusy && !busy || (p.msg && p.msg !== lastMsg && !busy)) {
-      lastMsg = p.msg;
+    if (!busy && p.msg && p.seq !== lastSeq) {
+      const fresh = lastSeq !== null; lastSeq = p.seq; // cada término tem um número: tarefa rápida ou repetida também aparece
       const ok = p.lastStatus === 'ok';
       const rep = p.lastReport;
+      const task = p.lastTask && !p.lastId && !rep; window.onTaskDone?.(p, fresh);
       $('done').innerHTML = `<div class="donebox ${ok ? 'ok' : ''}">${ok ? CHECK : WARN}<div style="flex:1"><div class="msg ${ok ? 'okmsg' : 'r'}">${esc(p.msg)}</div>` + (p.errors.length ? p.errors.map((e) => `<div class="err">${I('alert')} ${esc(e)}</div>`).join('') : '') + (p.notes || []).map((e) => `<div class="y" style="font-size:12.5px">${I('info')} ${esc(e)}</div>`).join('') +
         (rep ? `<div class="hint">Relatório do dia salvo${rep.copiedTo?.length ? ` em ${rep.copiedTo.length} HD(s), na pasta _RELATORIOS do projeto` : ''}.</div>` : '') +
         `<div class="row">${rep ? `<button class="pri" data-href="${rep.pdf}">${I('file')} Abrir relatório (PDF)</button><button data-href="${rep.csv}">${I('download')} CSV</button>` : ''}` +
-        (ok ? `<button id="ejectLast">${I('eject')} Ejetar cartões descarregados</button>` : '') +
-        (p.lastId && (p.lastStatus === 'incompleto' || p.lastStatus === 'erro' || p.lastStatus === 'com erros') ? `<button class="pri" id="redoLast">${I('redo')} Refazer o que falta</button>` : '') + `<button id="toLogger">${I('list')} Ver no logger do dia</button>` + '</div></div></div>';
+        (ok && !task ? `<button id="ejectLast">${I('eject')} Ejetar cartões descarregados</button>` : '') +
+        (p.lastId && (p.lastStatus === 'incompleto' || p.lastStatus === 'erro' || p.lastStatus === 'com erros') ? `<button class="pri" id="redoLast">${I('redo')} Refazer o que falta</button>` : '') + `<button id="toLogger">${I('list')} Ver no logger do dia</button>` + '</div>' + (window.resultHtml?.(p) || '') + '</div></div>';
       $('done').querySelectorAll('[data-href]').forEach((b) => b.onclick = () => window.open(b.dataset.href, '_blank'));
       if ($('toLogger')) $('toLogger').onclick = () => document.querySelector('[data-tab=dia]').click();
-      if (wasBusy) chime(ok);
+      if (fresh) chime(ok);
       if ($('ejectLast')) $('ejectLast').onclick = ejectDone;
       if ($('redoLast')) $('redoLast').onclick = () => redo([p.lastId]);
-      if (wasBusy) { speeds.length = 0; loadVolumes(); try { new Notification('VMS Log', { body: p.msg }); } catch {} }
+      if (fresh) { speeds.length = 0; loadVolumes(); try { new Notification('VMS Log', { body: p.msg }); } catch {} }
     }
+    if (lastSeq === null) lastSeq = p.seq;
     wasBusy = busy;
   } catch {}
-  setTimeout(poll, wasBusy ? 700 : 2000);
+  clearTimeout(pollT); pollT = setTimeout(poll, wasBusy ? 700 : 2000);
 }
 async function redo(ids) {
   try { const r = await api('refazer', { ids }); toast(`Refazendo ${r.queued} descarga(s): só os arquivos que não passaram`); document.querySelector('[data-tab=desc]').click(); }
@@ -362,14 +370,17 @@ async function loadDay() {
   $('dWarn').innerHTML = d.warnings.map((w) => `<div class="err">${I('alert')} ${esc(w)}</div>`).join('') +
     (d.dayAgenda?.length ? `<div class="hint" style="margin-top:6px"><b>Agenda do dia:</b> ${d.dayAgenda.map((e) => esc(`${e.start ? e.start + (e.end ? '–' + e.end : '') + ' ' : ''}${e.place}${e.people ? ' · ' + e.people : ''}`)).join(' | ')}</div>` : '');
   const cols = [['participant', 'Participante'], ['camLetter', 'Cam'], ['name', 'Clip'], ['place', 'Local'], ['people', 'Pessoas'], ['scene', 'Cena'], ['take', 'Take'], ['good', 'Bom'], ['tcIn', 'TC entrada'], ['tcOut', 'TC saída'], ['duration', 'Duração'], ['fps', 'FPS'], ['codec', 'Codec'], ['res', 'Resolução'], ['sizeTxt', 'Tamanho'], ['xxh64', 'xxHash64'], ['verified', 'Cópias'], ['matchHow', 'Cruzado por'], ['note', 'Obs.']];
+  cols.splice(3, 0, ['nota', 'Nota']);
   const clips = d.rows.filter((r) => r.isClip);
   $('dTable').innerHTML = `<tr>${cols.map(([, h]) => `<th>${h}</th>`).join('')}</tr>` + (clips.length ? clips.map((r) => `<tr>${cols.map(([k]) => {
     if (k === 'verified') return `<td class="${r.verified === 'Sim' ? 'g' : 'r'}">${I(r.verified === 'Sim' ? 'check' : 'x')} ${r.copies}</td>`;
     if (k === 'matchHow') return `<td class="${/^não se aplica/.test(r.matchHow || '') ? '' : r.matchHow ? (r.matchHow === 'hora de início' || r.matchHow === 'gerado do arquivo' ? 'y' : 'g') : 'r'}">${esc(r.matchHow || 'sem registro')}</td>`;
+    if (k === 'nota') return `<td>${window.notaCell ? notaCell(r) : ''}</td>`;
     if (k === 'good') return `<td>${r.good ? I('star') : ''}</td>`;
     if (k === 'name' && r.damaged) return `<td class="r" title="${esc(r.damaged)}">${I('alert')} ${esc(r.name)}</td>`;
     return `<td class="${k === 'xxh64' ? 'mono' : ''}">${esc(r[k])}</td>`;
   }).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}" class="hint">Nenhum clip descarregado neste dia${$('dProj').value ? ' para este projeto' : ''}.</td></tr>`);
+  window.bindNotas?.(clips);
   const noRec = clips.filter((r) => !r.matchHow);
   $('dGenRow').style.display = noRec.length ? '' : 'none';
   $('dGen').textContent = `Criar registro dos ${noRec.length} clip(s) sem REC` + (info.config.sheetUrl ? ' e enviar à planilha' : '');
@@ -392,7 +403,7 @@ $('dSend').onclick = async () => {
   try {
     const r = await api('enviar-log', { project, marcarRec: $('dMark').checked });
     $('dSendSt').className = r.errors.length ? 'r' : 'g';
-    $('dSendSt').textContent = `${r.errors.length ? '⚠' : '✓'} ${r.files} arquivo(s) de ${r.days} dia(s) na aba “${r.logSheet}”` + ($('dMark').checked ? `, ${r.recs} REC(s) marcados` : '') + (r.errors.length ? ` · ${r.errors.length} erro(s): ${r.errors[0]}` : '') + (r.batch === false ? ' (o script antigo envia uma linha por vez; reimplante a versão nova para ficar rápido)' : '');
+    $('dSendSt').textContent = `${r.errors.length ? 'Atenção:' : ''} ${r.files} arquivo(s) de ${r.days} dia(s) na aba “${r.logSheet}”` + ($('dMark').checked ? `, ${r.recs} REC(s) marcados` : '') + (r.errors.length ? ` · ${r.errors.length} erro(s): ${r.errors[0]}` : '') + (r.batch === false ? ' (o script antigo envia uma linha por vez; reimplante a versão nova para ficar rápido)' : '');
   } catch (e) { $('dSendSt').className = 'r'; $('dSendSt').textContent = e.message; }
   clearInterval(t); $('dSend').disabled = false;
 };
@@ -411,8 +422,8 @@ $('dGen').onclick = async () => {
 $('dReport').onclick = async () => {
   $('dReport').disabled = true; $('dLinks').innerHTML = '<span class="hint">Gerando…</span>';
   try {
-    const r = await api('relatorio', { date: $('dDate').value, project: $('dProj').value.trim() });
-    $('dLinks').innerHTML = `<a href="${r.pdf}"><button>${I('download')} PDF</button></a><a href="${r.csv}"><button>${I('download')} CSV</button></a>` +
+    const r = await api('relatorio', { date: $('dDate').value, project: $('dProj').value.trim(), miniaturas: $('dMini').checked, web: $('dWeb').checked });
+    $('dLinks').innerHTML = `<a href="${r.pdf}"><button>${I('download')} PDF</button></a><a href="${r.csv}"><button>${I('download')} CSV</button></a>` + (r.web ? `<a href="${r.web}" target="_blank"><button>${I('link')} Página web</button></a>` : '') +
       (r.copiedTo.length ? `<span class="hint">Também salvo em: ${r.copiedTo.map((p) => `<span class="path">${esc(p)}</span>`).join(', ')}</span>` : '');
     $('dWarn').innerHTML = r.warnings.map((w) => `<div class="err">${I('alert')} ${esc(w)}</div>`).join('');
   } catch (e) { $('dLinks').innerHTML = `<span class="r">${esc(e.message)}</span>`; }
@@ -504,11 +515,11 @@ $('rSheetSave').onclick = async () => {
   const c = await api('config', { sheetUrl: $('rSheet').value.trim(), sheetKey: $('rKey').value.trim() });
   $('rKey').value = c.config.sheetKey || '';
   $('rSheetSt').textContent = 'Testando…'; $('rSheetSt').className = 'hint';
-  try { const a = await loadTabs(); $('rSheetSt').textContent = `✓ conectado: ${a.length} aba(s) (${a.slice(0, 5).join(', ')})`; $('rSheetSt').className = 'g'; }
+  try { const a = await loadTabs(); $('rSheetSt').textContent = `Conectado: ${a.length} aba(s) (${a.slice(0, 5).join(', ')})`; $('rSheetSt').className = 'g'; }
   catch (e) {
     // chave errada: tenta sozinho a chave que a ponte do VMSLink conhece
     if (/chave/i.test(e.message)) { try { const r = await api('achar-chave', { keys: [] }); $('rKey').value = r.key; $('rSheetSt').innerHTML = `${I('check')} A chave certa veio da ponte do VMSLink e foi salva: ${r.abas.length} aba(s).`; $('rSheetSt').className = 'g'; loadTabs().catch(() => {}); return; } catch {} }
-    $('rSheetSt').textContent = '✗ ' + e.message + (/chave/i.test(e.message) ? ' Ou toque em “Achar a chave sozinho”.' : ''); $('rSheetSt').className = 'r';
+    $('rSheetSt').textContent = e.message + (/chave/i.test(e.message) ? ' Ou toque em “Achar a chave sozinho”.' : ''); $('rSheetSt').className = 'r';
   }
 };
 async function loadTabs() { const a = (await api('abas', {})).abas; $('projList').innerHTML = a.map((x) => `<option value="${esc(x)}">`).join(''); return a; }

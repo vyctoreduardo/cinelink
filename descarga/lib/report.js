@@ -8,6 +8,7 @@ const COLS = [
   ['status', 'Status da descarga'], ['copiesTxt', 'Cópias conferidas'], ['destsTxt', 'Destinos'], ['retries', 'Cópias refeitas'], ['sizeTxt', 'Tamanho'], ['size', 'Bytes'], ['xxh64', 'xxHash64'],
   ['recStart', 'Início REC'], ['iso', 'ISO'], ['shutter', 'Obturador'], ['wb', 'WB'], ['iris', 'Íris'], ['onAir', 'No ar (ATEM)'],
   ['operator', 'Operador'], ['note', 'Observação'], ['matchHow', 'Cruzado por'], ['damaged', 'Danificado'], ['cardComplete', 'Cartão completo'], ['offloadBy', 'Descarregado por'], ['rel', 'Caminho no cartão'],
+  ['stars', 'Estrelas'], ['tagTxt', 'Etiqueta'], ['notaTxt', 'Nota do clip'], ['fiscal', 'Fiscal de problemas'],
 ];
 
 const gb = (n) => n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(0, Math.round(n / 1e3)) + ' KB';
@@ -30,6 +31,7 @@ function toPdf(log, file) {
     const W = doc.page.width - 56;
     const ink = '#0d1b33', mute = '#5d6b80', ok = '#0f8a6a', bad = '#c0392b', teal = '#1462ff';
 
+    if (log.logo) { try { doc.image(log.logo, 28 + W - 150, 24, { fit: [150, 46], align: 'right' }); } catch {} doc.x = 28; doc.y = 28; }
     doc.fillColor(teal).fontSize(9).text('VMS LOG', { characterSpacing: 2 });
     doc.fillColor(ink).fontSize(20).text(`${log.project || 'Sem projeto'} · ${log.dateBr}`);
     doc.fillColor(mute).fontSize(9).text(`Gerado em ${new Date().toLocaleString('pt-BR')} · ${log.host}`);
@@ -86,10 +88,12 @@ function toPdf(log, file) {
     }
     doc.moveDown(0.5);
 
-    const cols = [['camLetter', 'Cam', 34], ['name', 'Clip', 112], ['scene', 'Cena', 34], ['take', 'Take', 28], ['good', 'Bom', 24], ['tcIn', 'TC entrada', 58], ['tcOut', 'TC saída', 58],
-      ['duration', 'Duração', 44], ['fps', 'FPS', 26], ['codec', 'Codec', 62], ['people', 'Pessoas / local', 80], ['sizeTxt', 'Tamanho', 48], ['xxh64', 'xxHash64', 82], ['status', 'Status', 50], ['matchHow', 'Cruzado por', 0]];
+    const th = log.rows.some((r) => r.thumb), RH = th ? 30 : 12, ty = th ? 9 : 0;
+    const cols = [...(th ? [['thumb', '', 50]] : []), ['camLetter', 'Cam', 34], ['name', 'Clip', 112], ['scene', 'Cena', 34], ['take', 'Take', 28], ['good', 'Bom', 24], ['tcIn', 'TC entrada', 58], ['tcOut', 'TC saída', 58],
+      ['duration', 'Duração', 44], ['fps', 'FPS', 26], ['codec', 'Codec', 62], ['people', 'Pessoas / local', 80], ['sizeTxt', 'Tamanho', 48], ['xxh64', 'xxHash64', 82], ['status', 'Status', 50],  ['matchHow', 'Cruzado por', 0]];
     const fixed = cols.reduce((s, c) => s + c[2], 0);
     cols[cols.length - 1][2] = Math.max(40, W - fixed);
+    if (th) cols.splice(cols.findIndex((c) => c[0] === 'xxh64'), 1), cols[cols.length - 1][2] = 72;
     const header = () => {
       const y = doc.y; let x = 28;
       doc.rect(28, y - 2, W, 14).fill(ink);
@@ -100,20 +104,21 @@ function toPdf(log, file) {
     doc.fillColor(ink).fontSize(10).text('Clips do dia', 28); doc.moveDown(0.3);
     header();
     log.rows.filter((r) => r.isClip).forEach((r, i) => {
-      if (doc.y > doc.page.height - 50) { doc.addPage(); header(); }
+      if (doc.y > doc.page.height - (th ? 66 : 50)) { doc.addPage(); header(); }
       const y = doc.y; let x = 28;
-      if (i % 2) doc.rect(28, y - 1, W, 12).fill('#f3f6f9');
+      if (i % 2) doc.rect(28, y - 1, W, RH).fill('#f3f6f9');
       doc.fontSize(7);
       for (const [k, , w] of cols) {
+        if (k === 'thumb') { if (r.thumb) { try { doc.image(r.thumb, x + 2, y + 1, { fit: [w - 4, RH - 4] }); } catch {} } x += w; continue; }
         let color = ink;
         if (k === 'status') color = r.status === 'OK' ? ok : bad;
         if (k === 'matchHow' && !r.matchHow) color = bad;
         if (k === 'matchHow' && /^não se aplica/.test(r.matchHow || '')) color = mute;
-        const v = k === 'matchHow' ? (r.matchHow || 'sem registro') : k === 'people' ? [r.people, r.place].filter(Boolean).join(' · ') : (r[k] ?? '');
-        doc.fillColor(color).text(String(v), x + 2, y + 1, { width: w - 4, lineBreak: false, ellipsis: true });
+        const v = k === 'name' && (r.stars || r.tagTxt) ? `${r.name}${r.stars ? '  ' + r.stars + ' estrela(s)' : ''}${r.tagTxt ? '  ' + r.tagTxt : ''}` : k === 'matchHow' ? (r.matchHow || 'sem registro') : k === 'people' ? [r.people, r.place].filter(Boolean).join(' · ') : (r[k] ?? '');
+        doc.fillColor(color).text(String(v), x + 2, y + 1 + ty, { width: w - 4, height: 9, lineBreak: false, ellipsis: true });
         x += w;
       }
-      doc.y = y + 12;
+      doc.y = y + RH;
     });
 
     if (log.orphanRecs.length) {
@@ -129,6 +134,12 @@ function toPdf(log, file) {
       doc.moveDown(0.6); doc.x = 28;
       doc.fillColor(bad).fontSize(10).text(`Arquivos sem registro no VMSLink (${noRec.length})`);
       doc.fontSize(8).fillColor(ink).text(noRec.map((r) => r.name).join(', '));
+    }
+    const noted = log.rows.filter((r) => r.notaTxt), prob = log.rows.filter((r) => r.fiscal && r.fiscal !== 'sem problemas');
+    for (const [title, list, k, col] of [['Notas dos clips', noted, 'notaTxt', ink], ['Fiscal de problemas', prob, 'fiscal', bad]]) if (list.length) {
+      doc.moveDown(0.6); doc.x = 28; if (doc.y > doc.page.height - 80) doc.addPage();
+      doc.fillColor(col).fontSize(10).text(`${title} (${list.length})`); doc.fontSize(8).fillColor(ink);
+      for (const r of list) doc.text(`${r.name}: ${r[k]}`);
     }
     if (log.dupGroups?.length) {
       doc.moveDown(0.6); doc.x = 28;
@@ -151,4 +162,24 @@ function toPdf(log, file) {
   });
 }
 
-module.exports = { toCsv, toPdf, COLS, gb };
+// Página web do dia num arquivo só (miniaturas e logo dentro dele): dá para mandar por mensagem e abrir no celular.
+function toHtml(log) {
+  const e = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const img = (f) => { try { return `data:image/${/\.png$/i.test(f) ? 'png' : 'jpeg'};base64,${fs.readFileSync(f).toString('base64')}`; } catch { return ''; } };
+  const t = log.totals, clips = log.rows.filter((r) => r.isClip), groups = new Map();
+  for (const r of clips) { const k = [r.participant, r.camLetter && r.camLetter.length === 1 ? 'Câmera ' + r.camLetter : r.camLetter].filter(Boolean).join(' · '); groups.set(k, [...(groups.get(k) || []), r]); }
+  const stat = (k, v) => `<div class="s"><small>${k}</small><b>${e(v)}</b></div>`, prob = clips.filter((r) => r.fiscal && r.fiscal !== 'sem problemas');
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${e(log.project || 'Descarga')} · ${log.dateBr}</title><style>
+:root{color-scheme:light dark;--bg:#f3f6fb;--c:#fff;--l:#dfe6f1;--f:#0d1b33;--m:#5b6b85;--a:#1462ff;--ok:#0f7d4f;--bad:#c0262f}@media(prefers-color-scheme:dark){:root{--bg:#06080f;--c:#10141f;--l:#232a3a;--f:#eef2fa;--m:#97a3b8;--a:#6aa8ff;--ok:#3ccf87;--bad:#ff8b94}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--f);font:15px/1.5 system-ui,-apple-system,sans-serif}main{max-width:1180px;margin:0 auto;padding:28px 16px 60px}header{display:flex;justify-content:space-between;gap:20px;align-items:center;flex-wrap:wrap}header img{max-height:56px;max-width:200px}h1{margin:0;font-size:28px;letter-spacing:-.4px}h2{font-size:17px;margin:30px 0 10px}p{color:var(--m);margin:4px 0}
+.st{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:20px 0}.s{background:var(--c);border:1px solid var(--l);border-radius:16px;padding:12px 14px}.s small{display:block;color:var(--m)}.s b{font-size:20px;font-variant-numeric:tabular-nums}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.k{background:var(--c);border:1px solid var(--l);border-radius:16px;overflow:hidden}.k.x{opacity:.55}.t{aspect-ratio:16/9;background:#0a0d15 center/cover;color:#8b97ad;display:grid;place-items:center;font-size:12px}.i{padding:10px 12px;font-size:13px}.i b{display:block;word-break:break-all}.i span{color:var(--m)}.n{margin-top:6px}.bad{color:var(--bad)}.ok{color:var(--ok)}.tag{display:inline-block;border-radius:20px;padding:0 9px;border:1px solid var(--l);font-size:12px;color:var(--f)}</style></head><body><main>
+<header><div><h1>${e(log.project || 'Sem projeto')}</h1><p>${log.dateBr}${log.dayAgenda?.length ? ' · ' + e([...new Set(log.dayAgenda.map((a) => a.place).filter(Boolean))].join(', ')) : ''}</p></div>${log.logo ? `<img src="${img(log.logo)}" alt="">` : ''}</header>
+<div class="st">${stat('Clips', t.clips)}${stat('Duração', t.durationTxt || '0')}${stat('Tamanho', gb(t.bytes))}${stat('Conferidos', `${t.verified}/${t.files}`)}${stat('Cartões', log.cards.length)}</div>
+<p class="${t.notOk ? 'bad' : 'ok'}">${t.notOk ? `${t.notOk} arquivo(s) não estão OK em todos os destinos.` : 'Todos os arquivos foram copiados e conferidos.'}</p>
+${prob.length ? `<h2>Para olhar com atenção</h2>${prob.map((r) => `<p><b>${e(r.name)}</b>: ${e(r.fiscal)}</p>`).join('')}` : ''}
+${[...groups].map(([k, list]) => `<h2>${e(k || 'Clips')} <span style="color:var(--m);font-weight:400">${list.length} clip(s)</span></h2><div class="g">${list.map((r) => `<div class="k${r.tag === 'nao-usar' ? ' x' : ''}"><div class="t"${r.thumb ? ` style="background-image:url(${img(r.thumb)})"></div>` : `>${e(r.ext)}</div>`}<div class="i"><b>${e(r.name)}</b><span>${[r.duration, r.tcIn, r.codec, r.res].filter(Boolean).map(e).join(' · ')}</span>${r.scene || r.take ? `<div>${e([r.scene && 'cena ' + r.scene, r.take && 'take ' + r.take].filter(Boolean).join(', '))}</div>` : ''}${r.stars || r.tagTxt ? `<div class="n">${'★'.repeat(r.stars || 0)} ${r.tagTxt ? `<span class="tag">${e(r.tagTxt)}</span>` : ''}</div>` : ''}${r.notaTxt ? `<div class="n">${e(r.notaTxt)}</div>` : ''}</div></div>`).join('')}</div>`).join('')}
+</main></body></html>`;
+}
+
+module.exports = { toHtml, toCsv, toPdf, COLS, gb };

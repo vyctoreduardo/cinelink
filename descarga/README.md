@@ -20,10 +20,10 @@ Como funciona a conferência: cada arquivo é lido **uma vez** do cartão (calcu
 Cada pasta de cartão ganha `ascmhl/` (ASC MHL v2 com `ascmhl_chain.xml`), que a pós e ferramentas como Silverstack, Offload Manager e o `ascmhl` da ASC conseguem verificar.
 
 ### Só 1 HD por vez (MacBook Air)
-Descarregue para o HD que couber. Depois, em **Histórico e backup**, marque as descargas, ligue o outro HD e toque em **Fazer backup**. A cópia sai do primeiro HD e é conferida com o **hash original do cartão**.
+Descarregue para o HD que couber. Depois, em **Histórico**, marque as descargas, ligue o outro HD e toque em **Fazer backup**. A cópia sai do primeiro HD e é conferida com o **hash original do cartão**.
 
 ### Ver os clips antes de passar
-Em cada cartão há o botão **▶ Ver clips**: mostra miniatura, duração, TC, codec e resolução de cada clip, e marca em vermelho os clips danificados (sem cabeçalho, de gravação interrompida). Toque no clip para assistir:
+Em cada cartão há o botão **Ver clips**: mostra miniatura, duração, TC, codec e resolução de cada clip, e marca em vermelho os clips danificados (sem cabeçalho, de gravação interrompida). Toque no clip para assistir:
 - **ProRes / H.264**: toca dentro do app no **Safari** (o Chrome não toca ProRes). Abra http://localhost:9922 no Safari.
 - **BRAW**: nenhum navegador toca. O botão **Abrir no Mac** abre no **Blackmagic RAW Player** (vem com o DaVinci Resolve ou o Blackmagic Camera Setup). A miniatura de BRAW aparece quando esse pacote está instalado.
 - **Quick Look** abre a pré-visualização do Mac (a mesma da barra de espaço no Finder).
@@ -33,6 +33,25 @@ Em cada cartão há o botão **▶ Ver clips**: mostra miniatura, duração, TC,
 - **Cópia corrompida**: se o xxHash do destino não bate, o app apaga a cópia e refaz sozinho (até 3 vezes).
 - **HD ou cartão desplugado no meio**: o que já foi conferido fica salvo. O app avisa o que não passou e o botão **Refazer o que falta** copia só esses arquivos quando você reconectar.
 - **Clip danificado no cartão** (gravação interrompida): aparece no logger e no relatório.
+
+## Versão 3.0: tudo por clique
+
+Nenhuma automação começa sozinha. O app avisa que o cartão chegou e espera o seu clique.
+
+- **Dia pronto** (aba Descarregar): ligue os passos que quiser e clique uma vez. Na ordem: copiar primeiro para o HD 1 e dele para os outros, ejetar o cartão conferido, fiscal, proxies, transcrição, relatório, planilha, DaVinci, nuvem e fechamento no celular. **Salvar estes passos** guarda os passos, os HDs e a organização com um nome. **Descarregar** continua só copiando e conferindo.
+- **Pausar e Continuar** valem para a cópia e para as tarefas que o próprio app executa.
+- **Pode formatar?**: relê a lista do cartão e só fica verde quando tudo o que está nele tem cópia conferida em 2 discos. O app nunca apaga nada do cartão.
+- **Notas** (aba Logger): estrelas, Melhor / Não usar e texto. Vão para o relatório, para a busca e para o DaVinci.
+- **Fechamento do dia**: cruza agenda, RECs do VMSLink e arquivos. Pode ir para o celular pelo ntfy (quem souber o nome do tópico consegue ler: use um nome difícil).
+- **DaVinci** (Resolve Studio aberto, com Preferências > Sistema > Geral > script externo em **Local**): monta o projeto do dia, os destaques, o corte da ATEM com os arquivos originais e a entrevista por texto. Timelines existentes não são alteradas. O script e o FCPXML também ficam em `HD/Projeto/_DAVINCI`.
+- **Corte da ATEM**: a ponte do VMSLink, na versão nova, precisa estar ligada na ATEM durante a gravação. É ela que guarda as trocas de câmera.
+- **Transcrição**: feita no próprio Mac, sem enviar o áudio. Na primeira vez baixa cerca de 490 MB do GitHub.
+- **Fiscal**: som mudo, canal morto, som estourado, imagem preta e congelada. Em BRAW confere só o som, porque o ffmpeg não abre a imagem BRAW.
+- **Proxies**: na pasta `Proxy`, ao lado do original. Para BRAW, use o Blackmagic Proxy Generator (o app abre).
+- **Buscar, reconferir e catalogar HD** (aba Ferramentas): acha o clip mesmo com o HD desligado, e relê um HD antigo comparando com o MHL.
+- **Hora do clip**: nas câmeras Blackmagic a data do arquivo marca o início do REC (conferido em um cartão da Pocket 6K Pro). O logger usa essa regra.
+
+O ffmpeg vem junto na instalação (`ffmpeg-static`). Se não vier, o app usa o do Homebrew.
 
 ## Organização, checagem e relatório (v2.0)
 

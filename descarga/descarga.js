@@ -134,7 +134,7 @@ async function listVolumes() {
 // ---------- Fila de descargas ----------
 const queue = [];
 let current = null;
-const progress = { phase: 'parado', card: '', file: '', done: 0, total: 0, filesDone: 0, filesTotal: 0, speed: 0, eta: 0, errors: [], notes: [], msg: '' };
+const progress = { phase: 'parado', seq: 0, card: '', file: '', done: 0, total: 0, filesDone: 0, filesTotal: 0, speed: 0, eta: 0, errors: [], notes: [], msg: '' };
 const signal = { cancelled: false, paused: false, pausedMs: 0, children: new Set() };
 // Conta o andamento (bytes, velocidade, tempo que falta) descontando o tempo em pausa.
 function newTick() {
@@ -448,13 +448,13 @@ async function pump() {
   current = queue.shift();
   const t0 = Date.now();
   signal.cancelled = false; signal.paused = false; signal.pausedMs = 0;
-  progress.lastReport = null; progress.recent = []; progress.label = ''; progress.result = null; progress.steps = null;
+  progress.lastReport = null; progress.recent = []; progress.label = ''; progress.result = null; progress.steps = null; progress.lastTask = '';
   if (current.kind === 'tarefa') return runTask(current, t0);
   try {
     const o = await runJob(current);
     if (current.kind === 'card' && !o.files.length) {
       progress.msg = `${o.card}: nada novo. Os ${o.skipped?.length || 0} arquivos deste cartão você já tinha (conferido pelo xxHash64).`;
-      progress.lastStatus = 'ok'; progress.lastId = null; progress.phase = 'parado'; progress.file = '';
+      progress.lastStatus = 'ok'; progress.lastId = null; progress.phase = 'parado'; progress.seq++; progress.file = '';
       batch.push({ card: o.card, ok: true, msg: progress.msg, files: 0 }); await afterCard(current, o); current = null; if (!queue.length) notifyBatch(); return pump();
     }
     const pend = o.dests.reduce((s, d) => s + (d.pending || 0), 0);
@@ -479,7 +479,7 @@ async function pump() {
       await autoReport(o);
     }
   }
-  progress.phase = 'parado'; progress.file = '';
+  progress.phase = 'parado'; progress.seq++; progress.file = '';
   batch.push({ card: current.o?.card || current.card || path.basename(current.source || ''), ok: progress.lastStatus === 'ok', msg: progress.msg, files: current.o?.files?.length || 0, errors: progress.errors.length });
   if (progress.lastStatus !== 'ok' && queue.length) notify({ title: 'VMS Log: problema na descarga', body: progress.msg, ok: false });
   current = null;
@@ -495,7 +495,7 @@ async function runTask(job, t0) {
     const r = (await job.fn({ progress, signal, newTick, wait: () => waitPause(signal), check: () => { if (signal.cancelled) throw new Error('cancelado'); } })) || {};
     Object.assign(progress, { msg: r.msg || `${job.title}: pronto.`, lastStatus: r.ok === false ? 'com erros' : 'ok', result: r.result || null });
   } catch (e) { Object.assign(progress, { msg: `${job.title}: ${e.message === 'cancelado' || signal.cancelled ? 'cancelado' : 'parou: ' + e.message}`, lastStatus: 'erro' }); }
-  progress.lastId = null; progress.phase = 'parado'; progress.file = ''; progress.lastTask = job.name || 'tarefa';
+  progress.lastId = null; progress.phase = 'parado'; progress.seq++; progress.file = ''; progress.lastTask = job.name || 'tarefa';
   if (job.aviso !== false && !signal.cancelled && (job.aviso || Date.now() - t0 > 60000)) notify({ title: `VMS Log: ${job.title}`, body: progress.msg, ok: progress.lastStatus === 'ok', voice: progress.lastStatus === 'ok' ? `${job.voz || job.title}. Terminado.` : `Atenção. ${job.voz || job.title} terminou com problema.` });
   current = null; if (!queue.length) notifyBatch(); pump();
 }

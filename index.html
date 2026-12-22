@@ -840,6 +840,11 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   .mkCols button.sel{border-color:var(--fg)}
 </style>
 <style id="v98Css">
+  /* ID de cada câmera (tally e mesa de cor) */
+  .idCam { border: 1px solid color-mix(in srgb, currentColor 14%, transparent); border-radius: 20px; padding: 12px 14px; margin-top: 10px; display: grid; gap: 8px; }
+  .idCam .row { margin: 0; } .idCam > .row:first-child { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .idCam .idNome { display: grid; min-width: 0; } .idCam .idNome b { font-size: 16px; } .idCam .idNome small { color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .idCam select { min-width: 0; } .idCam > .row:first-child select { flex: 0 1 58%; } .idCam > select { width: 100%; }
   /* v98 · textos no mesmo padrão e ícones lineares de uma cor (sem emoji) */
   .ico{width:1.15em;height:1.15em;flex:none;vertical-align:-.2em}
   button:has(>.ico){display:inline-flex;align-items:center;justify-content:center;gap:8px}
@@ -882,7 +887,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   <button id="menuBtn" class="hbtn" aria-label="Menu" aria-expanded="false"></button>
   <div class="dot" id="dot"></div>
   <img src="icon.svg" alt="" class="hLogo">
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v98</small></h1>
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v99</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button id="healthBtn" class="hbtn ok" title="Verificação">✓ OK</button>
   <button id="muteBtn" class="hbtn" title="Silenciar alarmes sonoros e voz" aria-label="Silenciar"></button>
@@ -1461,9 +1466,10 @@ function gravar(d) {
       <p class="hint" id="notifInfo"></p>
     </div>
     <div class="card">
-      <h2>Canal da ATEM de cada câmera</h2>
-      <p class="hint">Escolha o canal (entrada) de cada câmera: serve para o tally e para mandar comandos pelo cabo. Em "Comandos", escolha se a câmera recebe pelo Bluetooth/Rede, pela ATEM ou pelos dois.</p>
-      <div id="atemMap"><p class="hint">Conecte uma câmera para escolher a entrada dela.</p></div>
+      <h2>ID de cada câmera</h2>
+      <p class="hint">O ID é o número da câmera na ATEM. Ele define o tally e qual câmera a mesa de cor controla. Cada ID fica com uma câmera só.</p>
+      <p class="hint">Com "Seguir a mesa de cor" ligado, o que você mexe na mesa (íris, ganho, obturador, WB e cor) vai para a câmera daquele ID, também por Bluetooth ou Rede. REC não passa pela mesa.</p>
+      <div id="atemMap"><p class="hint">Conecte uma câmera para escolher o ID dela.</p></div>
     </div>
       <div class="card"><h2>Log de comunicação</h2><div class="row"><button id="logCopy">Copiar log</button><span class="hint">Cole o log aqui no chat quando algo não funcionar.</span></div><div id="log"></div></div>
   </section>
@@ -1472,11 +1478,11 @@ function gravar(d) {
 </main>
 
 <div id="dock"><div class="dtcRow"><small id="dTcLbl">TIMECODE</small><b id="dTc">--:--:--:--</b><button id="mkBtn" aria-label="Marcar este momento (DaVinci)" title="Marcar (tecla F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>Marcar</button></div><nav id="bnav" aria-label="Abas principais"></nav><button id="rec">● REC</button></div>
-<script src="ble-android.js?v=98"></script>
-<script src="protocol.js?v=98"></script>
-<script src="outputs.js?v=98"></script>
-<script src="transports.js?v=98"></script>
-<script src="app.js?v=98"></script>
-<script src="ui.js?v=98"></script>
+<script src="ble-android.js?v=99"></script>
+<script src="protocol.js?v=99"></script>
+<script src="outputs.js?v=99"></script>
+<script src="transports.js?v=99"></script>
+<script src="app.js?v=99"></script>
+<script src="ui.js?v=99"></script>
 </body>
 </html>

@@ -249,7 +249,7 @@
     const bar = $('camBar');
     const sig = JSON.stringify([state.target === 'all' ? 'all' : state.cams.indexOf(state.target), state.pending.map((p) => p.name || p.host), state.cams.map((c) => [camLbl(c), c.kind, !!c.state?.recording, !!c.reconnecting, !!c.recConfirming, typeof tallyOf === 'function' ? tallyOf(c) : ''])]);
     const rebuild = sig !== bar.dataset.sig;
-    if (rebuild) { bar.dataset.sig = sig; bar.innerHTML = ''; drawNdCams(); }
+    if (rebuild) { bar.dataset.sig = sig; bar.innerHTML = ''; drawNdCams(); if (typeof drawAtemMap === 'function') setTimeout(drawAtemMap, 0); }
     if (state.cams.length || !state.pending.some((p) => p.kind === 'Bluetooth')) $('btAuto').hidden = true; // some o aviso quando não há câmera BT esperando
     if (rebuild) for (const p of state.pending) {
       const b = document.createElement('button'); b.className = 'chip'; b.innerHTML = `↻ ${p.name && String(p.name).includes(':') ? camLbl({ name: p.name }) : p.name || p.host} <small style="opacity:.6">toque para reconectar</small><span class="x">✕</span>`;
@@ -328,6 +328,10 @@
       case 'offSpeed': showOff(+v || 0); break;
       case 'timecode': $('tc').textContent = v; break;
       case 'lift': case 'gamma': case 'gain': case 'offset': state.cc[k] = v; refreshCC(k); break;
+      // vindos da mesa de cor: os controles da aba Cor acompanham
+      case 'contrast': $('piv').value = v[0]; $('ctr').value = v[1]; $('vPiv').textContent = fmt(v[0]); $('vCtr').textContent = fmt(v[1]); break;
+      case 'hueSat': $('hue').value = v[0]; $('sat').value = v[1]; $('vHue').textContent = fmt(v[0]); $('vSat').textContent = fmt(v[1]); break;
+      case 'lumaMix': $('lmix').value = v; $('vLmix').textContent = fmt(+v); break;
     }
   }
 
@@ -1168,7 +1172,7 @@
   drawPresets();
 
   // ---------- ATEM (tally via VMSLink Ponte) ----------
-  const atem = { ws: null, data: null, map: JSON.parse(localStorage.getItem('atemMap') || '{}'), route: JSON.parse(localStorage.getItem('atemRoute') || '{}') };
+  const atem = { ws: null, data: null, map: JSON.parse(localStorage.getItem('atemMap') || '{}'), route: JSON.parse(localStorage.getItem('atemRoute') || '{}'), seg: JSON.parse(localStorage.getItem('atemSeg') || '{}') };
   function tallyOf(cam) {
     const inp = +atem.map[cam.name]; if (!inp || !atem.data?.connected) return '';
     if (atem.data.program.includes(inp)) return 'pgm';
@@ -1180,28 +1184,105 @@
     const t = c ? tallyOf(c) : '';
     $('tally').className = t; $('tally').textContent = t === 'pgm' ? 'NO AR' : t === 'pvw' ? 'PREVIEW' : '';
   }
+  // ID da câmera = número dela na ATEM (tally e mesa de cor). Cada ID é de uma câmera só.
+  function saveIds(names) {
+    localStorage.setItem('atemMap', JSON.stringify(atem.map)); localStorage.setItem('atemSeg', JSON.stringify(atem.seg));
+    const ids = {}; for (const n of names) if (!/^Demo \d+$/.test(n)) ids[n] = { id: +atem.map[n] || 0, seguir: !!atem.seg[n] };
+    if (Object.keys(ids).length) bridgeSend({ type: 'ids', ids });
+    drawAtemMap(); drawCams();
+  }
+  function setCamId(c, id) {
+    const outro = id ? Object.keys(atem.map).find((n) => n !== c.name && +atem.map[n] === +id) : null;
+    if (outro) atem.map[outro] = '';
+    atem.map[c.name] = String(id || '');
+    if (id && atem.seg[c.name] == null) atem.seg[c.name] = true;
+    saveIds([...(outro ? [outro] : []), c.name]);
+    toast(!id ? `${camLbl(c)} ficou sem ID` : `ID ${id} agora é da ${camLbl(c)}` + (outro ? ` (era da ${camLbl({ name: outro })})` : ''));
+  }
+  function onIds(d) {
+    const br = d.ids || {}, faltam = {};
+    for (const [n, v] of Object.entries(br)) {
+      if (+v.id) for (const o of Object.keys(atem.map)) if (o !== n && +atem.map[o] === +v.id) atem.map[o] = '';
+      atem.map[n] = v.id ? String(v.id) : ''; atem.seg[n] = !!v.seguir;
+    }
+    for (const n of Object.keys(atem.map)) if (+atem.map[n] && !br[n] && !/^Demo \d+$/.test(n)) faltam[n] = { id: +atem.map[n], seguir: !!atem.seg[n] };
+    localStorage.setItem('atemMap', JSON.stringify(atem.map)); localStorage.setItem('atemSeg', JSON.stringify(atem.seg));
+    if (Object.keys(faltam).length) bridgeSend({ type: 'ids', ids: faltam, novos: true });
+    drawAtemMap(); drawCams();
+  }
+  // Mesa de cor: aplica na câmera daquele ID o que alguém mexeu na mesa (ou no ATEM Software Control)
+  const MESA_NOME = { focus: 'foco', fstop: 'íris', iris: 'íris', zoom: 'zoom', iso: 'ISO', gainDb: 'ganho', wb: 'WB', shutterAngle: 'obturador', shutterSpeed: 'obturador', sharpening: 'nitidez', nd: 'ND', lift: 'preto (lift)', gamma: 'gama', gain: 'branco (gain)', offset: 'offset', contrast: 'contraste', hueSat: 'saturação e matiz', lumaMix: 'mistura de luma' };
+  const mesaFila = {};
+  function onMesa(d) {
+    if (!d.novo) return;
+    const a = T.atemToAction(d); if (!a) return;
+    for (const c of state.cams) {
+      // Remoto: quem aplica é o aparelho que tem a câmera. ATEM: a câmera já recebe pelo cabo.
+      if (c.kind === 'Remoto' || c.kind === 'ATEM' || +atem.map[c.name] !== +d.src || !atem.seg[c.name] || atemRouteOf(c) === 'atem') continue;
+      const k = c.name + '|' + a[0], f = mesaFila[k] || (mesaFila[k] = { last: 0, timer: null });
+      const go = () => {
+        f.last = Date.now(); f.timer = null; if (!state.cams.includes(c)) return;
+        remember1(c, a[0], a[1]); c.do(a[0], ...a[1]);
+        if (COLOR_KEYS.includes(a[0])) c.onUpdate(a[0], a[0] === 'lumaMix' ? a[1][0] : a[1].slice());
+        c.mesa = { nome: MESA_NOME[a[0]] || a[0], t: Date.now() }; drawMesa();
+      };
+      clearTimeout(f.timer); const falta = 70 - (Date.now() - f.last);
+      if (falta <= 0) go(); else f.timer = setTimeout(go, falta);
+    }
+  }
+  function drawMesa() {
+    document.querySelectorAll('#atemMap [data-mesa]').forEach((el) => {
+      const c = state.cams.find((x) => x.name === el.dataset.mesa), id = c && +atem.map[c.name];
+      const s = c?.mesa ? Math.round((Date.now() - c.mesa.t) / 1000) : 0;
+      el.textContent = !c ? '' : !id ? 'Escolha um ID para usar o tally e a mesa de cor.'
+        : c.kind === 'ATEM' ? 'Recebe da ATEM pelo cabo.' : c.kind === 'Remoto' ? 'A mesa chega pelo aparelho que tem essa câmera.'
+        : atemRouteOf(c) === 'atem' ? 'Os comandos vão pela ATEM: a câmera recebe a mesa pelo cabo.' : !atem.seg[c.name] ? 'Não segue a mesa de cor.'
+        : c.mesa ? `Último ajuste da mesa: ${c.mesa.nome}, ${s < 2 ? 'agora' : s < 60 ? `há ${s} s` : `há ${Math.round(s / 60)} min`}.` : 'Seguindo a mesa: nenhum ajuste ainda.';
+    });
+  }
+  setInterval(drawMesa, 5000);
   function drawAtemMap() {
-    const box = $('atemMap'); if (!state.cams.length) return;
+    const box = $('atemMap'), inputs = atem.data?.inputs || {};
+    // só refaz quando algo muda, para não fechar a lista enquanto a pessoa escolhe
+    const sig = JSON.stringify([state.cams.map((c) => [c.name, c.kind, camLbl(c)]), inputs, atem.map, atem.seg, atem.route]);
+    if (box.dataset.sig === sig) return; box.dataset.sig = sig;
+    if (!state.cams.length) { box.innerHTML = '<p class="hint">Conecte uma câmera para escolher o ID dela.</p>'; return; }
     box.innerHTML = '';
-    const inputs = atem.data?.inputs || {};
-    const ids = Object.keys(inputs).length ? Object.keys(inputs) : ['1', '2', '3', '4', '5', '6', '7', '8'];
+    const ids = Object.keys(inputs).length ? Object.keys(inputs) : Array.from({ length: 20 }, (_, i) => String(i + 1));
     state.cams.forEach((c) => {
+      const cx = document.createElement('div'); cx.className = 'idCam'; box.appendChild(cx);
       const row = document.createElement('div'); row.className = 'row';
-      const lab = document.createElement('label'); lab.textContent = c.name; lab.style.flex = '1';
-      const sel = document.createElement('select'); sel.className = 'sel';
-      sel.innerHTML = '<option value="">— nenhuma —</option>' + ids.map((id) => `<option value="${id}">${id}${inputs[id] ? ' · ' + inputs[id] : ''}</option>`).join('');
-      sel.value = atem.map[c.name] || '';
-      sel.onchange = () => { atem.map[c.name] = sel.value; localStorage.setItem('atemMap', JSON.stringify(atem.map)); drawCams(); };
+      const lab = document.createElement('span'); lab.className = 'idNome'; const b = document.createElement('b'), sm = document.createElement('small'); b.textContent = camLbl(c); sm.textContent = c.name === camLbl(c) ? c.kind : c.name; lab.append(b, sm);
+      const sel = document.createElement('select'); sel.className = 'sel'; sel.setAttribute('aria-label', 'ID de ' + c.name);
+      const meu = c.kind === 'ATEM' ? String(c.dest) : atem.map[c.name] || '';
+      const fixos = state.cams.filter((x) => x !== c && x.kind === 'ATEM').map((x) => String(x.dest));
+      sel.add(new Option('Sem ID', ''));
+      for (const id of meu && !ids.includes(meu) ? [...ids, meu] : ids) {
+        const dono = Object.keys(atem.map).find((n) => n !== c.name && atem.map[n] === id);
+        const o = new Option(`ID ${id}${inputs[id] ? ' · ' + inputs[id] : ''}${dono ? ` (em uso: ${camLbl({ name: dono })})` : ''}`, id); o.disabled = fixos.includes(id); sel.add(o);
+      }
+      sel.value = meu; sel.disabled = c.kind === 'ATEM';
+      sel.onchange = () => setCamId(c, sel.value);
       row.append(lab, sel);
-      if (c.kind !== 'ATEM') {
+      if (c.kind !== 'ATEM' && c.kind !== 'Remoto') {
         const rt = document.createElement('select'); rt.className = 'sel'; rt.title = 'Por onde vão os comandos';
         rt.innerHTML = `<option value="own">Comandos: ${c.kind}</option><option value="atem">Comandos: ATEM</option><option value="both">Comandos: ${c.kind} + ATEM</option>`;
         rt.value = atem.route[c.name] || 'own';
-        rt.onchange = () => { atem.route[c.name] = rt.value; localStorage.setItem('atemRoute', JSON.stringify(atem.route)); if (rt.value !== 'own' && !sel.value) toast('Escolha também o canal da ATEM dessa câmera', true); drawCams(); };
-        row.append(rt);
+        rt.onchange = () => { atem.route[c.name] = rt.value; localStorage.setItem('atemRoute', JSON.stringify(atem.route)); if (rt.value !== 'own' && !sel.value) toast('Escolha também o ID dessa câmera', true); drawAtemMap(); drawCams(); };
+        cx.append(row, rt);
+      } else cx.append(row);
+      const r2 = document.createElement('div'); r2.className = 'row';
+      if (c.kind !== 'ATEM') {
+        const tg = document.createElement('span'); tg.className = 'toggle';
+        const ck = document.createElement('input'); ck.type = 'checkbox'; ck.id = 'seg-' + state.cams.indexOf(c); ck.checked = !!atem.seg[c.name] && !!meu; ck.disabled = !meu;
+        const cl = document.createElement('label'); cl.htmlFor = ck.id; cl.textContent = 'Seguir a mesa de cor';
+        ck.onchange = () => { atem.seg[c.name] = ck.checked; saveIds([c.name]); };
+        tg.append(ck, cl); r2.append(tg);
       }
-      box.appendChild(row);
+      const inf = document.createElement('span'); inf.className = 'hint'; inf.dataset.mesa = c.name; r2.append(inf);
+      cx.appendChild(r2);
     });
+    drawMesa();
   }
   let lastTally = {};
   function onAtem(d) {
@@ -1225,7 +1306,7 @@
     const ws = new WebSocket(`${proto}://${host}/atem`); atem.ws = ws;
     ws.onopen = () => { shareCams(); bridgeSend({ type: 'ctxAsk' }); publishSoon(0); if (localStorage.getItem('gsKeyUser') === '1') setTimeout(() => bridgeSend({ type: 'ctx', sheetUrl: localStorage.getItem('sheetUrl') || '', gsKey: localStorage.getItem('gsKey') || '' }), 1500); };
     $('atemStatus').textContent = 'conectando à ponte…';
-    ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') T.atemBus.deliver(d); if (d.type === 'remote') onRemoteList(d.cams || []); if (d.type === 'rupd') { const c = state.cams.find((x) => x.kind === 'Remoto' && x.rid === d.id); if (c) c.onUpdate(d.k, d.v); } if (d.type === 'rcmd') onRemoteCmd(d); if (d.type === 'companion') onCompanion(d); if (d.type === 'ctx') applyCtx(d); if (d.type === 'aviso') onAviso(d); if (/^marks?$|^markUpd$|^markDel$/.test(d.type)) onMarkMsg(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };
+    ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') { T.atemBus.deliver(d); onMesa(d); } if (d.type === 'ids') onIds(d); if (d.type === 'remote') onRemoteList(d.cams || []); if (d.type === 'rupd') { const c = state.cams.find((x) => x.kind === 'Remoto' && x.rid === d.id); if (c) c.onUpdate(d.k, d.v); } if (d.type === 'rcmd') onRemoteCmd(d); if (d.type === 'companion') onCompanion(d); if (d.type === 'ctx') applyCtx(d); if (d.type === 'aviso') onAviso(d); if (/^marks?$|^markUpd$|^markDel$/.test(d.type)) onMarkMsg(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };
     ws.onclose = () => { if (atem.ws !== ws) return; state.cams.filter((c) => c.kind === 'Remoto').forEach((c) => c.close()); atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
   }
   $('bridgeBtn').onclick = connectBridge;
@@ -1721,6 +1802,7 @@
     add('Conexão', c.reconnecting ? 'RECONECTANDO…' : age != null && age > 5 ? `sem dados há ${age} s` : 'OK', c.reconnecting || (age != null && age > 5) ? 'bad' : 'ok');
     const tl = typeof tallyOf === 'function' ? tallyOf(c) : '';
     add('Tally', tl === 'pgm' ? 'NO AR' : tl === 'pvw' ? 'PREVIEW' : '—', tl === 'pgm' ? 'bad' : tl === 'pvw' ? 'ok' : '');
+    const cid = c.kind === 'ATEM' ? c.dest : +atem.map[c.name] || 0; add('ID', cid ? `${cid}${c.kind !== 'ATEM' && c.kind !== 'Remoto' && atem.seg[c.name] ? ' · segue a mesa' : ''}` : 'sem ID');
     const sl = st.slate || {}; add('Claquete', [sl.reel != null ? 'Rolo ' + sl.reel : '', sl.scene ? 'Cena ' + sl.scene : '', sl.take != null ? 'Take ' + sl.take : ''].filter(Boolean).join(' · ') || '—');
     add('Clipe', st.clipName || '—');
     const la = [...atts].reverse().find((a) => a.cam === camLbl(c));
@@ -1971,7 +2053,7 @@
     const n = +$('atemCamN').value;
     if (state.cams.some((c) => c.kind === 'ATEM' && c.dest === n)) { toast('Essa câmera da ATEM já está na lista'); return; }
     const cam = new T.AtemCam(log, n);
-    if (!atem.map[cam.name]) { atem.map[cam.name] = String(n); localStorage.setItem('atemMap', JSON.stringify(atem.map)); }
+    if (+atem.map[cam.name] !== n) setCamId(cam, n);
     addCam(cam);
     if (!T.atemBus.ready()) toast('Câmera adicionada. Conecte a ponte e a ATEM na aba ATEM.', true);
   };

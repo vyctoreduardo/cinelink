@@ -41,6 +41,23 @@
     return m ? m() : [];
   }
 
+  // Ajuste que veio da mesa de cor/ATEM -> ação comum, que cada tipo de câmera sabe executar.
+  // REC e áudio ficam de fora de propósito: a mesa não liga nem desliga gravação.
+  function atemToAction({ cat, param, data }) {
+    const v = data; if (!Array.isArray(v) || !v.length || !v.every(Number.isFinite)) return null;
+    const four = (a) => (v.length >= 4 ? [a, v.slice(0, 4)] : null), pos = (a, x) => (x > 0 ? [a, [x]] : null);
+    const m = {
+      '0.0': () => ['focus', [v[0]]], '0.2': () => ['fstop', [Math.sqrt(2 ** v[0])]], '0.3': () => ['iris', [v[0]]], '0.8': () => ['zoom', [v[0]]],
+      '1.1': () => pos('iso', v[0] * 100), '1.2': () => (v[0] > 0 ? ['wb', [v[0], v[1] || 0]] : null),
+      '1.5': () => pos('shutterSpeed', v[0] > 0 ? Math.round(1e6 / v[0]) : 0), '1.8': () => ['sharpening', [v[0]]],
+      '1.11': () => pos('shutterAngle', v[0] / 100), '1.12': () => pos('shutterSpeed', v[0]), '1.13': () => ['gainDb', [v[0]]], '1.14': () => pos('iso', v[0]),
+      '1.16': () => ['nd', v.slice(0, 2)],
+      '8.0': () => four('lift'), '8.1': () => four('gamma'), '8.2': () => four('gain'), '8.3': () => four('offset'),
+      '8.4': () => (v.length >= 2 ? ['contrast', [v[0], v[1]]] : null), '8.5': () => ['lumaMix', [v[0]]], '8.6': () => (v.length >= 2 ? ['hueSat', [v[0], v[1]]] : null),
+    }[cat + '.' + param];
+    return m ? m() : null;
+  }
+
   // ---------------- Bluetooth ----------------
   class BleCam {
     constructor(log, device = null, nameHint = '') {
@@ -477,6 +494,8 @@
         iso: () => u('iso', a[0]), gainDb: () => u('gainDb', a[0]), wb: () => { u('wb', a[0]); u('tint', a[1]); },
         fps: () => { u('fps', String(a[0])); u('offSpeed', +a[1] || 0); }, resolution: () => u('res', [a[0], a[1]]), codec: () => u('codec', [a[0], a[1]]), codecSwitch: () => { u('codec', [a[0], a[1]]); u('res', [a[2], a[3]]); }, sharpening: () => u('sharp', a[0]), displayLut: () => u('dlut', { sel: a[0], on: !!a[1] }), dynamicRange: () => u('dr', a[0]),
         shutterAngle: () => u('shutter', a[0] + '°'), shutterSpeed: () => u('shutter', '1/' + a[0]), nd: () => u('nd', a[0]),
+        lift: () => u('lift', a), gamma: () => u('gamma', a), gain: () => u('gain', a), offset: () => u('offset', a),
+        contrast: () => u('contrast', a), hueSat: () => u('hueSat', a), lumaMix: () => u('lumaMix', a[0]),
         mediaList: () => u('cards', [{ dev: 'sd1', vol: 'DEMO_SD', free: 40e9, total: 128e9, rem: 3725 }, { dev: 'usb1', vol: 'SSD_T7', free: 900e9, total: 1000e9 }]),
         formatCard: () => setTimeout(() => u('formatResult', { ok: true, msg: `Cartão ${a[0]} formatado como "${a[1]}" (${a[2]}). (demonstração)` }), 1200),
       }[action] || (() => {}))();
@@ -535,5 +554,5 @@
     }
   }
 
-  root.CamTransports = { BleCam, RestCam, DemoCam, AtemCam, atemBus, RemoteCam, remoteBus };
+  root.CamTransports = { BleCam, RestCam, DemoCam, AtemCam, atemBus, atemToAction, RemoteCam, remoteBus };
 })(typeof window !== 'undefined' ? window : globalThis);

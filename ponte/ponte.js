@@ -81,7 +81,23 @@ function update(state) {
   broadcast();
 }
 
+// Mesa de cor: a ATEM repete os valores de tempos em tempos e, ao conectar, manda o estado inteiro.
+// "novo" marca só o que alguém acabou de mexer na mesa ou no ATEM Software Control; o app aplica só isso na câmera.
+let ccPronto = false;
+const ccUltimo = new Map(), ccEnviado = new Map(); // "câmera.categoria.parâmetro" -> último valor da ATEM / valores que o app mandou
+const ccChave = (src, cat, param) => `${+src}.${+cat}.${+param}`;
+const ccIgual = (a, b) => a.length === b.length && [...a].every((x, i) => typeof x === 'number' ? Math.abs(x - b[i]) < 0.001 : x === b[i]);
+function ccNovo(src, cat, param, data) {
+  const k = ccChave(src, cat, param), antes = ccUltimo.get(k);
+  ccUltimo.set(k, data);
+  if (!ccPronto || (antes && ccIgual(antes, data))) return false;
+  const agora = Date.now(), meus = (ccEnviado.get(k) || []).filter((e) => agora - e.t < 3000);
+  ccEnviado.set(k, meus);
+  return !meus.some((e) => ccIgual(e.data, data)); // eco do que o próprio app mandou pela ATEM não volta para a câmera
+}
+
 async function connectAtem(ip) {
+  ccPronto = false; ccUltimo.clear(); ccEnviado.clear();
   if (atem) { try { await atem.destroy(); } catch {} atem = null; }
   tally = { ...tally, connected: false, atemIp: ip, program: [], preview: [] };
   broadcast();
@@ -89,8 +105,8 @@ async function connectAtem(ip) {
   cfg.atemIp = ip; fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2));
   atem = new Atem();
   atem.on('error', (e) => console.error('[ATEM]', e));
-  atem.on('connected', () => { console.log(`[ATEM] conectada em ${ip}`); tally.connected = true; update(atem.state); });
-  atem.on('disconnected', () => { console.log('[ATEM] desconectada'); tally.connected = false; broadcast(); });
+  atem.on('connected', () => { ccPronto = true; console.log(`[ATEM] conectada em ${ip}`); tally.connected = true; update(atem.state); });
+  atem.on('disconnected', () => { ccPronto = false; console.log('[ATEM] desconectada'); tally.connected = false; broadcast(); });
   atem.on('stateChanged', (state) => update(state));
   // Respostas de controle de câmera (CCdP) vão para o app, que trata igual ao Bluetooth
   atem.on('receivedCommands', (cmds) => {
@@ -98,7 +114,7 @@ async function connectAtem(ip) {
       if (!(c instanceof Commands.CameraControlUpdateCommand)) continue;
       const pr = c.properties;
       const data = pr.type === 5 ? pr.stringData : pr.type === 0 ? pr.boolData.map((b) => (b ? 1 : 0)) : pr.type === 4 ? pr.bigintData.map(Number) : pr.numberData;
-      const s = JSON.stringify({ type: 'ccdp', src: c.source, cat: c.category, param: c.parameter, dtype: pr.type, data });
+      const s = JSON.stringify({ type: 'ccdp', src: c.source, cat: c.category, param: c.parameter, dtype: pr.type, data, novo: ccNovo(c.source, c.category, c.parameter, data) });
       for (const w of wss.clients) if (w.readyState === 1) w.send(s);
     }
   });
@@ -117,6 +133,7 @@ function sendCameraControl(m, ws) {
     bigintData: t === 4 ? d.map((x) => BigInt(Math.round(x))) : [],
     stringData: t === 5 ? String(m.data || '') : '',
   };
+  if (!m.relative) { const k = ccChave(m.dest, m.cat, m.param); ccEnviado.set(k, [...(ccEnviado.get(k) || []).slice(-60), { t: Date.now(), data: t === 5 ? props.stringData : t === 0 ? d.map((x) => (x ? 1 : 0)) : d.map(Number) }]); }
   const cmd = new Commands.CameraControlCommand(+m.dest, +m.cat, +m.param, props);
   atem.sendCommand(cmd).catch((e) => ws.send(JSON.stringify({ type: 'ccerr', msg: e.message })));
   console.log(`[CAM ${m.dest}] ${m.cat}.${m.param} ${Array.isArray(m.data) ? m.data.join(',') : m.data}`);
@@ -156,6 +173,20 @@ function onMarca(ws, m) {
   salvarMarcas(); others(ws, m);
 }
 
+// ID de cada câmera (número dela na ATEM e na mesa de cor): vale para todos os aparelhos e fica guardado na ponte
+const ids = cfg.ids && typeof cfg.ids === 'object' ? cfg.ids : {};
+function onIds(ws, m) {
+  for (const [nome, v] of Object.entries(m.ids || {})) {
+    const id = Math.trunc(+v?.id) || 0; if (!nome || id < 0 || id > 99) continue;
+    if (m.novos && ids[nome]) continue; // aparelho que acabou de abrir: só completa o que a ponte ainda não sabe
+    if (id && m.novos && Object.values(ids).some((x) => x.id === id)) continue;
+    if (id) for (const [o, x] of Object.entries(ids)) if (o !== nome && x.id === id) ids[o] = { ...x, id: 0 };
+    ids[nome] = { id, seguir: !!v.seguir };
+  }
+  cfg.ids = ids; fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2));
+  const s = JSON.stringify({ type: 'ids', ids }); for (const c of wss.clients) if (c.readyState === 1) c.send(s);
+}
+
 // Câmeras compartilhadas: um aparelho (ex.: notebook com Bluetooth) publica as câmeras dele;
 // os outros (ex.: celular) recebem a lista, o estado e mandam comandos de volta.
 let lastCtx = null;
@@ -173,6 +204,7 @@ wss.on('connection', (ws, req) => {
   ws.send(JSON.stringify(tally));
   ws.send(remoteListFor(ws));
   if (lastCtx) ws.send(JSON.stringify(lastCtx));
+  ws.send(JSON.stringify({ type: 'ids', ids }));
   if (marcas.size) ws.send(JSON.stringify({ type: 'marks', list: [...marcas.values()] }));
   ws.on('close', () => { if (shares.delete(ws)) broadcastRemote(); if (appMain === ws) appMain = null; });
   ws.on('message', (raw) => {
@@ -183,6 +215,7 @@ wss.on('connection', (ws, req) => {
       if (m.type === 'connect') connectAtem(String(m.ip || '').trim());
       if (m.type === 'recLog' && typeof m.csv === 'string') saveRecLog(m.csv, m.count);
       if (m.type === 'ccmd') sendCameraControl(m, ws);
+      if (m.type === 'ids') onIds(ws, m);
       if (m.type === 'share' && Array.isArray(m.cams)) {
         const old = shares.get(ws); const state = old?.state || {};
         shares.set(ws, { cams: m.cams.map((c) => ({ id: String(c.id), name: String(c.name), label: String(c.label || ''), kind: String(c.kind || ''), model: c.model || '', outputs: c.outputs || [] })), state });

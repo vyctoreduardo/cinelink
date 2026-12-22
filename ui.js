@@ -36,6 +36,7 @@
     'FPS': '<path d="M4 15a8 8 0 1 1 16 0"/><path d="M12 15l4-5"/>',
     'Bateria': '<rect x="2.5" y="7" width="17" height="10" rx="2"/><path d="M22 11v2M6 10v4M9.5 10v4"/>',
     'Conexão': '<path d="M7 7l10 10-5 5V2l5 5L7 17"/>',
+    'ID': '<path d="M9 4 7 20M17 4l-2 16M4 9h16M4 15h16"/>',
     'Tally': '<circle cx="12" cy="12" r="3"/><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7"/>',
     'Claquete': '<rect x="3" y="9" width="18" height="11" rx="1.5"/><path d="M3 9l1.5-4.5h16.5L21 9M8 4.5L6.5 9M13 4.5L11.5 9M18 4.5L16.5 9"/>',
     'Clipe': '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M10 12l4 2.5-4 2.5z"/>',

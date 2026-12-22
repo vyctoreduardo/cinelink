@@ -243,7 +243,7 @@
   .donebox.ok{animation:scaleIn .6s var(--e) both,glow 1.4s .4s var(--e) 1}
   .vol .badge .ic{width:11px;height:11px;vertical-align:-1px;margin-right:3px;stroke-width:2.2}
   .tile{animation:enterSoft .5s var(--e) both;animation-delay:calc(var(--i,0) * 30ms)}
-  @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+  @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}.donebox>svg path{stroke-dashoffset:0!important}}
 
   .avisos{margin-top:14px;border-radius:16px;border:1px solid var(--line);background:var(--tile);padding:10px 14px}
   .avisos summary{cursor:pointer;font-weight:700;list-style:none;display:flex;gap:8px;align-items:center}

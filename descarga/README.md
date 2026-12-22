@@ -51,6 +51,8 @@ Nenhuma automação começa sozinha. O app avisa que o cartão chegou e espera o
 - **Buscar, reconferir e catalogar HD** (aba Ferramentas): acha o clip mesmo com o HD desligado, e relê um HD antigo comparando com o MHL.
 - **Hora do clip**: nas câmeras Blackmagic a data do arquivo marca o início do REC (conferido em um cartão da Pocket 6K Pro). O logger usa essa regra.
 
+**Atualizar de uma versão anterior:** copie a pasta `dados` da pasta antiga para dentro da nova antes de abrir. Nela ficam o histórico, as notas e a chave da planilha.
+
 O ffmpeg vem junto na instalação (`ffmpeg-static`). Se não vier, o app usa o do Homebrew.
 
 ## Organização, checagem e relatório (v2.0)

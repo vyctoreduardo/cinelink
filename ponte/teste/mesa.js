@@ -5,7 +5,7 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   // roda uma cópia da ponte, para não mexer no config.json de verdade
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'ponte-')), dir = path.join(raiz, 'ponte'); fs.mkdirSync(dir);
-  fs.copyFileSync(path.join(__dirname, '..', 'ponte.js'), path.join(dir, 'ponte.js')); fs.symlinkSync(path.join(__dirname, '..', 'node_modules'), path.join(dir, 'node_modules'), 'junction');
+  fs.copyFileSync(path.join(__dirname, '..', 'ponte.js'), path.join(dir, 'ponte.js')); fs.cpSync(path.join(__dirname, '..', 'marcas'), path.join(dir, 'marcas'), { recursive: true }); fs.symlinkSync(path.join(__dirname, '..', 'node_modules'), path.join(dir, 'node_modules'), 'junction');
   const atem = await criar({ inicial: [[2, 8, 2, 128, [1, 1, 1, 1]], [2, 1, 2, 2, [5600, 0]]] });
   const liga = () => spawn(process.execPath, ['--preserve-symlinks', 'ponte.js', '127.0.0.1'], { cwd: dir, env: { ...process.env, PORT: '9931' }, stdio: 'ignore' });
   let p = liga();

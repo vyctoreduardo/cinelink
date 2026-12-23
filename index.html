@@ -394,6 +394,25 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
 <script>try{const t=localStorage.getItem("theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;}catch(e){}
 /* visual "menu de câmera" nos dois temas */
 window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches,lt=t==="light"||(!t&&m);d.classList.add("pro");d.classList.remove("gl");d.classList.toggle("lt",lt);var c=document.querySelector('meta[name="theme-color"]');if(c)c.content=lt?"#ededea":"#000000";};__glass();try{matchMedia("(prefers-color-scheme: light)").addEventListener("change",__glass)}catch(e){}</script>
+<style id="marcasCss">
+  .semCtl,#outrasMarcas [hidden],#cPtz [hidden]{display:none!important}
+  #semNota{margin-bottom:12px}
+  #ptzGrade{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:18px;align-items:center}
+  #ptzMov{display:grid;gap:10px;justify-items:center}
+  #ptzPad{position:relative;width:100%;max-width:220px;aspect-ratio:1;border-radius:50%;background:var(--blkHi,rgba(128,128,128,.15));box-shadow:inset 0 0 0 1px var(--line);touch-action:none;cursor:grab}
+  #ptzPad::before,#ptzPad::after{content:'';position:absolute;background:var(--line);left:50%;top:14%;bottom:14%;width:1px}
+  #ptzPad::after{left:14%;right:14%;top:50%;bottom:auto;width:auto;height:1px}
+  #ptzPino{position:absolute;z-index:1;left:50%;top:50%;width:34%;height:34%;margin:-17% 0 0 -17%;border-radius:50%;background:var(--acc);box-shadow:0 6px 18px rgba(0,0,0,.35);pointer-events:none}
+  #ptzEixos{display:grid;gap:12px}
+  .ptzEixo small{display:block;color:var(--mut);margin-bottom:6px}
+  .ptzEixo button{touch-action:none;user-select:none;-webkit-user-select:none;min-height:48px}
+  #ptzPre{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #outrasMarcas{margin:12px 0}
+  #outrasMarcas summary{cursor:pointer;padding:6px 0}
+  #mkSel,#mkIp{width:100%;flex:1}
+  #mkSenhaRow input{min-width:0;flex:1}
+  @media (max-width:560px){#ptzGrade{grid-template-columns:minmax(0,1fr)}}
+</style>
 <style id="proCss">
   /* ===== VMSLink v96 · preto + amarelo-limão: blocos arredondados, barra flutuante com REC no meio ===== */
   @font-face{font-family:"Manrope";font-weight:200 800;font-display:swap;src:url("fonts/manrope-latin.woff2") format("woff2")}
@@ -887,7 +906,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   <button id="menuBtn" class="hbtn" aria-label="Menu" aria-expanded="false"></button>
   <div class="dot" id="dot"></div>
   <img src="icon.svg" alt="" class="hLogo">
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v99</small></h1>
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v100</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button id="healthBtn" class="hbtn ok" title="Verificação">✓ OK</button>
   <button id="muteBtn" class="hbtn" title="Silenciar alarmes sonoros e voz" aria-label="Silenciar"></button>
@@ -939,6 +958,14 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   <div class="row"><select id="atemCamN" class="sel"></select><button id="addAtem">Pela ATEM (SDI/HDMI)</button></div>
   <p class="hint" id="atemAddInfo"></p>
   <p class="hint">A ATEM manda os comandos pelo cabo: retorno SDI (URSA, Studio Camera, Cinema Camera 6K) ou HDMI nas ATEM Mini (Pocket 4K/6K). Precisa da ponte e da ATEM conectadas (aba ATEM). O número é a entrada da ATEM. Na câmera, deixe o <b>Camera Number</b> (Setup) igual a esse número.</p>
+  <details id="outrasMarcas" open><summary><b>Outras marcas</b></summary>
+    <div class="row"><select id="mkSel" class="sel" aria-label="Marca da câmera"></select></div>
+    <div class="row" id="mkIpRow"><input id="mkIp" aria-label="IP da câmera" autocapitalize="off" autocorrect="off"></div>
+    <div class="row" id="mkSenhaRow"><input id="mkUser" placeholder="Usuário (se a câmera pedir)" autocapitalize="off" autocorrect="off" autocomplete="off"><input id="mkPass" type="password" placeholder="Senha" autocomplete="new-password"></div>
+    <div class="row"><button class="pri wide" id="mkAdd">Conectar</button></div>
+    <p class="hint" id="mkDica"></p>
+    <p class="hint warn" id="mkErro" role="alert" hidden></p>
+  </details>
   <div class="row"><button id="addDemo">Câmera demonstração</button><span style="flex:1"></span><button id="dlgClose">Fechar</button></div>
 </dialog>
 
@@ -963,6 +990,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   <div class="card warn" id="nobt" hidden>Este navegador não tem Bluetooth Web. Use o Chrome no Android ou no computador, ou o navegador Bluefy no iPhone. A conexão por rede e o modo demonstração continuam funcionando.</div>
 
   <!-- PRINCIPAL -->
+  <div class="card hint" id="semNota" hidden></div>
   <section id="t-main" class="act">
     <div class="card">
       <div id="cardAlert" hidden></div>
@@ -1011,6 +1039,24 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
 
   <!-- ZOOM -->
   <section id="t-zoom">
+    <div class="card" id="cPtz" hidden>
+      <h2>Movimento</h2>
+      <div id="ptzGrade">
+        <div id="ptzMov"><div id="ptzPad" role="application" aria-label="Mover a câmera: arraste para os lados, para cima e para baixo"><i id="ptzPino"></i></div><button id="ptzHome">Posição inicial</button></div>
+        <div id="ptzEixos">
+          <div class="ptzEixo" id="ptzZoom"><small>Zoom</small><div class="grid g2"><button data-v="zoomVel" data-s="-1">Abrir</button><button data-v="zoomVel" data-s="1">Fechar</button></div></div>
+          <div class="ptzEixo" id="ptzFoco"><small>Foco</small><div class="grid g2"><button data-v="focoVel" data-s="-1">Mais perto</button><button data-v="focoVel" data-s="1">Mais longe</button></div></div>
+          <button id="ptzAf">Auto foco</button>
+          <div class="knob"><div class="kh"><span>Velocidade</span><b id="vPtzVel">50%</b></div><div class="kr"><input type="range" id="ptzVel" min="5" max="100" step="5" value="50" aria-label="Velocidade do movimento"></div></div>
+        </div>
+      </div>
+      <p class="hint">Segure para mover. Ao soltar, a câmera para.</p>
+    </div>
+    <div class="card" id="cPresets" hidden>
+      <h2>Posições guardadas</h2>
+      <div class="grid" id="ptzPre"></div>
+      <div class="row"><button id="ptzSalvar" aria-pressed="false">Guardar posição</button><span class="hint" id="ptzPreTxt"></span></div>
+    </div>
     <div class="card">
       <h2>Foco</h2>
       <div class="fstop"><button id="fcMinus" class="icobtn" title="Mais perto"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M12 17c-2.5 0-4.5-1.5-5-4 2.5 0 4.5 1.5 5 4zm0 0c2.5 0 4.5-1.5 5-4-2.5 0-4.5 1.5-5 4z" fill="currentColor" opacity=".7"/><circle cx="12" cy="7" r="2" fill="currentColor"/><circle cx="12" cy="3.6" r="1.8" fill="currentColor" opacity=".8"/><circle cx="15.2" cy="6" r="1.8" fill="currentColor" opacity=".8"/><circle cx="14" cy="9.6" r="1.8" fill="currentColor" opacity=".8"/><circle cx="10" cy="9.6" r="1.8" fill="currentColor" opacity=".8"/><circle cx="8.8" cy="6" r="1.8" fill="currentColor" opacity=".8"/></svg></button><div id="vFocus" class="bigval">50%</div><button id="fcPlus" class="icobtn" title="Mais longe"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19l6.5-9 4 5.5 2.5-3.5L22 19z" fill="currentColor" opacity=".85"/><path d="M8.5 10l1.6 2.2-1.6-.8-1.5.8z" fill="#fff" opacity=".7"/><circle cx="18" cy="6" r="2" fill="currentColor" opacity=".7"/></svg></button></div>
@@ -1478,11 +1524,12 @@ function gravar(d) {
 </main>
 
 <div id="dock"><div class="dtcRow"><small id="dTcLbl">TIMECODE</small><b id="dTc">--:--:--:--</b><button id="mkBtn" aria-label="Marcar este momento (DaVinci)" title="Marcar (tecla F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>Marcar</button></div><nav id="bnav" aria-label="Abas principais"></nav><button id="rec">● REC</button></div>
-<script src="ble-android.js?v=99"></script>
-<script src="protocol.js?v=99"></script>
-<script src="outputs.js?v=99"></script>
-<script src="transports.js?v=99"></script>
-<script src="app.js?v=99"></script>
-<script src="ui.js?v=99"></script>
+<script src="ble-android.js?v=100"></script>
+<script src="protocol.js?v=100"></script>
+<script src="outputs.js?v=100"></script>
+<script src="transports.js?v=100"></script>
+<script src="marcas.js?v=100"></script>
+<script src="app.js?v=100"></script>
+<script src="ui.js?v=100"></script>
 </body>
 </html>

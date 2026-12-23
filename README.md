@@ -147,3 +147,22 @@ function gravar(d) {
   }
 }
 ```
+
+## Outras marcas
+
+Em **+ Câmera → Outras marcas**. As de rede passam pela ponte (`ponte/marcas`, um arquivo por marca). GoPro e DJI Osmo usam o Bluetooth do próprio aparelho (`marcas.js`).
+
+| Marca | Caminho | REC | Observação |
+|---|---|---|---|
+| RED (KOMODO, V-RAPTOR) | RCP2, porta 9998 | sim | cor da mesa vira CDL |
+| Sony (FX3, FX30, Alpha) | PTP/IP, porta 15740 | sim | Autenticação de acesso desligada |
+| Canon EOS R | CCAPI, porta 8080 | sim | alguns modelos pedem ativação única por USB |
+| Canon XC (Cinema EOS, CR-N) | HTTP | não | REC pela câmera |
+| Z CAM E2 | HTTP | sim | |
+| Nikon ZR, Z | PTP/IP | sim | |
+| Lumix | Wi-Fi | sim | sem WB |
+| PTZ VISCA | UDP 52381 ou 1259, TCP 5678 | não | movimento, posições, tally |
+| Panasonic PTZ e CX | HTTP | se houver cartão | movimento, posições, tally |
+| GoPro, DJI Osmo | Bluetooth | sim | |
+
+O app esconde os controles que a câmera escolhida não tem. Testado só com câmeras simuladas: `node ponte/teste/marcas.js` (teste) e `node ponte/teste/marcas-simuladas.js` (abre as simuladas para usar no app).

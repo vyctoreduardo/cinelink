@@ -13,6 +13,9 @@ const CFG = path.join(__dirname, 'config.json');
 const cfg = fs.existsSync(CFG) ? JSON.parse(fs.readFileSync(CFG, 'utf8')) : {};
 if (process.argv[2]) cfg.atemIp = process.argv[2];
 
+// Câmeras de outras marcas (RED, Sony, Canon, PTZ…): cada marca é um arquivo em ponte/marcas
+const outras = require('./marcas')({ cfg, salvar: () => fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2)) });
+
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.json': 'application/json' };
 const server = http.createServer((req, res) => {
   if (req.url.startsWith('/api/')) return api(req, res);
@@ -65,7 +68,7 @@ server.on('upgrade', (req, socket, head) => {
 let atem = null;
 let tally = { type: 'tally', connected: false, atemIp: cfg.atemIp || '', model: '', program: [], preview: [], inputs: {} };
 
-function broadcast() { const s = JSON.stringify(tally); for (const c of wss.clients) if (c.readyState === 1) c.send(s); }
+function broadcast() { outras.tally(tally.connected ? tally.program : [], tally.connected ? tally.preview : [], ids); const s = JSON.stringify(tally); for (const c of wss.clients) if (c.readyState === 1) c.send(s); }
 
 function update(state) {
   if (!state) return;
@@ -216,7 +219,7 @@ function onIds(ws, m) {
     if (id) for (const [o, x] of Object.entries(ids)) if (o !== nome && x.id === id) ids[o] = { ...x, id: 0 };
     ids[nome] = { id, seguir: !!v.seguir };
   }
-  cfg.ids = ids; fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2));
+  cfg.ids = ids; fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2)); outras.tally(tally.connected ? tally.program : [], tally.connected ? tally.preview : [], ids);
   const s = JSON.stringify({ type: 'ids', ids }); for (const c of wss.clients) if (c.readyState === 1) c.send(s);
 }
 
@@ -239,19 +242,20 @@ wss.on('connection', (ws, req) => {
   if (lastCtx) ws.send(JSON.stringify(lastCtx));
   ws.send(JSON.stringify({ type: 'ids', ids }));
   if (marcas.size) ws.send(JSON.stringify({ type: 'marks', list: [...marcas.values()] }));
-  ws.on('close', () => { if (shares.delete(ws)) broadcastRemote(); if (appMain === ws) appMain = null; });
+  ws.on('close', () => { outras.saiu(ws); if (shares.delete(ws)) broadcastRemote(); if (appMain === ws) appMain = null; });
   ws.on('message', (raw) => {
     try {
       const m = JSON.parse(raw);
       if (m.type === 'appState') onAppState(ws, m);
       if (m.type === 'companionResult' && m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+      if (/^marca(Abrir|Cmd|Fechar)$/.test(m.type)) outras.msg(ws, m);
       if (m.type === 'connect') connectAtem(String(m.ip || '').trim());
       if (m.type === 'recLog' && typeof m.csv === 'string') saveRecLog(m.csv, m.count);
       if (m.type === 'ccmd') sendCameraControl(m, ws);
       if (m.type === 'ids') onIds(ws, m);
       if (m.type === 'share' && Array.isArray(m.cams)) {
         const old = shares.get(ws); const state = old?.state || {};
-        shares.set(ws, { cams: m.cams.map((c) => ({ id: String(c.id), name: String(c.name), label: String(c.label || ''), kind: String(c.kind || ''), model: c.model || '', outputs: c.outputs || [] })), state });
+        shares.set(ws, { cams: m.cams.map((c) => ({ id: String(c.id), name: String(c.name), label: String(c.label || ''), kind: String(c.kind || ''), model: c.model || '', outputs: c.outputs || [], ...(Array.isArray(c.caps) ? { caps: c.caps.map(String), marca: String(c.marca || '') } : {}) })), state });
         broadcastRemote();
       }
       if (m.type === 'upd' && shares.has(ws)) {

@@ -544,7 +544,7 @@
   const remoteBus = { send: () => false };
   class RemoteCam {
     constructor(log, info) {
-      this.kind = 'Remoto'; this.log = log; this.rid = info.id; this.name = info.name; this.via = info.kind; this.model = info.model || '';
+      this.kind = 'Remoto'; this.log = log; this.rid = info.id; this.name = info.name; this.via = info.kind; this.model = info.model || ''; if (info.caps) this.caps = info.caps;
       this.outputs = info.outputs || Object.keys(O.OUTPUTS); this.mon = {}; this.onUpdate = () => {}; this.onClose = () => {}; this.init = info.state || {};
     }
     async open() { setTimeout(() => { for (const [k, v] of Object.entries(this.init)) this.onUpdate(k, v); }, 30); }

@@ -148,7 +148,7 @@ function gravar(d) {
 }
 ```
 
-## Outras marcas (versão de teste)
+## Outras marcas
 
 Em **+ Câmera → Outras marcas**. As de rede passam pela ponte (`ponte/marcas`, um arquivo por marca). GoPro e DJI Osmo usam o Bluetooth do próprio aparelho (`marcas.js`).
 

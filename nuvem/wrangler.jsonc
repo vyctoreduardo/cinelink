@@ -1,0 +1,13 @@
+{
+  "name": "vmslink",
+  "main": "servidor.js",
+  "compatibility_date": "2026-10-01",
+  "build": { "command": "node prepara.js" },
+  "assets": { "directory": "./publico", "binding": "ASSETS", "run_worker_first": ["/sala"] },
+  "durable_objects": { "bindings": [{ "name": "SALAS", "class_name": "Sala" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Sala"] }],
+  "vars": { "SALA": "1" },
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false
+}

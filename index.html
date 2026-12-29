@@ -372,6 +372,7 @@ button.danger{background:var(--rec);color:#fff;border-color:var(--rec)}button.da
   #health{background:var(--field);border-radius:8px;padding:8px 10px;margin-bottom:8px}
   #health h3{margin:0 0 4px;font-size:11px;letter-spacing:1px;color:var(--lbl);text-transform:uppercase;display:flex;justify-content:space-between}
   #health .it{display:flex;gap:8px;font-size:13px;padding:3px 0;align-items:flex-start}
+  #health .it span{flex:1} #health .it button{flex:none;align-self:center}
   #health .it i{font-style:normal;flex:none;width:18px;text-align:center}
   #health .bad{color:var(--rec);font-weight:700}#health .warn{color:#f5a524;font-weight:600}#health .ok{color:#2ecc71}
   #health .it small{display:block;color:var(--mut);font-weight:400}
@@ -906,7 +907,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   <button id="menuBtn" class="hbtn" aria-label="Menu" aria-expanded="false"></button>
   <div class="dot" id="dot"></div>
   <img src="icon.svg" alt="" class="hLogo">
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v101</small></h1>
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v102</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button id="healthBtn" class="hbtn ok" title="Verificação">✓ OK</button>
   <button id="muteBtn" class="hbtn" title="Silenciar alarmes sonoros e voz" aria-label="Silenciar"></button>
@@ -1491,6 +1492,14 @@ function gravar(d) {
       <div class="row"><span class="dot" id="atemDot"></span><span id="atemStatus" class="hint">ponte desconectada</span></div>
     </div>
     <div class="card">
+      <h2>Controlar por qualquer internet (teste)</h2>
+      <p class="hint">Cada aparelho usa a internet que tiver, sem estar na mesma rede. Ligue no primeiro aparelho, copie o convite e, nos outros, cole em <b>Código</b> no app Android ou abra o link no Chrome. Os celulares ficam com as câmeras no Bluetooth e com o app aberto.</p>
+      <div class="row"><label>Servidor</label><input id="netHost" class="txt" placeholder="vmslink.seu-nome.workers.dev" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <div class="row"><label>Código</label><input id="netCod" class="txt" placeholder="cole o convite, ou deixe vazio" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false"></div>
+      <div class="row"><button class="pri" id="netGo">Ligar</button><button id="netConv">Copiar convite</button><button id="netNovo" hidden>Trocar código</button><button id="netOff" hidden>Desligar</button></div>
+      <div class="row"><span class="dot" id="netDot"></span><span id="netStatus" class="hint">desligada</span></div>
+    </div>
+    <div class="card">
       <h2>Instalar e usar no celular</h2>
       <div class="row"><button class="pri" id="apkBtn" hidden><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg> Baixar o app Android (sem Chrome)</button><button class="pri" id="instBtn"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg> Instalar o VMSLink neste aparelho</button></div>
       <p class="hint" id="instInfo"></p>
@@ -1525,12 +1534,13 @@ function gravar(d) {
 </main>
 
 <div id="dock"><div class="dtcRow"><small id="dTcLbl">TIMECODE</small><b id="dTc">--:--:--:--</b><button id="mkBtn" aria-label="Marcar este momento (DaVinci)" title="Marcar (tecla F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>Marcar</button></div><nav id="bnav" aria-label="Abas principais"></nav><button id="rec">● REC</button></div>
-<script src="ble-android.js?v=101"></script>
-<script src="protocol.js?v=101"></script>
-<script src="outputs.js?v=101"></script>
-<script src="transports.js?v=101"></script>
-<script src="marcas.js?v=101"></script>
-<script src="app.js?v=101"></script>
-<script src="ui.js?v=101"></script>
+<script src="ble-android.js?v=102"></script>
+<script src="protocol.js?v=102"></script>
+<script src="outputs.js?v=102"></script>
+<script src="transports.js?v=102"></script>
+<script src="marcas.js?v=102"></script>
+<script src="internet.js?v=102"></script>
+<script src="app.js?v=102"></script>
+<script src="ui.js?v=102"></script>
 </body>
 </html>

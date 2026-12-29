@@ -1,0 +1,7 @@
+{
+  "name": "vmslink-internet",
+  "private": true,
+  "description": "Servidor de passagem do VMSLink no Cloudflare",
+  "scripts": { "publicar": "wrangler deploy", "teste": "node teste/servidor.js && node teste/internet.js" },
+  "devDependencies": { "wrangler": "4.177.0" }
+}

@@ -113,23 +113,52 @@
   // ---------- Compartilhar câmeras pela ponte (ex.: celular controla a câmera Bluetooth do notebook) ----------
   const clientId = Math.random().toString(36).slice(2, 8);
   const shareId = (c) => clientId + ':' + (c.id || c.host || c.name);
-  T.remoteBus.send = (m) => bridgeSend(m);
+  T.remoteBus.send = (m) => (remotas.ponte.some((x) => x.id === m.id) || !net.tem(m.id) ? bridgeSend(m) : netCmd(m));
   T.marcaBus.send = (m) => bridgeSend(m); T.marcaBus.ready = () => typeof atem !== 'undefined' && atem.ws?.readyState === 1;
-  function bridgeSend(m) { if (typeof atem !== 'undefined' && atem.ws?.readyState === 1) { atem.ws.send(JSON.stringify(m)); return true; } return false; }
-  function shareCams() {
-    onRemoteList(lastRemote);
-    bridgeSend({ type: 'share', cams: state.cams.filter((c) => c.kind !== 'Remoto' && c.kind !== 'Demo').map((c) => ({ id: shareId(c), name: c.name, label: camLbl(c), kind: c.kind, model: c.model || '', outputs: c.outputs || [], ...(c.caps ? { caps: c.caps, marca: c.marca } : {}) })) });
-    if (state.cams.some((c) => c.kind !== 'Remoto' && c.kind !== 'Demo')) for (const c of state.cams) if (c.kind !== 'Remoto' && c.kind !== 'Demo') for (const [k, v] of Object.entries(c.state || {})) bridgeSend({ type: 'upd', id: shareId(c), k, v });
+  function bridgeSend(m) { if (m.type === 'upd') net.leva(m.id, m.k, m.v); if (m.type === 'share') net.envia(m); return ponteSend(m); }
+  function ponteSend(m) { if (typeof atem !== 'undefined' && atem.ws?.readyState === 1) { atem.ws.send(JSON.stringify(m)); return true; } return false; }
+  function shareCams(manda = bridgeSend) {
+    onRemoteList(remotas.ponte);
+    manda({ type: 'share', cams: state.cams.filter((c) => c.kind !== 'Remoto' && c.kind !== 'Demo').map((c) => ({ id: shareId(c), name: c.name, label: camLbl(c), kind: c.kind, model: c.model || '', outputs: c.outputs || [], ...(c.caps ? { caps: c.caps, marca: c.marca } : {}) })) });
+    if (state.cams.some((c) => c.kind !== 'Remoto' && c.kind !== 'Demo')) for (const c of state.cams) if (c.kind !== 'Remoto' && c.kind !== 'Demo') for (const [k, v] of Object.entries(c.state || {})) manda({ type: 'upd', id: shareId(c), k, v });
   }
-  let lastRemote = [];
-  function onRemoteList(list) {
-    lastRemote = list;
+  // câmeras de outros aparelhos: pela ponte (rede local) e pela internet. A mesma câmera nos dois caminhos usa a rede local
+  const remotas = { ponte: [], net: [] }, entrando = new Set();
+  function onRemoteList(list, origem = 'ponte') {
+    remotas[origem] = list;
+    list = [...remotas.ponte, ...remotas.net.filter((x) => !remotas.ponte.some((y) => y.id === x.id))];
     // a mesma câmera conectada aqui (ex.: outra aba ou conexão antiga na ponte) não entra de novo como Remoto
     const local = new Set(state.cams.filter((c) => c.kind !== 'Remoto').map((c) => String(c.name)));
     list = list.filter((x) => !local.has(String(x.name)));
     const mine = state.cams.filter((c) => c.kind === 'Remoto');
     for (const c of mine) if (!list.some((x) => x.id === c.rid)) { c.close(); }
-    for (const info of list) if (!mine.some((c) => c.rid === info.id)) addCam(new T.RemoteCam(log, info), { silent: true });
+    for (const info of list) if (!mine.some((c) => c.rid === info.id) && !entrando.has(info.id)) { entrando.add(info.id); addCam(new T.RemoteCam(log, info), { silent: true }).finally(() => entrando.delete(info.id)); }
+  }
+  // ---------- Pela internet (servidor da pasta "nuvem") ----------
+  const camNet = (id) => state.cams.find((x) => x.kind === 'Remoto' && x.rid === id);
+  const soNet = (id) => !remotas.ponte.some((x) => x.id === id);
+  let netEst = 'off', netFalha = 0;
+  const net = new window.VMSInternet({
+    status(e, t) { netEst = e; $('netDot').classList.toggle('on', e === 'ok'); $('netStatus').textContent = t; $('netOff').hidden = $('netNovo').hidden = e === 'off'; },
+    cams: (l) => onRemoteList(l, 'net'),
+    upd: (id, k, v) => { if (soNet(id)) camNet(id)?.onUpdate(k, v); },
+    cmd: (m) => onRemoteCmd(m),
+    caiu(id, sim) { const c = camNet(id); if (!c || !soNet(id)) return; c.reconnecting = sim; if (sim) connAlarm(c, 'ficou sem internet. A câmera não recebe comandos daqui'); else toast(`${camLbl(c)} voltou`); drawCams(); },
+    semCam: (id) => netAviso(camNet(id), 'o comando não chegou'),
+    reenvia: () => shareCams((m) => (m.type === 'upd' ? net.leva(m.id, m.k, m.v) : net.envia(m))),
+    trocou(c) { localStorage.setItem('netCod', c); $('netCod').value = window.VMSInternet.bonito(c); toast('Código trocado. Mande o convite novo para os outros aparelhos.'); },
+  });
+  function netAviso(c, txt) {
+    if (!c) return; log('!', `${camLbl(c)}: ${txt} (internet)`);
+    if (Date.now() - netFalha > 2000) { netFalha = Date.now(); recBeep(); toast(`${camLbl(c)}: ${txt}. Confira a internet`, true); }
+    setRec(state.cams.some((x) => x.state?.recording));
+  }
+  function netCmd(m) {
+    const c = camNet(m.id), ok = net.comando(m);
+    if (!ok) setTimeout(() => netAviso(c, 'o comando não foi enviado'), 0);
+    // REC pela internet só vale quando a câmera confirma (quem confere no Bluetooth é o celular)
+    else if (m.action === 'record' && c) setTimeout(() => { if (!c.closed && !c.recFail && !!c.state?.recording !== !!m.args[0]) netAviso(c, m.args[0] ? 'sem confirmação do REC' : 'sem confirmação de que parou'); }, 5000);
+    return true;
   }
   function onRemoteCmd(m) {
     const c = state.cams.find((x) => x.kind !== 'Remoto' && shareId(x) === m.id); if (!c) return;
@@ -1378,9 +1407,32 @@
     ws.onopen = () => { T.marcaBus.voltou(); shareCams(); bridgeSend({ type: 'ctxAsk' }); publishSoon(0); if (localStorage.getItem('gsKeyUser') === '1') setTimeout(() => bridgeSend({ type: 'ctx', sheetUrl: localStorage.getItem('sheetUrl') || '', gsKey: localStorage.getItem('gsKey') || '' }), 1500); };
     $('atemStatus').textContent = 'conectando à ponte…';
     ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (/^marca/.test(d.type)) { T.marcaBus.receber(d); return; } if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') { T.atemBus.deliver(d); onMesa(d); } if (d.type === 'ids') onIds(d); if (d.type === 'remote') onRemoteList(d.cams || []); if (d.type === 'rupd') { const c = state.cams.find((x) => x.kind === 'Remoto' && x.rid === d.id); if (c) c.onUpdate(d.k, d.v); } if (d.type === 'rcmd') onRemoteCmd(d); if (d.type === 'companion') onCompanion(d); if (d.type === 'ctx') applyCtx(d); if (d.type === 'aviso') onAviso(d); if (/^marks?$|^markUpd$|^markDel$/.test(d.type)) onMarkMsg(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };
-    ws.onclose = () => { if (atem.ws !== ws) return; T.marcaBus.caiu(); state.cams.filter((c) => c.kind === 'Remoto').forEach((c) => c.close()); atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
+    ws.onclose = () => { if (atem.ws !== ws) return; T.marcaBus.caiu(); onRemoteList([]); atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
   }
   $('bridgeBtn').onclick = connectBridge;
+  // Ligação pela internet
+  {
+    const N = window.VMSInternet, liga = () => {
+      const h = N.servidor($('netHost').value), c = N.limpa($('netCod').value);
+      if (!h) { $('netStatus').textContent = 'coloque o endereço do servidor'; return; }
+      if (c.length < 16) { $('netStatus').textContent = 'código incompleto'; return; }
+      localStorage.setItem('netHost', h); localStorage.setItem('netCod', c); localStorage.setItem('netOn', '1'); $('netCod').value = N.bonito(c); net.liga(h, c);
+    };
+    // convite: o código vai depois do #, que o navegador não manda para o servidor
+    const conv = /[#&]sala=([A-Za-z0-9-]+)/.exec(location.hash);
+    if (conv) { localStorage.setItem('netCod', N.limpa(conv[1])); localStorage.setItem('netHost', location.host); localStorage.setItem('netOn', '1'); history.replaceState(null, '', location.pathname + location.search); }
+    $('netHost').value = localStorage.getItem('netHost') || (/\.workers\.dev$/.test(location.hostname) ? location.host : '');
+    $('netCod').value = N.bonito(localStorage.getItem('netCod') || '');
+    $('netGo').onclick = () => { if (!$('netCod').value.trim()) $('netCod').value = N.bonito(N.novoCodigo()); liga(); };
+    $('netOff').onclick = () => { localStorage.removeItem('netOn'); net.desliga(); };
+    $('netNovo').onclick = () => { if (confirm('Trocar o código? Os outros aparelhos saem e precisam do convite novo.') && !net.trocaCodigo(N.novoCodigo())) toast('Ligue pela internet primeiro', true); };
+    $('netConv').onclick = async () => {
+      const h = N.servidor($('netHost').value), c = N.limpa($('netCod').value); if (!h || c.length < 16) { toast('Ligue primeiro para criar o código', true); return; }
+      const u = `${/^(localhost|127)/.test(h) ? 'http' : 'https'}://${h}/#sala=${c}`;
+      try { await navigator.clipboard.writeText(u); toast('Convite copiado. Abra nos seus outros aparelhos; quem tiver o link controla as câmeras.'); } catch { prompt('Copie o convite:', u); }
+    };
+    if (localStorage.getItem('netOn') === '1') setTimeout(liga, 0);
+  }
   function drawTheme() { const t = localStorage.getItem('theme') || 'auto'; document.querySelectorAll('#themeGrid [data-th]').forEach((b) => b.classList.toggle('sel', b.dataset.th === t)); }
   document.querySelectorAll('#themeGrid [data-th]').forEach((b) => b.onclick = () => {
     const t = b.dataset.th; localStorage.setItem('theme', t);
@@ -1947,7 +1999,8 @@
     if (!muted && (!actx || actx.state !== 'running')) add('warn', 'Som ainda não liberado', 'Toque uma vez em qualquer lugar da tela.');
     if (cams.length && !wake) add('warn', 'A tela pode apagar', wakeErr === 'sem suporte' ? 'Este navegador não mantém a tela acesa: desligue o bloqueio automático.' : 'Com a tela apagada, os alarmes atrasam. Mantenha o app aberto.');
     if (lastHidden && now - lastHidden.t < 300000) add('warn', `O app ficou ${lastHidden.d} s em segundo plano durante o REC`, 'Nesse tempo os alertas podem ter atrasado.');
-    const wantBridge = location.port === '9911' || !!localStorage.getItem('atemIp') || cams.some((c) => c.kind === 'ATEM' || c.kind === 'Remoto' || (c.marca && !c.ble));
+    const wantBridge = location.port === '9911' || !!localStorage.getItem('atemIp') || cams.some((c) => c.kind === 'ATEM' || (c.kind === 'Remoto' && soNet(c.rid) === false) || (c.marca && !c.ble));
+    if (netEst === 'indo' || netEst === 'erro') add('bad', 'Sem ligação pela internet', netEst === 'erro' ? 'Confira o código em Setup.' : 'Confira o sinal deste aparelho.', now - BOOT > 10000 ? ['net', 'A ligação pela internet caiu.'] : null);
     if (wantBridge && !(typeof atem !== 'undefined' && atem.ws?.readyState === 1)) add('bad', 'Ponte desconectada', 'ATEM, celular, relógio e Stream Deck param. Abra a ponte no notebook.', now - BOOT > 10000 ? ['ponte', 'A ponte desconectou.'] : null);
     if (typeof atem !== 'undefined' && atem.data && atem.data.atemIp && !atem.data.connected) add('warn', 'ATEM não conectada', 'Confira o IP da ATEM e o cabo de rede.');
     // planilha

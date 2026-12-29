@@ -1348,7 +1348,7 @@
     atem.data = d;
     $('atemDot').classList.toggle('on', !!d.connected);
     $('atemStatus').textContent = d.connected ? `${d.model || 'ATEM'} conectada (${d.atemIp}) · PGM ${d.program.join(', ') || '—'} · PVW ${d.preview.join(', ') || '—'}`
-      : d.atemIp ? `ponte ok, procurando ATEM em ${d.atemIp}…` : 'ponte ok, informe o IP da ATEM';
+      : d.atemIp ? `ligado à ponte, procurando ATEM em ${d.atemIp}…` : 'ligado à ponte. Para usar a ATEM, informe o IP dela';
     if (d.atemIp && !$('atemIp').value) $('atemIp').value = d.atemIp;
     drawAtemAdd(); drawAtemMap();
     // avisa quando uma câmera entra no ar
@@ -1356,13 +1356,25 @@
     publishSoon();
     drawCams();
   }
+  // A ponte só fala ws (sem certificado), também quando a página é https (app Android em "Câmeras direto").
+  // wss só quando a pessoa escreve wss:// (ex.: ponte atrás de um servidor com certificado).
+  function bridgeAddr(txt) {
+    const m = /^(?:(\w+):\/\/)?([^/]*)/.exec(txt.trim()), seguro = /^(wss|https)$/i.test(m[1] || '');
+    let host = m[2] || 'localhost:9911';
+    if (!seguro && !/:\d+$/.test(host)) host += ':9911';
+    return { salvo: (seguro ? 'wss://' : '') + host, url: `${seguro ? 'wss' : 'ws'}://${host}/atem` };
+  }
   function connectBridge() {
-    let host = $('bridgeIn').value.trim() || 'localhost:9911';
-    host = host.replace(/^\w+:\/\//, '').replace(/\/.*$/, '');
-    localStorage.setItem('bridge', host);
-    atem.ws?.close();
-    const proto = location.protocol === 'https:' && !/^(localhost|127\.)/.test(host) ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${host}/atem`); atem.ws = ws;
+    const { salvo, url } = bridgeAddr($('bridgeIn').value);
+    localStorage.setItem('bridge', salvo);
+    const velha = atem.ws; atem.ws = null; velha?.close();
+    let ws;
+    try { ws = new WebSocket(url); } catch (e) {
+      log('!', 'ponte: ' + e.message);
+      $('atemStatus').textContent = e.name === 'SecurityError' ? 'este navegador não deixa ligar à ponte a partir de uma página https. Use o app Android ou abra http://IP-DO-NOTEBOOK:9911' : 'endereço da ponte inválido';
+      return;
+    }
+    atem.ws = ws;
     ws.onopen = () => { T.marcaBus.voltou(); shareCams(); bridgeSend({ type: 'ctxAsk' }); publishSoon(0); if (localStorage.getItem('gsKeyUser') === '1') setTimeout(() => bridgeSend({ type: 'ctx', sheetUrl: localStorage.getItem('sheetUrl') || '', gsKey: localStorage.getItem('gsKey') || '' }), 1500); };
     $('atemStatus').textContent = 'conectando à ponte…';
     ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (/^marca/.test(d.type)) { T.marcaBus.receber(d); return; } if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') { T.atemBus.deliver(d); onMesa(d); } if (d.type === 'ids') onIds(d); if (d.type === 'remote') onRemoteList(d.cams || []); if (d.type === 'rupd') { const c = state.cams.find((x) => x.kind === 'Remoto' && x.rid === d.id); if (c) c.onUpdate(d.k, d.v); } if (d.type === 'rcmd') onRemoteCmd(d); if (d.type === 'companion') onCompanion(d); if (d.type === 'ctx') applyCtx(d); if (d.type === 'aviso') onAviso(d); if (/^marks?$|^markUpd$|^markDel$/.test(d.type)) onMarkMsg(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };

@@ -28,6 +28,7 @@ Cada câmera mostra **NO AR** (vermelho) quando está no programa e **PREVIEW** 
 
 Endereços:
 - `http://localhost:9911` no computador da ponte: Bluetooth, rede e ATEM juntos.
+- Câmeras no Bluetooth de um ou mais celulares, controle no notebook: em cada celular, app Android em "Câmeras direto", com o IP do notebook em "Ponte do notebook e ATEM". Teste com câmeras simuladas: `node ponte/teste/dois-celulares.js` (precisa do Playwright).
 - `http://IP-DO-COMPUTADOR:9911` em celulares e tablets da mesma rede: rede e ATEM. O Bluetooth não funciona nesse endereço, porque o navegador só libera Bluetooth em HTTPS ou localhost.
 
 Limite: a documentação da Blackmagic não tem comando, nem por Bluetooth nem pela REST API, para acender a luz de tally da câmera. O tally aparece no VMSLink. Na câmera, ele só acende pelo cabo SDI/HDMI ligado na ATEM.

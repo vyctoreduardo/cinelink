@@ -906,7 +906,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   <button id="menuBtn" class="hbtn" aria-label="Menu" aria-expanded="false"></button>
   <div class="dot" id="dot"></div>
   <img src="icon.svg" alt="" class="hLogo">
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v100</small></h1>
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v101</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button id="healthBtn" class="hbtn ok" title="Verificação">✓ OK</button>
   <button id="muteBtn" class="hbtn" title="Silenciar alarmes sonoros e voz" aria-label="Silenciar"></button>
@@ -1484,9 +1484,9 @@ function gravar(d) {
       <div class="kbList"><span><kbd>Espaço</kbd> REC (para parar, aperte 2 vezes)</span><span><kbd>0</kbd> Todas</span><span><kbd>1</kbd>–<kbd>9</kbd> câmera</span><span><kbd>M</kbd> silêncio</span><span><kbd>S</kbd> Status</span><span><kbd>B</kbd> bom take</span></div>
     </div>
     <div class="card">
-      <h2>Ponte ATEM</h2>
-      <p class="hint">O tally da ATEM chega pelo programa "VMSLink Ponte" rodando num computador da mesma rede (pasta <code>ponte</code> do projeto).</p>
-      <div class="row"><label>Ponte</label><input id="bridgeIn" class="txt" placeholder="localhost:9911"><button id="bridgeBtn">Conectar</button></div>
+      <h2>Ponte do notebook e ATEM</h2>
+      <p class="hint">A ponte é o programa "VMSLink Ponte" rodando num computador da mesma rede Wi‑Fi (pasta <code>ponte</code> do projeto). Coloque o IP dele e toque em Conectar: o computador passa a controlar as câmeras deste aparelho e o tally da ATEM chega aqui.</p>
+      <div class="row"><label>Ponte</label><input id="bridgeIn" class="txt" placeholder="192.168.0.10" autocapitalize="off" autocorrect="off"><button id="bridgeBtn">Conectar</button></div>
       <div class="row"><label>IP da ATEM</label><input id="atemIp" class="txt" placeholder="192.168.10.240"><button id="atemBtn">Usar</button></div>
       <div class="row"><span class="dot" id="atemDot"></span><span id="atemStatus" class="hint">ponte desconectada</span></div>
     </div>
@@ -1507,6 +1507,7 @@ function gravar(d) {
     <div class="card">
       <h2>Celular e relógio</h2>
       <p class="hint">Com a ponte aberta no notebook (onde a câmera está no Bluetooth), abra no celular, na mesma rede Wi‑Fi, o endereço que a ponte mostra (ex.: <code>http://192.168.0.10:9911</code>). As câmeras do notebook aparecem como <b>Remoto</b> e tudo que você mexe no celular vai para elas.</p>
+      <p class="hint"><b>Câmeras nos celulares, controle no notebook:</b> ligue a ponte no notebook e abra <code>http://localhost:9911</code>. Em cada celular Android, abra o app em "Câmeras direto", conecte a câmera por Bluetooth e coloque o IP do notebook em "Ponte do notebook e ATEM". As câmeras de todos os celulares aparecem juntas no notebook. Deixe o app aberto nos celulares.</p>
       <p class="hint">Relógio (Galaxy Watch): abra no navegador do relógio <code id="relLink"></code>. Ele mostra as câmeras, o REC/STOP e vibra nos alertas.</p>
       <div class="row"><button id="notifBtn">Ativar notificações (alertas no relógio)</button></div>
       <p class="hint" id="notifInfo"></p>
@@ -1524,12 +1525,12 @@ function gravar(d) {
 </main>
 
 <div id="dock"><div class="dtcRow"><small id="dTcLbl">TIMECODE</small><b id="dTc">--:--:--:--</b><button id="mkBtn" aria-label="Marcar este momento (DaVinci)" title="Marcar (tecla F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>Marcar</button></div><nav id="bnav" aria-label="Abas principais"></nav><button id="rec">● REC</button></div>
-<script src="ble-android.js?v=100"></script>
-<script src="protocol.js?v=100"></script>
-<script src="outputs.js?v=100"></script>
-<script src="transports.js?v=100"></script>
-<script src="marcas.js?v=100"></script>
-<script src="app.js?v=100"></script>
-<script src="ui.js?v=100"></script>
+<script src="ble-android.js?v=101"></script>
+<script src="protocol.js?v=101"></script>
+<script src="outputs.js?v=101"></script>
+<script src="transports.js?v=101"></script>
+<script src="marcas.js?v=101"></script>
+<script src="app.js?v=101"></script>
+<script src="ui.js?v=101"></script>
 </body>
 </html>

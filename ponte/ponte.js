@@ -235,7 +235,11 @@ function remoteListFor(ws) {
 function broadcastRemote() { for (const c of wss.clients) if (c.readyState === 1) c.send(remoteListFor(c)); }
 function others(ws, msg) { const s = JSON.stringify(msg); for (const c of wss.clients) if (c !== ws && c.readyState === 1) c.send(s); }
 
+// Celular que sumiu do Wi-Fi não avisa que saiu: sem resposta em até 20 s, a ponte solta as câmeras dele
+setInterval(() => { for (const c of wss.clients) { if (c.vivo === false) { c.terminate(); continue; } c.vivo = false; c.ping(); } }, 10000).unref();
+
 wss.on('connection', (ws, req) => {
+  ws.vivo = true; ws.on('pong', () => { ws.vivo = true; });
   { const ip = String(req?.socket?.remoteAddress || '').replace(/^::ffff:/, ''), ua = String(req?.headers['user-agent'] || ''), ref = String(req?.headers.referer || ''); console.log(`[CONECTOU] ${ip} · ${/relogio/.test(ref + String(req?.url || '')) ? 'relógio' : /Mobile|Android|iPhone/.test(ua) ? 'celular' : 'navegador'} · ${shares.size} aparelho(s) compartilhando câmera`); }
   ws.send(JSON.stringify(tally));
   ws.send(remoteListFor(ws));
@@ -254,7 +258,10 @@ wss.on('connection', (ws, req) => {
       if (m.type === 'ccmd') sendCameraControl(m, ws);
       if (m.type === 'ids') onIds(ws, m);
       if (m.type === 'share' && Array.isArray(m.cams)) {
-        const old = shares.get(ws); const state = old?.state || {};
+        const old = shares.get(ws); let state = old?.state || {};
+        // o mesmo celular religou (o Wi-Fi caiu sem avisar): a ligação velha perde as câmeras, para não aparecerem repetidas
+        const meus = new Set(m.cams.map((c) => String(c.id)));
+        for (const [o, s] of shares) if (o !== ws && s.cams.some((c) => meus.has(c.id))) { shares.delete(o); state = { ...s.state, ...state }; o.terminate(); }
         shares.set(ws, { cams: m.cams.map((c) => ({ id: String(c.id), name: String(c.name), label: String(c.label || ''), kind: String(c.kind || ''), model: c.model || '', outputs: c.outputs || [], ...(Array.isArray(c.caps) ? { caps: c.caps.map(String), marca: String(c.marca || '') } : {}) })), state });
         broadcastRemote();
       }

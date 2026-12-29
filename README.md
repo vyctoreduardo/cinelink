@@ -16,6 +16,10 @@ Funções: REC e timecode, foco, auto foco, rack focus (4 pontos), íris, zoom, 
 
 Arquivos: `protocol.js` (pacotes Bluetooth), `transports.js` (Bluetooth, REST e demo), `app.js` (interface).
 
+## Controlar por qualquer internet (teste)
+
+Celulares com as câmeras no Bluetooth e notebook em redes diferentes, pelo seu próprio servidor grátis no Cloudflare. Passo a passo em [`nuvem/LEIA-ME.md`](nuvem/LEIA-ME.md).
+
 ## Tally da ATEM (VMSLink Ponte)
 
 O navegador não fala direto com a ATEM, então a pasta `ponte` tem um programinha que roda num computador da mesma rede da ATEM:

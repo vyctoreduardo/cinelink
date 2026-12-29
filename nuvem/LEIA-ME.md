@@ -13,7 +13,7 @@ Junta os celulares (câmeras no Bluetooth) e o notebook, cada um na sua internet
 ## Usar
 
 1. No notebook, abra o endereço no Chrome, vá em Setup, "Controlar por qualquer internet", e toque em **Ligar**.
-2. Toque em **Copiar convite** e abra o link no Chrome de cada celular Android.
+2. Toque em **Copiar convite** e mande o link para os celulares. No app Android, cole em **Código**, no mesmo cartão do Setup, e toque em **Ligar**. Sem o app, abra o link no Chrome.
 3. Em cada celular, conecte a câmera por Bluetooth e deixe o app aberto.
 
 O primeiro aparelho que liga cria o código dono do servidor, então ligue logo depois de publicar. Quem tem o convite controla as câmeras. Perdeu um celular? Use **Trocar código**. Perdeu o código em todos? Mude `SALA` em `wrangler.jsonc` e publique de novo.

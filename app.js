@@ -1418,7 +1418,11 @@
   $('bridgeBtn').onclick = connectBridge;
   // Ligação pela internet
   {
-    const N = window.VMSInternet, liga = () => {
+    const N = window.VMSInternet;
+    // no app Android o convite é colado aqui: o link já traz o servidor e o código
+    const cola = (e) => { const m = /^\s*(?:https?:\/\/)?([^\/\s]+)\/\S*#sala=([A-Za-z0-9-]+)/.exec(e.target.value); if (m) { $('netHost').value = m[1]; $('netCod').value = N.bonito(m[2]); toast('Convite lido. Toque em Ligar.'); } };
+    $('netCod').addEventListener('input', cola); $('netHost').addEventListener('input', cola);
+    const liga = () => {
       const h = N.servidor($('netHost').value), c = N.limpa($('netCod').value);
       if (!h) { $('netStatus').textContent = 'coloque o endereço do servidor'; return; }
       if (c.length < 16) { $('netStatus').textContent = 'código incompleto'; return; }

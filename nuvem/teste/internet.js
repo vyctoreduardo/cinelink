@@ -1,6 +1,6 @@
 // O app de verdade em três navegadores: dois celulares (Bluetooth simulado) e o notebook, só pelo servidor da internet.
 // Uso: node nuvem/teste/internet.js (precisa do Playwright)
-const assert = require('assert'), { chromium } = require('playwright'), { sobe, espera } = require('./comum');
+const assert = require('assert'), fs = require('fs'), path = require('path'), { chromium } = require('playwright'), { sobe, espera } = require('./comum');
 const ate = async (f, msg, ms = 10000) => { const t = Date.now(); for (;;) { if (await f()) return; if (Date.now() - t > ms) throw new Error(msg); await espera(100); } };
 function bleFalso(nome) {
   if (!nome) return;
@@ -15,10 +15,11 @@ function bleFalso(nome) {
   };
 }
 (async () => {
-  const s = await sobe(9942), nav = await chromium.launch(), erros = [];
+  const s = await sobe(9942), nav = await chromium.launch({ channel: 'chromium', args: ['--allow-running-insecure-content', '--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets'] }), erros = [];
   const abre = async (nome, url, larg = 412) => {
     const ctx = await nav.newContext({ viewport: { width: larg, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] }), pg = await ctx.newPage(); pg.setDefaultTimeout(8000);
     pg.on('dialog', (d) => d.accept()); pg.on('pageerror', (e) => erros.push(e.message));
+    await ctx.route('https://vmslink.app/**', (r) => { const f = path.join(__dirname, '../publico', new URL(r.request().url()).pathname); return fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/svg+xml' }[path.extname(f)] }) : r.fulfill({ status: 404 }); });
     await ctx.addInitScript(bleFalso, nome); await pg.goto(url); pg.ctx = ctx;
     if (nome) { await pg.evaluate(() => document.getElementById('addBt').click()); await pg.click('.blePick .it'); }
     return pg;
@@ -33,9 +34,10 @@ function bleFalso(nome) {
     await ate(async () => /ida e volta/.test(await est(nb)), 'o notebook não ligou'); await clica(nb, 'netConv'); await espera(200);
     const convite = await nb.evaluate(() => navigator.clipboard.readText()); assert(/#sala=[A-Z2-9]{20}$/.test(convite), convite);
     console.log('✓ o notebook cria o código e o convite');
-    const a = await abre('A:CAM', convite), b = await abre('B:CAM', convite);
+    const a = await abre('A:CAM', convite), b = await abre('B:CAM', 'https://vmslink.app/index.html'); // B é o app Android: página própria, o convite é colado
+    await b.evaluate((c) => { const e = document.getElementById('netCod'); e.value = c; e.dispatchEvent(new Event('input')); }, convite); assert.equal(await b.inputValue('#netHost'), s.host); await clica(b, 'netGo');
     assert(!/sala=/.test(a.url()), 'o código ficou no endereço');
-    await ate(async () => await chips(nb) === 2, 'as duas câmeras não apareceram'); console.log('✓ os dois celulares entram pelo convite e as câmeras aparecem');
+    await ate(async () => await chips(nb) === 2, 'as duas câmeras não apareceram: ' + await est(b) + (await b.textContent('#log')).slice(0, 300)); console.log('✓ os dois celulares entram pelo convite e as câmeras aparecem');
     // escolhe a câmera A e muda só ela pela tela
     await nb.evaluate(() => [...document.querySelectorAll('#camBar > *')].find((x) => /CAM A/.test(x.textContent)).click()); await espera(200);
     await nb.evaluate(() => { const x = [...document.querySelectorAll('button')].find((e) => e.textContent.trim() === '800'); if (!x) throw new Error('sem botão ISO 800'); x.click(); });

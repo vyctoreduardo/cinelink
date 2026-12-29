@@ -18,6 +18,10 @@ Junta os celulares (câmeras no Bluetooth) e o notebook, cada um na sua internet
 
 O primeiro aparelho que liga cria o código dono do servidor, então ligue logo depois de publicar. Quem tem o convite controla as câmeras. Perdeu um celular? Use **Trocar código**. Perdeu o código em todos? Mude `SALA` em `wrangler.jsonc` e publique de novo.
 
+## Timecode
+
+O notebook conta o timecode sozinho; o celular só manda quando ele começa, para, pula ou a cada minuto. Se uma câmera ficar mais de 1 s fora das outras, a Verificação diz qual, e **Acertar** põe só ela no horário das demais. Câmera gravando não é mexida. A câmera precisa estar em Time of Day. O acerto é por segundo, não por quadro: para sincronia de quadro, use um gerador de timecode.
+
 ## Testes
 
 `npm install` aqui e em `../ponte`, depois `npm run teste` (precisa do Playwright).

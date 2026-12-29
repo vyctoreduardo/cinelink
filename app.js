@@ -102,6 +102,7 @@
   const podeRec = (c) => tem(c, 'record');
   function doOn(c, action, args) {
     if (action === 'record' && !podeRec(c)) return; // PTZ e outras sem REC pela rede
+    if ((action === 'clock' || action === 'timezone') && c.state?.recording) { log('!', `${camLbl(c)}: está gravando, o horário não foi mexido`); return; } // mudaria o timecode no meio do clipe
     const r = c.kind === 'ATEM' || c.kind === 'Remoto' ? 'direct' : atemRouteOf(c);
     if (r !== 'atem') c.do(action, ...args);
     if (r === 'atem' || r === 'both') atemShadow(c)?.do(action, ...args);
@@ -164,6 +165,11 @@
     const c = state.cams.find((x) => x.kind !== 'Remoto' && shareId(x) === m.id); if (!c) return;
     const args = Array.isArray(m.args) ? m.args : [];
     log('·', `${c.name}: ${m.action} pedido por outro aparelho`);
+    if (m.action === 'horaNet') { // acerta no começo do segundo do aparelho que pediu, descontando o atraso da internet
+      const ref = +args[0] + (net.rtt || 0) / 2, falta = 1000 - (ref % 1000);
+      if (Number.isFinite(ref)) setTimeout(() => { if (c.closed) return; doOn(c, 'timezone', [args[1]]); doOn(c, 'clock', [Math.round(ref + falta)]); }, falta);
+      return;
+    }
     remember1(c, m.action, args); doOn(c, m.action, args);
     if (m.action === 'record' && args[0]) watchRec(c, Date.now());
   }
@@ -260,7 +266,7 @@
       if (k === 'recording' && v && (cam.kind !== 'Bluetooth' || cam.recRep?.on)) { cam.recFail = false; cam.alarm = ''; cam.recPress = 0; cam.recSince = Date.now(); cam.tcSeen = null; }
       if (k === 'recording' && !v && wasRec && cam.kind !== 'Remoto' && cam.kind !== 'Demo' && !(cam.userStop && Date.now() - cam.userStop < 6000) && !cam.recPress)
         setTimeout(() => recAlarm(cam, 'PAROU DE GRAVAR', 'parou de gravar sozinha. Confira se o cartão está cheio', false), 0);
-      if (k === 'timecode') cam.tcAt = Date.now();
+      if (k === 'timecode') { if (cam.tcV !== v) { cam.tcAnda = cam.tcV != null && Date.now() - cam.tcMud < 3000; cam.tcV = v; cam.tcMud = Date.now(); } }
       if (k === 'timecode' && cam.state.recording) { if (!cam.tcSeen || cam.tcSeen.v !== v) cam.tcSeen = { v, t: Date.now(), n: (cam.tcSeen?.n || 0) + 1 }; }
       if (cam === viewCam()) applyUpdate(k, v); drawCams(); publishSoon();
     };
@@ -1533,16 +1539,39 @@
 
 
   // ---------- Sincronizar relógio/timecode de todas as câmeras com a hora deste aparelho ----------
+  // desl = diferença (ms) entre o horário que as câmeras seguem e o deste aparelho
+  function acertaHora(cams, desl = 0) {
+    const grav = cams.filter((c) => c.state?.recording), rede = cams.filter((c) => c.kind === 'Rede' && !c.state?.recording), vai = cams.filter((c) => !grav.includes(c) && !rede.includes(c) && !c.reconnecting);
+    for (const c of rede) log('·', `${camLbl(c)}: pela Rede não há comando de relógio; use Bluetooth ou ATEM`);
+    const nomes = (l) => l.map(camLbl).join(', '), pulou = grav.length ? `${nomes(grav)}: gravando, acerte quando parar` : rede.length ? `${nomes(rede)}: pela Rede não dá para acertar` : '';
+    if (!vai.length) { toast(pulou || 'Nenhuma câmera ligada para acertar', true); return; }
+    const tz = -new Date().getTimezoneOffset(), pelaNet = vai.filter((c) => c.kind === 'Remoto' && soNet(c.rid) && net.tem(c.rid)), aqui = vai.filter((c) => !pelaNet.includes(c));
+    for (const c of pelaNet) c.do('horaNet', Date.now() + desl + (net.rtt || 0) / 2, tz);
+    if (aqui.length) setTimeout(() => { const t = Math.round((Date.now() + desl) / 1000) * 1000; for (const c of aqui) { doOn(c, 'timezone', [tz]); doOn(c, 'clock', [t]); } }, 1000 - ((Date.now() + desl) % 1000)); // no começo do próximo segundo
+    toast(`Horário enviado para ${nomes(vai)}${pulou ? '. ' + pulou : ''}`); log('✓', `horário enviado para ${nomes(vai)}: ${new Date(Date.now() + desl).toLocaleString('pt-BR')}`);
+    setTimeout(() => { const f = tcFora().fora.filter((x) => vai.includes(x.c)); if (f.length) toast(`${nomes(f.map((x) => x.c))}: o timecode não mudou. Na câmera, escolha Time of Day no timecode`, true); }, 9000);
+  }
   $('tcSync').onclick = () => {
     const cams = state.cams.filter((c) => c.kind !== 'Demo');
     if (!cams.length) { toast('Conecte as câmeras primeiro', true); return; }
-    const wait = 1000 - new Date().getMilliseconds(); // envia no começo do próximo segundo
-    setTimeout(() => {
-      const now = Date.now(), tz = -new Date().getTimezoneOffset();
-      for (const c of cams) { if (c.kind === 'Rede') { log('·', `${camLbl(c)}: pela Rede não há comando de relógio; use Bluetooth ou ATEM`); continue; } doOn(c, 'timezone', [tz]); doOn(c, 'clock', [now]); }
-      toast(`Horário enviado para ${cams.length} câmera(s): ${new Date(now).toTimeString().slice(0, 8)}`); log('✓', 'relógio sincronizado com ' + new Date(now).toLocaleString('pt-BR'));
-    }, wait);
+    acertaHora(cams);
   };
+  // Quem está fora de sincronia: a referência é o horário em que a maioria das câmeras está; no empate, o mais perto do relógio deste aparelho
+  const { tcSeg, tcDif } = window.VMSInternet;
+  function tcFora() {
+    const agora = Date.now(), d = new Date(), relogio = d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000;
+    const l = state.cams.map((c) => {
+      if (c.reconnecting) return null;
+      if (c.kind === 'Remoto' && soNet(c.rid)) { const t = net.tcDe(c.rid); return t?.anda ? { c, s: t.s } : null; }
+      const s = tcSeg(c.state?.timecode, c.state?.fps); return c.tcAnda && s != null && agora - c.tcMud < 3000 ? { c, s: s + (agora - c.tcMud) / 1000 } : null;
+    }).filter(Boolean);
+    if (l.length < 2) return { fora: [], ref: [], desl: 0 };
+    for (const x of l) { x.n = l.filter((y) => Math.abs(tcDif(x.s, y.s)) <= 1).length; x.r = Math.abs(tcDif(x.s, relogio)); }
+    const ref = [...l].sort((a, b) => b.n - a.n || a.r - b.r)[0], dr = tcDif(ref.s, relogio);
+    return { ref: l.filter((x) => Math.abs(tcDif(x.s, ref.s)) <= 1).map((x) => x.c), fora: l.map((x) => ({ c: x.c, d: tcDif(x.s, ref.s) })).filter((x) => Math.abs(x.d) > 1), desl: Math.abs(dr) > 1 ? Math.round(dr * 1000) : 0 };
+  }
+  const tcTempo = (d) => { const s = Math.abs(d); return s < 90 ? `${Math.max(1, Math.round(s))} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace('.', ',')} h`; };
+  $('health').addEventListener('click', (e) => { const b = e.target.closest('[data-hora]'); if (!b) return; const f = tcFora(), x = f.fora.find((y) => camLbl(y.c) === b.dataset.hora); if (x) acertaHora([x.c], f.desl); else toast('Já está em sincronia'); });
 
   // ---------- Registro de REC do dia: REC 1 ok, REC 2 ok, REC 3 travou ----------
   let attDay = new Date().toLocaleDateString('pt-BR');
@@ -1947,9 +1976,8 @@
     hiddenAt = 0; keepAwake();
   });
   setInterval(keepAwake, 5000);
-  const tcSec = (tc) => { const m = String(tc || '').match(/(\d+):(\d+):(\d+)[:;.](\d+)/); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] + (+m[4]) / 30 : null; };
   function checks() {
-    const L = [], now = Date.now(), add = (lvl, txt, sub = '', say = null) => L.push({ lvl, txt, sub, say });
+    const L = [], now = Date.now(), add = (lvl, txt, sub = '', say = null, bt = '') => L.push({ lvl, txt, sub, say, bt });
     const cams = state.cams;
     if (!cams.length) add('warn', 'Nenhuma câmera conectada', navigator.bluetooth ? 'Toque em + Câmera.' : 'Este navegador não tem Bluetooth; use Rede, ATEM ou o Chrome.');
     const anyRec = cams.some((c) => c.state?.recording);
@@ -1971,10 +1999,13 @@
       if (typeof tallyOf === 'function' && tallyOf(c) === 'pgm' && podeRec(c) && !st.recording && c.kind !== 'Remoto') add('warn', `${n}: no ar sem gravar`);
     }
     // timecodes desencontrados entre as câmeras
-    const live = cams.filter((c) => c.tcAt && now - c.tcAt < 3000 && tcSec(c.state?.timecode) != null);
-    if (live.length > 1) {
-      const t = live.map((c) => tcSec(c.state.timecode) + (now - c.tcAt) / 1000), diff = Math.max(...t) - Math.min(...t);
-      if (diff > 1 && diff < 86000) add('warn', `Timecodes diferentes entre as câmeras (${diff.toFixed(1)} s)`, 'Toque em Sincronizar horário e deixe as câmeras em Free Run.');
+    const tcf = tcFora(), foraJa = new Set(tcf.fora.map((x) => x.c));
+    for (const c of cams) if (!foraJa.has(c)) c.tcFora0 = 0;
+    for (const { c, d } of tcf.fora) {
+      c.tcFora0 = c.tcFora0 || now; if (now - c.tcFora0 < 5000) continue; // só avisa se durar
+      const rec = c.state?.recording;
+      add('warn', `${camLbl(c)} fora de sincronia: ${tcTempo(d)} ${d > 0 ? 'adiantada' : 'atrasada'}`, `Em relação a ${tcf.ref.map(camLbl).join(', ')}.${rec ? ' Está gravando: acerte quando parar.' : ''}`,
+        anyRec ? null : ['tc:' + c.name + ':' + Math.floor((now - c.tcFora0) / 300000), `${camSay(c)} fora de sincronia.`], rec || c.kind === 'Rede' ? '' : `<button data-hora="${camLbl(c).replace(/[<>&"]/g, '')}">Acertar</button>`); // com som ligado no set, não fala gravando; parada, repete a cada 5 min
     }
     // câmeras com formato diferente entre si (atrapalha a montagem multicâmera)
     if (localStorage.getItem('chkMatch') !== '0') {
@@ -2018,7 +2049,7 @@
     const hb = $('healthBtn'); hb.className = 'hbtn ' + (bad ? 'bad' : warn ? 'warn' : 'ok'); const hbH = bad ? `${ICO.x}${bad}` : warn ? `${ICO.alert}${warn}` : `${ICO.check}OK`; if (hb._h !== hbH) { hb._h = hbH; hb.innerHTML = hbH; }
     const ic = { bad: ICO.x, warn: ICO.alert, info: ICO.info, ok: ICO.check };
     const okLine = state.cams.length && !bad && !warn ? `<div class="it ok"><i>${ICO.check}</i><span>Tudo certo: ${state.cams.length} câmera(s) respondendo${state.cams.some((c) => c.state?.recording) ? ', gravando' : ''}.</span></div>` : '';
-    const html = `<h3><span>Verificação</span><span>${bad ? bad + ' problema(s)' : warn ? warn + ' aviso(s)' : 'tudo ok'}</span></h3>` + okLine + L.map((x) => `<div class="it ${x.lvl}"><i>${ic[x.lvl]}</i><span>${x.txt}${x.sub ? `<small>${x.sub}</small>` : ''}</span></div>`).join('');
+    const html = `<h3><span>Verificação</span><span>${bad ? bad + ' problema(s)' : warn ? warn + ' aviso(s)' : 'tudo ok'}</span></h3>` + okLine + L.map((x) => `<div class="it ${x.lvl}"><i>${ic[x.lvl]}</i><span>${x.txt}${x.sub ? `<small>${x.sub}</small>` : ''}</span>${x.bt || ''}</div>`).join('');
     if (html !== lastHealthSig) { lastHealthSig = html; $('health').innerHTML = html; }
     const lvl = bad ? 'bad' : warn ? 'warn' : 'ok';
     if (lvl !== drawHealth.lvl) { if (drawHealth.lvl) { hb.classList.remove('pop'); void hb.offsetWidth; hb.classList.add('pop'); } drawHealth.lvl = lvl; }

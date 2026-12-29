@@ -3,7 +3,7 @@
 // Segurança: o primeiro código usado vira o dono do servidor (fica só o hash); sem ele a ligação é recusada.
 import { DurableObject } from 'cloudflare:workers';
 
-const MAX_APARELHOS = 12, MAX_MSG = 65536, SUMIU_CAM = 20000, SUMIU = 90000;
+const MAX_APARELHOS = 12, MAX_MSG = 65536, SUMIU_CAM = 25000, SUMIU = 90000;
 export const CODIGO = /^[A-HJ-NP-Z2-9]{16,32}$/;
 const txt = (v, n = 80) => String(v ?? '').slice(0, n), lista = (v) => (Array.isArray(v) ? v.slice(0, 60).map((x) => txt(x, 40)) : undefined);
 const hash = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('vmslink:' + s)))].map((b) => b.toString(16).padStart(2, '0')).join('');

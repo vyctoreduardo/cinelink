@@ -20,8 +20,8 @@ const assert = require('assert'), { sobe, liga, espera, COD } = require('./comum
     assert.equal(nb.cams().filter((c) => c.id === 'a:1').length, 1); assert.equal(a.fechou, 4000); console.log('✓ celular que religa não repete a câmera');
     b.w.terminate(); await espera(400); assert(!nb.cams().some((c) => c.id === 'b:1')); console.log('✓ celular que sai leva a câmera dele');
     // a2 fica mudo (sem ping), como quem perdeu o sinal; o notebook continua respondendo
-    const t = setInterval(() => nb.w.send('ping'), 4000); await espera(33000); clearInterval(t);
-    assert.equal(nb.cams().length, 0); assert.equal(nb.fechou, undefined); console.log('✓ celular sem sinal é solto em até 30 s');
+    const t = setInterval(() => nb.w.send('ping'), 4000); await espera(38000); clearInterval(t);
+    assert.equal(nb.cams().length, 0); assert.equal(nb.fechou, undefined); console.log('✓ celular sem sinal é solto em até 35 s');
     const c = await liga(s.host, COD), novo = 'NNNNNNNNNNNNNNNNNNNN'; c.w.send('ping'); await espera(200); nb.manda({ type: 'trocaCodigo', codigo: novo }); await espera(400);
     assert.equal(c.fechou, 4401); const v = await liga(s.host, COD); await espera(300); assert.equal(v.fechou, 4401); const n = await liga(s.host, novo); await espera(300); assert.equal(n.fechou, undefined); console.log('✓ trocar o código tira os outros aparelhos e o código velho para de valer');
   } catch (e) { console.error('✕', e.stack); process.exitCode = 1; } finally { s.fim(); process.exit(); }

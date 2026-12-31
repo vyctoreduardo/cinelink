@@ -60,7 +60,7 @@ export class Sala extends DurableObject {
     const f = this.ficha(ws); if (f.fora) return;
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (m?.type === 'share' && Array.isArray(m.cams)) {
-      let cams = m.cams.slice(0, 8).map((c) => ({ id: txt(c?.id), name: txt(c?.name), label: txt(c?.label), kind: txt(c?.kind), model: txt(c?.model), outputs: lista(c?.outputs) || [], ...(Array.isArray(c?.caps) ? { caps: lista(c.caps), marca: txt(c.marca) } : {}) }));
+      let cams = m.cams.slice(0, 40).map((c) => ({ id: txt(c?.id), name: txt(c?.name), label: txt(c?.label), kind: txt(c?.kind), model: txt(c?.model), outputs: lista(c?.outputs) || [], ...(Array.isArray(c?.caps) ? { caps: lista(c.caps), marca: txt(c.marca) } : {}) }));
       // o mesmo celular religou sem ter avisado que caiu: a ligação velha sai
       const ids = new Set(cams.map((c) => c.id));
       for (const w of this.vivos()) if (w !== ws && this.ficha(w).cams.some((c) => ids.has(c.id))) this.tira(w, 4000, 'religou');

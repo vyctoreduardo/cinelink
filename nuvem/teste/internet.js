@@ -21,7 +21,7 @@ function bleFalso(nome) {
     pg.on('dialog', (d) => d.accept()); pg.on('pageerror', (e) => erros.push(e.message));
     await ctx.route('https://vmslink.app/**', (r) => { const f = path.join(__dirname, '../publico', new URL(r.request().url()).pathname); return fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/svg+xml' }[path.extname(f)] }) : r.fulfill({ status: 404 }); });
     await ctx.addInitScript(bleFalso, nome); await pg.goto(url); pg.ctx = ctx;
-    if (nome) { await pg.evaluate(() => document.getElementById('addBt').click()); await pg.click('.blePick .it'); }
+    if (nome) { await pg.evaluate(() => document.getElementById('addBt').click()); await pg.click('.blePick .it'); await pg.click('.blePick .go'); }
     return pg;
   };
   const clica = (pg, id) => pg.evaluate((i) => document.getElementById(i).click(), id), est = (pg) => pg.textContent('#netStatus');

@@ -900,6 +900,22 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   .ndc b{font:800 15px var(--ui)} .ndc span{font:800 16px var(--ui);font-variant-numeric:tabular-nums;color:var(--mut)}
   .ndc.ok span{color:var(--fg)} .ndc small{grid-column:1/-1;color:var(--mut);font:600 12px var(--ui)}
   .cp .ico,#daySumCopy .ico{width:16px;height:16px}
+  /* Organizar câmeras */
+  #camBar .chip .ico{width:15px;height:15px;margin:0}
+  html.pro #orgDlg{max-width:620px;width:min(96vw,620px);max-height:92dvh;padding:20px 16px 16px;box-sizing:border-box}
+  #orgDlg[open]{display:flex;flex-direction:column;gap:12px}
+  #orgDlg>*{flex:none} #orgDlg h3{margin:0;font:800 21px var(--ui)} #orgSum{margin:3px 0 0;color:var(--mut);font:600 13px var(--ui)}
+  .orgBts{display:grid;grid-template-columns:1fr 1fr;gap:8px} #orgAll{grid-column:1/-1} .orgBts button{min-height:46px;padding:8px 10px;white-space:nowrap;font:700 14px var(--ui)}
+  .orgNum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px} .orgNum button{min-height:52px;padding:6px 4px;font:800 14px/1.2 var(--ui)} .orgNum small{display:block;margin-top:2px;color:var(--mut);font:600 11px var(--ui)}
+  #orgDlg>#orgList{flex:1 1 auto} #orgList{display:grid;gap:6px;overflow:auto;min-height:120px;align-content:start;overscroll-behavior:contain}
+  .orgR{display:grid;grid-template-columns:30px 56px minmax(0,1fr) auto 32px;gap:6px 8px;align-items:center;padding:8px;border-radius:18px;background:var(--blk)}
+  .orgR.pega{outline:2px solid var(--acc);outline-offset:-2px}
+  html.pro .orgR .alca,html.pro .orgR .tira{padding:0;width:100%;height:44px;background:none;box-shadow:none;color:var(--mut);display:grid;place-items:center} .orgR .alca{touch-action:none;cursor:grab}
+  html.pro .orgR input{width:100%;height:44px;box-sizing:border-box;padding:0 4px;text-align:center;border:0;border-radius:12px;background:var(--blkOn)!important;color:var(--fg);font:800 17px var(--ui);text-transform:uppercase}
+  .orgR .nm{min-width:0;font:700 13.5px var(--ui)} .orgR .nm>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .orgR .nm small{display:block;margin-top:2px;color:var(--mut);font:600 12px var(--ui)} .orgR.on .nm small{color:var(--ok)}
+  html.pro .orgR select{width:112px;height:44px;margin:0;padding:0 10px;font:700 13.5px var(--ui)} html.pro .orgR .vai{grid-column:2/-1;height:42px;padding:0;font:700 13.5px var(--ui)} .orgR .tira{grid-column:5}
+  #orgAtemBox{display:grid;gap:8px;padding:12px;border-radius:18px;background:var(--blk)} #orgAtemBox[hidden]{display:none} #orgAtemBox p{margin:0}
+  #orgCh{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:6px;max-height:190px;overflow:auto} #orgCh button{min-height:46px;padding:4px;font:800 15px var(--ui)} #orgCh button[aria-pressed=true]{background:var(--acc)!important;color:var(--accTx)!important} #orgCh small{display:block;font:600 10px var(--ui);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -907,7 +923,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   <button id="menuBtn" class="hbtn" aria-label="Menu" aria-expanded="false"></button>
   <div class="dot" id="dot"></div>
   <img src="icon.svg" alt="" class="hLogo">
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v102</small></h1>
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v104</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button id="healthBtn" class="hbtn ok" title="Verificação">✓ OK</button>
   <button id="muteBtn" class="hbtn" title="Silenciar alarmes sonoros e voz" aria-label="Silenciar"></button>
@@ -945,11 +961,26 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   <input id="fmtConfirm" class="txt" autocomplete="off" autocapitalize="characters" style="width:100%">
   <div class="row" style="margin-top:12px"><button id="fmtCancel">Cancelar</button><span style="flex:1"></span><button class="danger" id="fmtYes" disabled>Apagar tudo e formatar</button></div>
 </dialog>
+<dialog id="orgDlg" aria-labelledby="orgTit">
+  <div><h3 id="orgTit">Organizar câmeras</h3><p id="orgSum"></p></div>
+  <div class="orgBts"><button class="pri" id="orgAll">Conectar todas</button><button id="orgBt">Sem fio</button><button id="orgAtem" aria-expanded="false">Pela ATEM</button></div>
+  <div id="orgAtemBox" hidden>
+    <p class="hint">Marque os canais da ATEM que têm câmera no cabo SDI ou HDMI.</p>
+    <div id="orgCh"></div>
+    <button class="pri" id="orgAtemGo" disabled>Adicionar</button>
+    <p class="hint" id="orgAtemInfo"></p>
+  </div>
+  <div class="orgNum" role="group" aria-label="Numerar na ordem da lista">
+    <button data-num="letras">A B C<small>letras</small></button><button data-num="numeros">1 2 3<small>números</small></button><button data-num="grupo">A1 A2<small>por letra</small></button><button data-num="ligacao">A1 B1<small>sem fio e ATEM</small></button>
+  </div>
+  <div id="orgList"></div>
+  <button id="orgX">Fechar</button>
+</dialog>
 <dialog id="addDlg">
   <h3 style="margin:0 0 10px">Adicionar câmera</h3>
   <button class="pri wide" id="addBt">Bluetooth</button>
-  <p class="hint">Pocket 4K/6K, Cinema Camera, URSA. Na câmera: Setup → Bluetooth ligado. Digite o PIN que aparecer na tela dela.</p>
-  <div class="row"><input id="hostIn" placeholder="ex.: Pocket-6K.local ou 192.168.0.20" autocapitalize="off" autocorrect="off"><button id="addNet">Rede</button></div>
+  <p class="hint">Pocket 4K/6K, Cinema Camera, URSA. Na câmera: Setup → Bluetooth ligado. Digite o PIN que aparecer na tela dela. No app Android dá para marcar várias de uma vez.</p>
+  <div class="row"><input id="hostIn" placeholder="IP (vários: separe com espaço)" autocapitalize="off" autocorrect="off"><button id="addNet">Rede</button></div>
   <p class="hint">Firmware 8.6 ou mais novo, com "Web media manager"/rede habilitado na câmera. Funciona por Wi‑Fi ou Ethernet.</p>
   <details class="hint"><summary><b>Celular com o app Blackmagic Camera</b> (iPhone/Android 3.4 ou mais novo)</summary>
     No celular, abra o Blackmagic Camera → Ajustes → <b>Remote Camera Control</b>: ligue, escolha "Usar este celular como: <b>Remote Camera</b>" e "Disponível para: <b>Controle e monitoramento</b>". Em <b>Network Access</b>, ligue <b>Enable HTTP Server</b> e anote o IP mostrado. Digite esse IP acima (com <code>:porta</code> se o app mostrar uma) e toque em <b>Rede</b>. O app precisa ficar aberto no celular.<br>
@@ -1534,13 +1565,13 @@ function gravar(d) {
 </main>
 
 <div id="dock"><div class="dtcRow"><small id="dTcLbl">TIMECODE</small><b id="dTc">--:--:--:--</b><button id="mkBtn" aria-label="Marcar este momento (DaVinci)" title="Marcar (tecla F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>Marcar</button></div><nav id="bnav" aria-label="Abas principais"></nav><button id="rec">● REC</button></div>
-<script src="ble-android.js?v=102"></script>
-<script src="protocol.js?v=102"></script>
-<script src="outputs.js?v=102"></script>
-<script src="transports.js?v=102"></script>
-<script src="marcas.js?v=102"></script>
-<script src="internet.js?v=102"></script>
-<script src="app.js?v=102"></script>
-<script src="ui.js?v=102"></script>
+<script src="ble-android.js?v=104"></script>
+<script src="protocol.js?v=104"></script>
+<script src="outputs.js?v=104"></script>
+<script src="transports.js?v=104"></script>
+<script src="marcas.js?v=104"></script>
+<script src="internet.js?v=104"></script>
+<script src="app.js?v=104"></script>
+<script src="ui.js?v=104"></script>
 </body>
 </html>

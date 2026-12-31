@@ -29,7 +29,7 @@ function camera([nome, desvio]) {
     pg.on('dialog', (d) => d.accept()); pg.on('pageerror', (e) => erros.push(e.message)); pg.quadros = [];
     pg.on('websocket', (w) => w.on('framereceived', (f) => { if (f.payload !== 'pong') pg.quadros.push(String(f.payload)); }));
     await ctx.addInitScript(camera, cam); await pg.goto(`http://${s.host}/#sala=${COD}`);
-    if (cam[0]) { await pg.evaluate(() => document.getElementById('addBt').click()); await pg.click('.blePick .it'); }
+    if (cam[0]) { await pg.evaluate(() => document.getElementById('addBt').click()); await pg.click('.blePick .it'); await pg.click('.blePick .go'); }
     return pg;
   };
   const saude = (pg) => pg.textContent('#health'), seg = (t) => { const [h, m, x, q] = t.split(':').map(Number); return h * 3600 + m * 60 + x + q / 24; };

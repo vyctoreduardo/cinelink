@@ -74,9 +74,9 @@
   // Lista de câmeras encontradas (no lugar da janela do navegador)
   const picker = {
     el: null, list: null, res: null, rej: null, seen: {},
-    open(svc) {
+    open(svc, varias, ligadas = []) {
       return new Promise((res, rej) => {
-        this.res = res; this.rej = rej; this.seen = {};
+        this.res = res; this.rej = rej; this.seen = {}; this.varias = varias; this.ligadas = ligadas; this.marc = new Map();
         // <dialog> modal: fica por cima da janela "+ Câmera", que também é modal
         const el = this.el = document.createElement('dialog');
         el.className = 'blePick';
@@ -91,14 +91,16 @@
           + '.blePick .it:active{background:var(--blkOn,#303035)}'
           + '.blePick .ic{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--acc,#e5f45b);color:#000}'
           + '.blePick .it small{display:block;font-weight:500;font-size:12px;color:var(--mut,#8e8e95)}'
+          + '.blePick .it>span:nth-child(2){flex:1;min-width:0}.blePick .ck{flex:none;width:26px;height:26px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--mut,#8e8e95);display:grid;place-items:center;color:transparent}.blePick .it[aria-pressed=true] .ck{background:var(--acc,#e5f45b);box-shadow:none;color:#000}.blePick .it:disabled{opacity:.5}'
+          + '.blePick .go{margin-top:14px;width:100%;padding:15px;border:0;border-radius:999px;background:var(--acc,#e5f45b);color:#000;font:inherit;font-size:15px;font-weight:800}.blePick .go+.cx{margin-top:8px}'
           + '.blePick .em{padding:18px 6px;text-align:center;font-size:13px;color:var(--mut,#8e8e95)}'
           + '.blePick button:focus{outline:none}.blePick .cx{margin-top:14px;width:100%;padding:14px;border:0;border-radius:999px;background:var(--blkHi,#252529);color:inherit;font:inherit;font-size:15px;font-weight:700}'
           + '.blePick .ot{margin-top:10px;width:100%;padding:10px;border:0;background:none;color:var(--mut,#8e8e95);font:inherit;font-size:13px;text-decoration:underline}.blePick .ol{display:grid;gap:8px;margin-top:6px}.blePick .ol .ic{background:var(--blkOn,#303035);color:inherit}'
-          + '</style><div class="bx"><h3>Câmeras por perto</h3><p><span class="sp"></span>Procurando câmeras Blackmagic… Ligue o Bluetooth na câmera (Setup → Bluetooth).</p>'
+          + '</style><div class="bx"><h3>Câmeras por perto</h3><p><span class="sp"></span>Procurando câmeras Blackmagic… Ligue o Bluetooth na câmera (Setup → Bluetooth).' + (varias ? ' Marque todas as que você quer conectar.' : '') + '</p>'
           + '<div class="ls"><div id="__bl" style="display:grid;gap:8px"><div class="em" id="__be">Nenhuma câmera encontrada ainda. Se a câmera estiver ligada e com o Bluetooth ativo, ela aparece em alguns segundos.</div></div>'
-          + '<button class="ot" id="__bt" hidden>Não achou? Mostrar outros aparelhos (0)</button><div class="ol" id="__bo" hidden></div></div><button class="cx" id="__bx">Cancelar</button></div>';
+          + '<button class="ot" id="__bt" hidden>Não achou? Mostrar outros aparelhos (0)</button><div class="ol" id="__bo" hidden></div></div><button class="go" id="__bg" hidden></button><button class="cx" id="__bx">Cancelar</button></div>';
         document.body.appendChild(el); el.showModal(); el.oncancel = (e) => { e.preventDefault(); this.close(null); }; this.list = el.querySelector('#__bl');
-        el.querySelector('#__bx').onclick = () => this.close(null);
+        el.querySelector('#__bx').onclick = () => this.close(null); el.querySelector('#__bg').onclick = () => this.close([...this.marc.values()]);
         this.other = el.querySelector('#__bo'); this.otBtn = el.querySelector('#__bt'); this.nOther = 0;
         this.otBtn.onclick = () => { this.other.hidden = !this.other.hidden; this.otBtn.hidden = true; };
         N.scan(svc);
@@ -110,11 +112,16 @@
       if (prev && (prev.cam || !isCam)) return; // já está; só sobe de "outro" para câmera
       if (prev) { prev.el.remove(); this.nOther--; }
       const b = document.createElement('button'); b.className = 'it';
-      const nm = String(name || id), L = (nm.match(/^([A-Z]):/) || [])[1];
+      const nm = String(name || id), L = (nm.match(/^([A-Z]\d{0,2}):/) || [])[1];
       b.innerHTML = '<span class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 10l5-3v10l-5-3"/><rect x="3" y="6" width="12" height="12" rx="3"/></svg></span><span></span>';
-      b.lastChild.textContent = L ? 'Câmera ' + L : nm;
-      if (L || nm !== String(id)) { const sm = document.createElement('small'); sm.textContent = L ? nm : id; b.lastChild.appendChild(sm); }
-      b.onclick = () => this.close(dev(id, name));
+      const tx = b.lastChild; tx.textContent = L ? 'Câmera ' + L : nm;
+      if (L || nm !== String(id)) { const sm = document.createElement('small'); sm.textContent = L ? nm : id; tx.appendChild(sm); }
+      if (!this.varias) b.onclick = () => this.close(dev(id, name));
+      else if (this.ligadas.includes(id)) { b.disabled = true; const sm = document.createElement('small'); sm.textContent = 'já conectada'; tx.appendChild(sm); }
+      else {
+        const ck = document.createElement('span'); ck.className = 'ck'; ck.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'; b.appendChild(ck); b.setAttribute('aria-pressed', 'false');
+        b.onclick = () => { if (this.marc.has(id)) this.marc.delete(id); else this.marc.set(id, dev(id, name)); b.setAttribute('aria-pressed', this.marc.has(id)); const n = this.marc.size, g = this.el.querySelector('#__bg'); g.hidden = !n; g.textContent = n === 1 ? 'Conectar 1 câmera' : `Conectar ${n} câmeras`; };
+      }
       this.seen[id] = { cam: isCam, el: b };
       if (!isCam) { if (!this.other) return; this.other.appendChild(b); this.nOther++; this.otBtn.textContent = `Não achou? Mostrar outros aparelhos (${this.nOther})`; if (this.other.hidden) this.otBtn.hidden = false; return; }
       this.list.querySelector('#__be')?.remove();
@@ -131,6 +138,8 @@
       const svc = (opt?.filters || []).flatMap((f) => f.services || [])[0];
       return picker.open(svc ? full(svc) : '');
     },
+    // só no app Android: marcar várias câmeras de uma vez (o navegador só deixa escolher uma por janela)
+    escolheVarias: (svc, ligadas) => picker.open(full(svc), true, ligadas),
     async getDevices() { try { return JSON.parse(N.known()).map((d) => dev(d.id, d.name)); } catch (e) { return []; } },
     async getAvailability() { return true; },
   };

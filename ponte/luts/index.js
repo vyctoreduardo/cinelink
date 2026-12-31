@@ -1,12 +1,12 @@
-// Gerente das caixas de LUT: ColorBox (rede), conversor da Blackmagic (USB) e a pasta de LUTs guardadas na ponte.
-// App → ponte:  lut {rid, op, id?, ...}      Ponte → app:  lutOk {rid, ok, msg?, cheio?} · luts {usb, caixas, arquivos}
-const fs = require('fs'), path = require('path'), { hostOk } = require('../marcas'), cube = require('./cube'), ColorBox = require('./colorbox'), { Conversor, procura } = require('./conversor'), davinci = require('./davinci');
-const ASSENTA = 800, NOME_VIVO = 'DaVinci ao vivo';
+// Gerente das caixas de LUT: ColorBox e SmartView (rede), conversor da Blackmagic (USB) e a pasta de LUTs guardadas na ponte.
+// App → ponte:  lut {rid, op, id?, ...}      Ponte → app:  lutOk {rid, ok, msg?, cheio?, noAr?} · luts {usb, caixas, arquivos}
+const fs = require('fs'), path = require('path'), { hostOk } = require('../marcas'), cube = require('./cube'), ColorBox = require('./colorbox'), SmartView = require('./smartview'), { Conversor, procura } = require('./conversor'), davinci = require('./davinci');
+const ASSENTA = 800, NOME_VIVO = 'DaVinci ao vivo', REDE = { colorbox: ColorBox, smartview: SmartView };
 
 module.exports = function gerente({ cfg, dir, salvar, clientes }) {
-  const caixas = new Map(); let ultimo = '', temUsb = true; if (!Array.isArray(cfg.colorbox)) cfg.colorbox = [];
+  const caixas = new Map(); let ultimo = '', temUsb = true; for (const t of Object.keys(REDE)) if (!Array.isArray(cfg[t])) cfg[t] = [];
   const arquivos = () => { try { return fs.readdirSync(dir).filter((f) => /\.cube$/i.test(f)).map((f) => f.slice(0, -5)).sort((a, b) => a.localeCompare(b)); } catch { return []; } };
-  const ficha = (c) => ({ id: c.id, tipo: c.tipo, nome: c.nome, host: c.host || '', link: c.link, erro: c.erro || '', ocupado: c.ocupado || '', ...c.estado, vivo: !!c.vivo, vivoMs: c.vivo?.ms || 0, vivoErro: c.vivo?.erro || '' });
+  const ficha = (c) => ({ id: c.id, tipo: c.tipo, nome: c.nome, host: c.host || '', link: c.link, erro: c.erro || '', ocupado: c.ocupado || '', noAr: !!c.noAr, ...c.estado, vivo: !!c.vivo, vivoMs: c.vivo?.ms || 0, vivoErro: c.vivo?.erro || '' });
   const foto = () => JSON.stringify({ type: 'luts', usb: temUsb, davinci: { ligado: dv.ligado, clip: cor?.clip || '', aviso: dvAviso, temCor: !!cor }, caixas: [...caixas.values()].map(ficha), arquivos: arquivos() });
   function avisa() { const s = foto(); if (s === ultimo) return; ultimo = s; for (const w of clientes()) if (w.readyState === 1) w.send(s); }
   // Cor do DaVinci ao vivo. Cada caixa ligada guarda em c.vivo o que falta mandar; se chegam várias enquanto uma vai, só a última vale.
@@ -35,9 +35,10 @@ module.exports = function gerente({ cfg, dir, salvar, clientes }) {
   }
   // uma coisa por vez em cada caixa: a leitura de rotina nunca entra no meio de uma gravação
   const naFila = (c, fn) => { const p = c.fila.then(fn); c.fila = p.catch(() => {}); return p; };
-  async function le(c, tudo) { try { if (c.tipo === 'colorbox' && c.link !== 'ok') { const cx = new ColorBox(c.host, c.acesso); await cx.conectar(); c.cx = cx; c.nome = cx.nome; tudo = true; } c.estado = await c.cx.estadoAtual(tudo); if (c.tipo === 'conversor') c.nome = c.apelido || c.cx.nome; c.link = 'ok'; c.erro = ''; if (c.vivo && c.cx.ws && !c.vivo.indo && !c.estado.dinamica) { paraVivo(c); dvAviso = `Cor ao vivo parada no ${c.nome}: a LUT foi trocada na própria caixa.`; } else if (c.vivo?.feita && c.tipo === 'colorbox' && !c.cx.ws && !c.vivo.indo) { c.vivo.feita = null; toca(c); /* caixa voltou depois de cair */ } } catch (e) { c.cx?.fechaVivo?.(); c.link = 'erro'; c.erro = e.message; throw e; } finally { avisa(); } }
+  async function le(c, tudo) { try { if (REDE[c.tipo] && c.link !== 'ok') { c.cx?.fechaVivo?.(); const cx = new REDE[c.tipo](c.host, c.acesso); await cx.conectar(); c.cx = cx; c.nome = cx.nome; tudo = true; } c.estado = await c.cx.estadoAtual(tudo); if (c.tipo !== 'colorbox') c.nome = c.apelido || c.cx.nome; c.link = 'ok'; c.erro = ''; if (c.vivo && c.cx.ws && !c.vivo.indo && !c.estado.dinamica) { paraVivo(c); dvAviso = `Cor ao vivo parada no ${c.nome}: a LUT foi trocada na própria caixa.`; } else if (c.vivo?.feita && c.tipo === 'colorbox' && !c.cx.ws && !c.vivo.indo) { c.vivo.feita = null; toca(c); /* caixa voltou depois de cair */ } } catch (e) { c.cx?.fechaVivo?.(); c.link = 'erro'; c.erro = e.message; throw e; } finally { avisa(); } }
   const nova = (id, tipo, x) => { const c = { id, tipo, nome: '', link: 'conectando', estado: {}, fila: Promise.resolve(), ...x }; caixas.set(id, c); return c; };
-  for (const x of cfg.colorbox) if (x && hostOk(String(x.host))) nova('colorbox/' + x.host, 'colorbox', { host: x.host, nome: x.nome || 'ColorBox', acesso: { usuario: x.usuario, senha: x.senha } });
+  for (const x of cfg.colorbox) if (x && hostOk(String(x.host))) nova('colorbox/' + x.host, 'colorbox', { host: x.host, nome: x.nome || 'ColorBox', noAr: x.noAr !== false, acesso: { usuario: x.usuario, senha: x.senha } });
+  for (const x of cfg.smartview) if (x && hostOk(String(x.host))) nova('smartview/' + x.host, 'smartview', { host: x.host, nome: x.nome || 'SmartView', apelido: cfg.lutNomes?.['smartview/' + x.host] || '' });
 
   async function verUsb() {
     let l; try { l = await procura(); } catch { l = []; } temUsb = l !== null; const vistos = new Set((l || []).map((x) => x.id));
@@ -47,7 +48,7 @@ module.exports = function gerente({ cfg, dir, salvar, clientes }) {
   }
   let rodando = false; async function ronda() {
     if (rodando || ![...clientes()].some((w) => w.readyState === 1)) return; rodando = true;
-    try { await verUsb(); await Promise.all([...caixas.values()].filter((c) => !c.ocupado && (c.tipo === 'colorbox' || c.link !== 'ok')).map((c) => naFila(c, () => le(c)).catch(() => {}))); avisa(); } finally { rodando = false; }
+    try { await verUsb(); await Promise.all([...caixas.values()].filter((c) => !c.ocupado && (REDE[c.tipo] || c.link !== 'ok')).map((c) => naFila(c, () => le(c)).catch(() => {}))); avisa(); } finally { rodando = false; }
   }
   setInterval(() => ronda().catch(() => {}), 3000).unref();
 
@@ -58,13 +59,21 @@ module.exports = function gerente({ cfg, dir, salvar, clientes }) {
     guardar(m) { const n = nomeArq(m.nome), l = cube.le(m.texto); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, n + '.cube'), m.texto); return l.n === cube.LADO ? `${n} guardada` : `${n} guardada (${l.n} pontos; vai para as caixas em 33)`; },
     apagar(m) { const n = nomeArq(m.nome); fs.rmSync(path.join(dir, n + '.cube')); return `${n} apagada da ponte`; },
     async adicionar(m) {
-      const host = String(m.host || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''); if (!hostOk(host)) throw new Error('digite o IP do ColorBox na rede local, por exemplo 192.168.0.30');
-      const id = 'colorbox/' + host, acesso = m.usuario ? { usuario: String(m.usuario), senha: String(m.senha || '') } : caixas.get(id)?.acesso || {}, cx = new ColorBox(host, acesso); await cx.conectar();
-      if (caixas.has(id)) paraVivo(caixas.get(id)); const c = nova(id, 'colorbox', { host, acesso, cx, nome: cx.nome }); cfg.colorbox = [...cfg.colorbox.filter((x) => x.host !== host), { host, nome: cx.nome, ...acesso }]; salvar(); await naFila(c, () => le(c, true)); return `${cx.nome} conectado`;
+      const host = String(m.host || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''); if (!hostOk(host)) throw new Error('digite o IP do aparelho na rede local, por exemplo 192.168.0.30');
+      const id = 'colorbox/' + host, acesso = m.usuario ? { usuario: String(m.usuario), senha: String(m.senha || '') } : caixas.get(id)?.acesso || {}, cx = new ColorBox(host, acesso), sv = new SmartView(host), idSv = 'smartview/' + host;
+      // O mesmo campo serve para os dois: pergunta aos dois e fica com quem responder.
+      const [eCb, eSv] = await new Promise((ok) => { const r = []; [cx, sv].forEach((x, i) => x.conectar().then(() => { r[i] = null; r[1 - i] ??= new Error(); ok(r); }, (e) => { r[i] = e; if (r[1 - i]) ok(r); })); });
+      if (!eSv) {
+        caixas.get(idSv)?.cx?.fechaVivo?.(); const c = nova(idSv, 'smartview', { host, cx: sv, nome: sv.nome, link: 'ok', apelido: cfg.lutNomes?.[idSv] || '' }); cfg.smartview = [...cfg.smartview.filter((x) => x.host !== host), { host, nome: sv.nome }]; salvar(); await naFila(c, () => le(c, true)); return `${c.nome} conectado`;
+      }
+      sv.fechaVivo(); if (eCb) throw /não achei nenhum/.test(eCb.message) ? new Error('não achei nenhum ColorBox nem SmartView nesse IP') : eCb;
+      const noAr = caixas.get(id)?.noAr ?? true; if (caixas.has(id)) paraVivo(caixas.get(id)); const c = nova(id, 'colorbox', { host, acesso, cx, noAr, nome: cx.nome }); cfg.colorbox = [...cfg.colorbox.filter((x) => x.host !== host), { host, nome: cx.nome, noAr, ...acesso }]; salvar(); await naFila(c, () => le(c, true)); return `${cx.nome} conectado`;
     },
-    remover(m, c) { if (c.tipo !== 'colorbox') throw new Error('para tirar o conversor, desconecte o cabo USB'); paraVivo(c); caixas.delete(c.id); cfg.colorbox = cfg.colorbox.filter((x) => x.host !== c.host); salvar(); return `${c.nome} removido`; },
+    remover(m, c) { if (!REDE[c.tipo]) throw new Error('para tirar o conversor, desconecte o cabo USB'); paraVivo(c); c.cx?.fechaVivo?.(); caixas.delete(c.id); cfg[c.tipo] = cfg[c.tipo].filter((x) => x.host !== c.host); salvar(); return `${c.nome} removido`; },
     async aplicar(m, c) { const [n, l] = abre(m.nome); let pc = -1; await c.cx.enviar(n, l, c.tipo === 'colorbox' ? Math.trunc(+m.entrada) || 0 : (f) => { const p = Math.floor(f * 10) * 10; if (p !== pc) { pc = p; c.ocupado = `Gravando LUT ${p}%`; avisa(); } }); console.log(`[LUT] ${n} → ${c.nome}`); return `${n} no ${c.nome}`; },
     async escolher(m, c) { await c.cx.escolher(Math.trunc(+m.entrada)); }, async bypass(m, c) { await c.cx.bypass(m.on); }, async preset(m, c) { await c.cx.preset(Math.trunc(+m.entrada)); }, async modoLut(m, c) { await c.cx.paraModoLut(); },
+    async identificar(m, c) { await c.cx.identificar(); return `Borda branca no ${c.nome} por 15 segundos`; },
+    noAr(m, c) { c.noAr = !!m.on; cfg.colorbox = cfg.colorbox.map((x) => (x.host === c.host ? { ...x, noAr: c.noAr } : x)); salvar(); },
     async saida(m, c) { await c.cx.ligarSaida(String(m.saida), !!m.on); },
   };
   // Um botão só, para a LUT que já está na caixa. No conversor, desligar guarda quais saídas tinham LUT, para ligar de volta igual.
@@ -75,12 +84,12 @@ module.exports = function gerente({ cfg, dir, salvar, clientes }) {
     }
     return `LUT ${on ? 'ativada' : 'desativada'} no ${c.nome}`;
   };
-  // O nome vai para dentro do conversor e aparece em qualquer computador. Se ele não aceitar, fica só no app.
+  // O nome vai para dentro do conversor ou do monitor e aparece em qualquer computador. Se ele não aceitar, fica só no app.
   OPS.renomear = async (m, c) => {
     const nome = String(m.nome || '').normalize('NFC').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 32).trim(); if (!nome) throw new Error('digite um nome');
     let erro = ''; try { await c.cx.renomear(nome); } catch (e) { erro = e.message; } c.apelido = erro ? nome : '';
     if (cfg.lutNomes?.[c.id] || (erro && c.cx.serie)) { const l = { ...cfg.lutNomes }; if (erro) l[c.id] = nome; else delete l[c.id]; cfg.lutNomes = l; salvar(); }
-    return !erro ? `${nome}: nome gravado no conversor` : `${nome}: nome salvo só ${c.cx.serie ? 'no app' : 'até tirar o cabo'}, porque o conversor não aceitou (${erro})`;
+    return !erro ? `${nome}: nome gravado ${c.tipo === 'smartview' ? 'no monitor' : 'no conversor'}` : `${nome}: nome salvo só ${c.cx.serie ? 'no app' : 'até tirar o cabo'}, porque o aparelho não aceitou (${erro})`;
   };
   OPS.guardarCor = (m) => { if (!cor) throw new Error('ainda não chegou nenhuma cor do DaVinci'); return OPS.guardar({ nome: m.nome, texto: cor.texto }); };
   // Liga ou desliga a cor ao vivo numa caixa. A caixa só é tocada quando a primeira LUT do DaVinci chega.
@@ -88,13 +97,14 @@ module.exports = function gerente({ cfg, dir, salvar, clientes }) {
     if (!m.on) { paraVivo(c); return `Cor ao vivo desligada. O ${c.nome} fica com a última cor.`; } if (c.vivo) return '';
     if (c.tipo === 'colorbox') c.cx.modoLut(c.estado.modo); if (!dv.ligado) { cor = null; dvAviso = ''; await dv.liga(); } c.vivo = { desde: Date.now() }; toca(c); return `Cor ao vivo ligada no ${c.nome}`;
   };
-  const SO = { escolher: 'colorbox', bypass: 'colorbox', preset: 'colorbox', modoLut: 'colorbox', saida: 'conversor', renomear: 'conversor' }, COM_CAIXA = new Set([...Object.keys(SO), 'aplicar', 'ativar', 'remover', 'vivo']), TROCA_COR = new Set(['aplicar', 'ativar', 'escolher', 'preset', 'modoLut']);
+  const SO = { escolher: 'colorbox smartview', aplicar: 'colorbox conversor', ativar: 'colorbox conversor', vivo: 'colorbox conversor', identificar: 'smartview', noAr: 'colorbox', bypass: 'colorbox', preset: 'colorbox', modoLut: 'colorbox', saida: 'conversor', renomear: 'conversor smartview' }, COM_CAIXA = new Set([...Object.keys(SO), 'remover']), TROCA_COR = new Set(['aplicar', 'ativar', 'escolher', 'preset', 'modoLut']), MUDA_AR = new Set([...TROCA_COR, 'bypass', 'vivo']); // MUDA_AR: com a trava No ar, só com a confirmação da pessoa
   async function msg(ws, m) {
     const diz = (x) => { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'lutOk', rid: m.rid, ...x })); };
     try {
       const op = String(m.op); if (!Object.hasOwn(OPS, op)) throw new Error('atualize a ponte'); let txt;
       if (!COM_CAIXA.has(op) || op === 'remover') { const c = caixas.get(m.id); if (op === 'remover' && !c) throw new Error('essa caixa não está mais na lista'); txt = await OPS[op](m, c); } else {
-        const c = caixas.get(m.id); if (!c || c.link !== 'ok') throw new Error('essa caixa está desconectada'); if (c.estado.semLut || (SO[op] && SO[op] !== c.tipo)) throw new Error('esse aparelho não tem essa função');
+        const c = caixas.get(m.id); if (!c || c.link !== 'ok') throw new Error('essa caixa está desconectada'); if (c.estado.semLut || (SO[op] && !SO[op].split(' ').includes(c.tipo))) throw new Error('esse aparelho não tem essa função');
+        if (c.noAr && m.confirmado !== true && MUDA_AR.has(op) && !(op === 'vivo' && !m.on)) return diz({ ok: false, noAr: true, msg: `o ${c.nome} está com a trava No ar. Atualize o app para confirmar a troca.` });
         if (op === 'vivo') { txt = await OPS.vivo(m, c); avisa(); return diz({ ok: true, msg: txt }); } if (TROCA_COR.has(op)) paraVivo(c); // escolha da pessoa vale mais que a cor ao vivo
         txt = await naFila(c, async () => { c.ocupado = op === 'aplicar' ? 'Gravando LUT' : 'Aplicando'; avisa(); try { return await OPS[op](m, c); } finally { c.ocupado = ''; await le(c, true).catch(() => {}); } });
       }

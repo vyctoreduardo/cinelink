@@ -50,6 +50,8 @@ const red = (ip) => new Promise((ok) => { // RCP2: só vale se responder no prot
 });
 const viscaTcp = (ip) => new Promise((ok) => { const s = net.connect({ host: ip, port: 5678 }), fim = (v) => { clearTimeout(t); s.destroy(); ok(v); }, t = setTimeout(() => fim(null), 1800); s.on('connect', () => s.write(VERSAO)); s.on('data', (d) => { if (d[0] === 0x90 && d[d.length - 1] === 0xff) fim({ grupo: 'ptz', marca: 'visca', host: ip, nome: 'PTZ' }); }); s.on('error', () => fim(null)); });
 
+const smartview = (ip) => new Promise((ok) => { let t = ''; const s = net.connect({ host: ip, port: 9992 }), fim = (v) => { clearTimeout(p); s.destroy(); ok(v); }, p = setTimeout(() => fim(null), 2500); s.setEncoding('utf8'); s.on('data', (d) => { t += d; const b = /SMARTVIEW DEVICE:\r?\n([^]*?)\r?\n\r?\n/.exec(t)?.[1]; if (b) fim({ grupo: 'cor', marca: 'smartview', host: ip, nome: limpo(/^Name:(.*)$/m.exec(b)?.[1]) || limpo(/^Model:(.*)$/m.exec(b)?.[1]) || 'SmartView' }); else if (t.length > 1e5) fim(null); }); s.on('error', () => fim(null)); s.on('close', () => fim(null)); });
+
 // Perguntas para a rede toda. As respostas vêm direto para a porta que perguntou, então não atrapalha o Bonjour do computador.
 function anuncios(rs, ouve) {
   const socks = [], abreUdp = (ip, porta, rx, manda) => { const s = dgram.createSocket({ type: 'udp4', reuseAddr: false }); let ja = false; s.on('message', rx); s.on('error', () => { if (!ja && porta) { ja = true; abreUdp(ip, 0, rx, manda); } }); s.bind(porta, ip, () => { ja = true; manda(s); setTimeout(() => { try { manda(s); } catch {} }, 700); }); socks.push(s); };
@@ -87,12 +89,12 @@ module.exports = function gerente({ clientes, hostOk, conectadas = () => [] }) {
     try {
       const ficha = async (ip, porta) => {
         if (!await abre(ip, porta)) return;
-        if (porta === 80 || porta === 8080) return achou(await pelaWeb(ip, porta, (t) => pista(ip, t))); if (porta === 9998) return achou(await red(ip)); if (porta === 5678) return achou(novos.has('visca/' + ip) ? null : await viscaTcp(ip));
+        if (porta === 80 || porta === 8080) return achou(await pelaWeb(ip, porta, (t) => pista(ip, t))); if (porta === 9998) return achou(await red(ip)); if (porta === 9992) return achou(await smartview(ip)); if (porta === 5678) return achou(novos.has('visca/' + ip) ? null : await viscaTcp(ip));
         // 15740 é o controle pelo computador da Sony, da Nikon e da Canon. Perguntar qual é abriria um pareamento, então só uso o que a câmera anuncia.
         await espera(1800); if (web.has(ip)) { const d = await pega(ip, ...web.get(ip)); pista(ip, (d?.texto || '').replace(/<[^>]+>/g, ' ')); } const t = pistas.get(ip) || '', nome = /<(?:friendlyName|modelName)>([^<]+)/.exec(t)?.[1];
         if (/canon/i.test(t) || novos.has(`canon/${ip}:8080`)) return; const m = /sony|\bIL(CE|ME)-/i.test(t) ? ['sony'] : /nikon/i.test(t) ? ['nikon'] : ['sony', 'nikon']; achou({ grupo: 'camera', marca: m[0], ...(m.length > 1 ? { marcas: m } : {}), host: ip, nome: limpo(nome) || (m.length > 1 ? 'Sony ou Nikon' : m[0] === 'sony' ? 'Sony' : 'Nikon') });
       };
-      const PORTAS = [80, 8080, 9998, 15740, 5678], corre = async (ips) => {
+      const PORTAS = [80, 8080, 9998, 9992, 15740, 5678], corre = async (ips) => {
         const l = ips.filter((ip) => !vistos.has(ip) && bom(ip)); for (const ip of l) vistos.add(ip); const fila = PORTAS.flatMap((p) => l.map((ip) => [ip, p])); let i = 0;
         const udp = (async () => { for (let k = 0; k < l.length; k++) { for (const v of viscas) v.manda(l[k]); if (k % 16 === 15) await espera(15); } await espera(1200); })();
         await Promise.all([udp, ...Array.from({ length: Math.min(JUNTOS, fila.length) }, async () => { while (i < fila.length) { const [ip, p] = fila[i++]; await ficha(ip, p).catch(() => {}); } })]);

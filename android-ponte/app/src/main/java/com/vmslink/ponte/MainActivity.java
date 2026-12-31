@@ -46,6 +46,8 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Home(), "AndroidHome");
         setContentView(web);
         web.loadUrl("file:///android_asset/home.html");
+        // aparelho que só serve de tally: abrir o app já mostra a luz
+        if (b == null && "tally".equals(mode())) startActivity(new Intent(this, TallyActivity.class));
     }
 
     private String mode() { return getSharedPreferences("vmslink", MODE_PRIVATE).getString("modo", ""); }
@@ -60,6 +62,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void setMode(String m) { getSharedPreferences("vmslink", MODE_PRIVATE).edit().putString("modo", m).apply(); if (!"ponte".equals(m)) svc("STOP"); }
         @JavascriptInterface public void direct() { runOnUiThread(() -> startActivity(new Intent(MainActivity.this, WebActivity.class))); }
         @JavascriptInterface public void bridge() { runOnUiThread(() -> svc(null)); }
+        @JavascriptInterface public void tally() { runOnUiThread(() -> startActivity(new Intent(MainActivity.this, TallyActivity.class))); }
         @JavascriptInterface public void stop() { runOnUiThread(() -> svc("STOP")); }
         @JavascriptInterface public void update() { runOnUiThread(() -> { svc("STOP"); h.postDelayed(() -> svc(null), 1500); }); }
         @JavascriptInterface public void open() { runOnUiThread(() -> startActivity(new Intent(MainActivity.this, WebActivity.class).putExtra("url", "http://localhost:9911/"))); }

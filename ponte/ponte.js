@@ -228,6 +228,27 @@ function onIds(ws, m) {
   const s = JSON.stringify({ type: 'ids', ids }); for (const c of wss.clients) if (c.readyState === 1) c.send(s);
 }
 
+// Celulares presos nas câmeras servindo de luz de tally (tally.html). Ninguém mexe neles: a câmera de cada um
+// é escolhida no computador, fica guardada aqui e volta sozinha quando o aparelho religa.
+const tallys = cfg.tallys && typeof cfg.tallys === 'object' ? cfg.tallys : {}; // id do aparelho -> { nome, cam }
+const tallyId = (v) => (/^t-[a-z0-9]{8,40}$/.test(v) ? v : ''), tallyCam = (v) => (Number.isInteger(+v) && +v > 0 && +v <= 9999 ? +v : 0);
+const tallyWs = (id) => [...wss.clients].filter((c) => c.tallyId === id && c.readyState === 1);
+const tallyLista = () => JSON.stringify({ type: 'tallys', l: Object.entries(tallys).map(([id, t]) => ({ id, ...t, on: tallyWs(id).length > 0 })) });
+function tallyAvisa() { const s = tallyLista(); for (const c of wss.clients) if (c.readyState === 1 && !c.tallyId) c.send(s); }
+function onTallyAparelho(ws, m) {
+  const id = tallyId(m.id); if (!id) return;
+  let salva = false;
+  if (m.type === 'tallyOi') {
+    ws.tallyId = id;
+    if (!tallys[id]) { if (Object.keys(tallys).length >= 60) return; tallys[id] = { nome: String(m.nome || 'Celular').slice(0, 40), cam: tallyCam(m.cam) }; salva = true; }
+  } else if (!tallys[id]) return;
+  if (m.type === 'tallySet') { if (m.cam != null) tallys[id].cam = tallyCam(m.cam); if (m.nome) tallys[id].nome = String(m.nome).slice(0, 40); salva = true; }
+  if (m.type === 'tallyDel') { if (tallyWs(id).length) return; delete tallys[id]; salva = true; }
+  if (salva) { cfg.tallys = tallys; fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2)); }
+  if (tallys[id]) for (const c of tallyWs(id)) c.send(JSON.stringify(m.type === 'tallyPisca' ? { type: 'tallyPisca' } : { type: 'tallyEu', ...tallys[id] }));
+  if (m.type !== 'tallyPisca') tallyAvisa();
+}
+
 // Câmeras compartilhadas: um aparelho (ex.: notebook com Bluetooth) publica as câmeras dele;
 // os outros (ex.: celular) recebem a lista, o estado e mandam comandos de volta.
 let lastCtx = null;
@@ -249,14 +270,16 @@ wss.on('connection', (ws, req) => {
   ws.send(JSON.stringify(tally));
   ws.send(remoteListFor(ws));
   if (lastCtx) ws.send(JSON.stringify(lastCtx));
-  ws.send(JSON.stringify({ type: 'ids', ids }));
+  ws.send(JSON.stringify({ type: 'ids', ids })); ws.send(tallyLista());
   luts.entrou(ws);
   achar.entrou(ws);
   if (marcas.size) ws.send(JSON.stringify({ type: 'marks', list: [...marcas.values()] }));
-  ws.on('close', () => { outras.saiu(ws); if (shares.delete(ws)) broadcastRemote(); if (appMain === ws) appMain = null; });
+  ws.on('close', () => { outras.saiu(ws); if (shares.delete(ws)) broadcastRemote(); if (appMain === ws) appMain = null; if (ws.tallyId) tallyAvisa(); });
   ws.on('message', (raw) => {
     try {
       const m = JSON.parse(raw);
+      if (m.type === 'oi') { ws.send('{"type":"oi"}'); return; } // tally.html confere se a ligação ainda está viva
+      if (/^tally(Oi|Set|Del|Pisca)$/.test(m.type)) return onTallyAparelho(ws, m);
       if (m.type === 'appState') onAppState(ws, m);
       if (m.type === 'companionResult' && m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
       if (/^marca(Abrir|Cmd|Fechar)$/.test(m.type)) outras.msg(ws, m);
@@ -351,6 +374,6 @@ server.listen(PORT, () => {
   console.log('VMSLink Ponte rodando.');
   console.log(`  Stream Deck (Companion): módulo VMSLink apontando para este computador, porta ${PORT}`);
   console.log(`  Neste computador: http://localhost:${PORT}  (Bluetooth + rede + ATEM)`);
-  for (const n of nets) console.log(`  Outros aparelhos:  http://${n.address}:${PORT}  (rede + ATEM, sem Bluetooth)\n  Relógio:           http://${n.address}:${PORT}/relogio.html   (teste: http://${n.address}:${PORT}/ping)`);
+  for (const n of nets) console.log(`  Outros aparelhos:  http://${n.address}:${PORT}  (rede + ATEM, sem Bluetooth)\n  Tally no celular:  http://${n.address}:${PORT}/tally.html\n  Relógio:           http://${n.address}:${PORT}/relogio.html   (teste: http://${n.address}:${PORT}/ping)`);
   if (cfg.atemIp) connectAtem(cfg.atemIp); else console.log('Informe o IP da ATEM no app (aba ATEM) ou rode: node ponte.js 192.168.10.240');
 });

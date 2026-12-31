@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>VMSLink · Tally</title>
+<link rel="icon" href="icon.svg">
+<style>
+  /* Tally de tela cheia: a cor ocupa tudo. No Z Flip fechado as câmeras ficam embaixo, à direita,
+     então nada importante vai naquele canto. Medidas pelo lado da tela, para servir em qualquer tamanho. */
+  @font-face{font-family:"Manrope";font-weight:200 800;font-display:swap;src:url("fonts/manrope-latin.woff2") format("woff2")}
+  :root{--acc:#ffd60a;--rec:#ff2d3d;--ok:#12b76a;--mut:rgba(255,255,255,.62)}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  [hidden]{display:none!important}
+  html,body{margin:0;height:100%;background:#000;color:#fff;font-family:"Manrope",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+  button,input{font:inherit;color:inherit}
+  button{border:0;cursor:pointer}
+  svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
+  #luz{position:fixed;inset:0;overflow:hidden;background:#000;
+    padding:calc(6vmin + env(safe-area-inset-top)) calc(7vmin + env(safe-area-inset-right)) calc(6vmin + env(safe-area-inset-bottom)) calc(7vmin + env(safe-area-inset-left))}
+  #luz.pgm{background:var(--rec)} #luz.pvw{background:var(--ok)}
+  #topo{display:flex;align-items:center;justify-content:space-between;gap:3vmin}
+  #nome{font-size:clamp(15px,5.4vmin,34px);font-weight:700;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #cfgBtn{flex:none;width:clamp(44px,12vmin,64px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14)}
+  #cfgBtn svg{width:50%;height:50%}
+  #num{font-size:min(50vw,46vh);font-weight:800;line-height:.95;letter-spacing:-.05em;font-variant-numeric:tabular-nums;margin-top:1vmin}
+  #num.dois{font-size:min(42vw,46vh)}
+  #txt{font-size:min(13vw,17vh);font-weight:800;line-height:1;letter-spacing:-.02em;white-space:nowrap}
+  #sub{max-width:62vw;margin-top:2vmin;font-size:clamp(13px,4.2vmin,24px);font-weight:600;line-height:1.3;color:var(--mut)}
+  #sub:empty{display:none}
+  #luz.off #num{color:rgba(255,255,255,.5)} #luz.off #txt{color:rgba(255,255,255,.42)}
+  /* sem ligação não pode parecer "fora do ar": moldura e texto amarelos, piscando devagar */
+  #luz.sem{box-shadow:inset 0 0 0 max(6px,2.4vmin) var(--acc);border-radius:9vmin;color:var(--acc)}
+  #luz.sem #num{font-size:min(30vw,28vh)} #luz.sem #txt{font-size:min(10.5vw,13vh);animation:pisca 1.6s ease-in-out infinite alternate}
+  @keyframes pisca{to{opacity:.35}}
+  @media (prefers-reduced-motion:reduce){#luz.sem #txt{animation:none}}
+
+  #quem{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:8vmin;text-align:center;background:var(--acc);color:#111;font-size:12vmin;font-weight:800;line-height:1.05;letter-spacing:-.03em;overflow-wrap:anywhere}
+  #cfg{position:fixed;inset:0;overflow-y:auto;background:#000;padding:calc(20px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom))}
+  #cfg>div{max-width:560px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+  h1{margin:4px 2px 2px;font-size:30px;font-weight:800;letter-spacing:-.03em}
+  h2{margin:0 0 12px;font-size:17px;font-weight:700}
+  .card{background:#111113;border-radius:28px;padding:20px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+  .lin{display:flex;gap:10px}
+  input{flex:1;min-width:0;height:52px;border-radius:26px;border:0;padding:0 20px;background:#1d1d20;font-weight:600;outline-offset:2px}
+  input:focus-visible,button:focus-visible{outline:2px solid var(--acc)}
+  .bt{height:52px;padding:0 24px;border-radius:26px;background:#26262a;font-weight:700}
+  .bt.pri{background:var(--acc);color:#111}
+  .bt:disabled{opacity:.35}
+  #estado,.nota{margin:12px 2px 0;font-size:14px;line-height:1.45;color:var(--mut)}
+  #cams{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:10px}
+  #cams button{min-height:68px;padding:8px 6px;border-radius:22px;background:#1d1d20;font-size:24px;font-weight:800;line-height:1.1;overflow:hidden}
+  #cams small{display:block;margin-top:3px;font-size:11px;font-weight:600;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #cams button.sel{background:var(--acc);color:#111} #cams button.sel small{color:rgba(0,0,0,.65)}
+  ol{margin:0;padding-left:20px;font-size:15px;line-height:1.5} li+li{margin-top:8px}
+</style>
+</head>
+<body>
+<main id="luz" class="sem" hidden>
+  <div id="topo"><span id="nome"></span><button id="cfgBtn" aria-label="Escolher a câmera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button></div>
+  <div id="num"></div>
+  <div id="txt" role="status"></div>
+  <div id="sub"></div>
+</main>
+<div id="quem" hidden></div>
+
+<section id="cfg" hidden><div>
+  <h1>Tally</h1>
+  <div class="card" id="cPonte">
+    <h2>Ponte</h2>
+    <form class="lin" id="fPonte"><input id="ponte" aria-label="IP da ponte" placeholder="192.168.0.10" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="bt">Ligar</button></form>
+    <p id="estado"></p>
+  </div>
+  <div class="card">
+    <h2>Qual câmera é este celular?</h2>
+    <div id="cams"></div>
+    <p class="nota">É o número da câmera na ATEM. Também dá para escolher pelo computador, no Setup do VMSLink.</p>
+  </div>
+  <button class="bt pri" id="abrir">Abrir o tally</button>
+  <div class="card" id="cFlip" hidden>
+    <h2>Usar com o Z Flip fechado</h2>
+    <ol>
+      <li>Coloque o IP da ponte aqui. A câmera você escolhe aqui ou no computador.</li>
+      <li>Em Configurações, Tela externa, Widgets, ligue o "Tally" do VMSLink. Só na primeira vez.</li>
+      <li>Feche o celular, deslize até o Tally e toque nele.</li>
+    </ol>
+    <p class="nota">Se aparecer um aviso para abrir o celular, vá em Configurações, Recursos avançados, Labs, "Aplicativos permitidos na tela externa" e libere o VMSLink. Os nomes podem mudar um pouco conforme o modelo.</p>
+  </div>
+</div></section>
+
+<script>
+  const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search);
+  const guarda = { le: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, poe: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+  const fora = q.get('fora') === '1', noApp = q.get('app') === '1'; // o app Android diz em que tela está
+  const daPonte = location.protocol === 'http:' ? location.host : ''; // página aberta pela própria ponte
+  let ponte = q.get('ponte') || daPonte || guarda.le('tallyPonte') || guarda.le('bridge');
+  let cam = +guarda.le('tallyCam') || 0;
+  let eu = guarda.le('tallyId'), meuNome = ''; if (!eu) { eu = 't-' + Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join(''); guarda.poe('tallyId', eu); }
+  let dados = null, ws = null, abriu = false, viu = 0, responde = false, volta = 0;
+
+  function endereco(t) {
+    const m = /^(?:(\w+):\/\/)?([^/]*)/.exec(t.trim()), seguro = /^(wss|https)$/i.test(m[1] || '');
+    const host = m[2] + (!seguro && !/:\d+$/.test(m[2]) ? ':9911' : '');
+    return `${seguro ? 'wss' : 'ws'}://${host}/atem?tally`;
+  }
+  function liga() {
+    clearTimeout(volta); const velha = ws; ws = null; velha?.close(); abriu = responde = false; dados = null; desenha();
+    if (!ponte) return;
+    let w; try { w = new WebSocket(endereco(ponte)); } catch { $('estado').textContent = 'Endereço da ponte inválido.'; return; }
+    ws = w; const t0 = Date.now();
+    const caiu = () => { if (ws !== w) return; ws = null; abriu = false; dados = null; desenha(); try { w.close(); } catch {} volta = setTimeout(liga, 1500); };
+    w.onopen = () => { if (ws === w) { abriu = true; viu = Date.now(); w.send(JSON.stringify({ type: 'tallyOi', id: eu, nome: q.get('nome') || (/Android|iPhone/.test(navigator.userAgent) ? 'Celular' : 'Navegador'), cam })); desenha(); } };
+    w.onclose = w.onerror = caiu;
+    w.onmessage = (e) => {
+      if (ws !== w) return; viu = Date.now();
+      let d; try { d = JSON.parse(e.data); } catch { return; }
+      if (d.type === 'oi') responde = true;
+      if (d.type === 'tallyEu') { meuNome = d.nome; cam = d.cam; guarda.poe('tallyCam', cam); desenha(); if (cam) mostra(true); } // o computador escolheu a câmera
+      if (d.type === 'tallyPisca') pisca();
+      if (d.type === 'tally') { dados = d; desenha(); }
+    };
+    // Wi-Fi que some não avisa: sem resposta da ponte, a luz não pode ficar parada na última cor
+    const pulso = setInterval(() => {
+      if (ws !== w) return clearInterval(pulso);
+      const agora = Date.now();
+      if (w.readyState === 0 ? agora - t0 > 6000 : responde && agora - viu > 4000) return caiu();
+      if (w.readyState === 1) w.send('{"type":"oi"}');
+    }, 1000);
+  }
+  function situacao() {
+    if (!ponte) return ['sem', 'SEM PONTE', fora ? 'Abra o celular e coloque o IP da ponte' : ''];
+    if (!abriu || !dados) return ['sem', 'SEM PONTE', 'Procurando a ponte…'];
+    if (!dados.connected) return ['sem', 'SEM ATEM', 'A ponte não está ligada à ATEM'];
+    if (!cam) return ['sem', 'SEM CÂMERA', 'Escolha no computador: VMSLink, Setup, Tally'];
+    return (dados.program || []).includes(cam) ? ['pgm', 'NO AR', ''] : (dados.preview || []).includes(cam) ? ['pvw', 'PREVIEW', ''] : ['off', 'FORA DO AR', ''];
+  }
+  function desenha() {
+    const [c, t, s] = situacao(), nome = dados?.inputs?.[cam] || '';
+    $('luz').className = c; $('num').textContent = cam || ''; $('num').classList.toggle('dois', cam > 9);
+    if ($('txt').textContent !== t) $('txt').textContent = t; $('sub').textContent = s;
+    $('nome').textContent = nome || (cam ? 'Câmera' : meuNome || 'Tally');
+    $('estado').textContent = !ponte ? 'Coloque o IP do computador onde a ponte está ligada.' : !abriu ? 'Procurando a ponte…' : !dados?.connected ? 'Ponte ligada, mas sem a ATEM.' : 'Ponte e ATEM ligadas.';
+    if (!$('cfg').hidden) lista();
+  }
+  function lista() {
+    const nomes = dados?.inputs || {}, ids = [...new Set([...(Object.keys(nomes).length ? Object.keys(nomes).map(Number) : [1, 2, 3, 4, 5, 6, 7, 8]), ...(cam ? [cam] : [])])].sort((a, b) => a - b);
+    const sig = JSON.stringify([ids, nomes, cam]); $('abrir').disabled = !ponte;
+    if ($('cams').dataset.sig === sig) return; $('cams').dataset.sig = sig;
+    $('cams').replaceChildren(...ids.map((id) => {
+      const b = document.createElement('button'); b.textContent = id; b.className = id === cam ? 'sel' : ''; b.setAttribute('aria-pressed', id === cam);
+      if (nomes[id]) { const s = document.createElement('small'); s.textContent = nomes[id]; b.append(s); }
+      b.onclick = () => { cam = id; guarda.poe('tallyCam', id); desenha(); mexeu = Date.now(); if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'tallySet', id: eu, cam })); }; return b;
+    }));
+  }
+  // "Identificar" no computador: este aparelho mostra o nome dele por 4 s
+  let piscaT = 0;
+  function pisca() { $('quem').textContent = meuNome || 'Tally'; $('quem').hidden = false; clearTimeout(piscaT); piscaT = setTimeout(() => { $('quem').hidden = true; }, 4000); }
+  // esbarrão que abriu os ajustes: depois de 1 min sem toque a luz volta sozinha
+  let mexeu = Date.now(); addEventListener('pointerdown', () => { mexeu = Date.now(); }); addEventListener('input', () => { mexeu = Date.now(); });
+  setInterval(() => { if ($('luz').hidden && cam && ponte && Date.now() - mexeu > 60000) mostra(true); }, 5000);
+  let trava = null;
+  async function acesa() { try { trava = await navigator.wakeLock?.request('screen'); } catch {} } // no navegador; no app quem segura a tela é o Android
+  function mostra(luz) { $('luz').hidden = !luz; $('cfg').hidden = luz; desenha(); if (luz) acesa(); }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (!$('luz').hidden) acesa(); if (!ws) liga(); } });
+  $('cfgBtn').onclick = () => mostra(false); $('abrir').onclick = () => mostra(true);
+  $('fPonte').onsubmit = (e) => { e.preventDefault(); ponte = $('ponte').value.trim(); guarda.poe('tallyPonte', ponte); $('ponte').blur(); liga(); };
+  $('ponte').value = ponte; $('cPonte').hidden = !!(q.get('ponte') || daPonte); $('cFlip').hidden = !noApp || fora;
+  mostra(fora || !!(cam && ponte) || !!daPonte);
+  liga();
+</script>
+</body>
+</html>

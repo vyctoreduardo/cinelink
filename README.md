@@ -46,6 +46,8 @@ Endereços:
 - Câmeras no Bluetooth de um ou mais celulares, controle no notebook: em cada celular, app Android em "Câmeras direto", com o IP do notebook em "Ponte do notebook e ATEM". Teste com câmeras simuladas: `node ponte/teste/dois-celulares.js` (precisa do Playwright).
 - `http://IP-DO-COMPUTADOR:9911` em celulares e tablets da mesma rede: rede e ATEM. O Bluetooth não funciona nesse endereço, porque o navegador só libera Bluetooth em HTTPS ou localhost.
 
+**Celular como luz de tally** (v114): prenda um celular ou tablet na câmera e abra `http://IP-DA-PONTE:9911/tally.html`, ou o modo "Ser o tally" no app Android. A tela inteira fica vermelha no ar e verde no preview; se a ponte ou a ATEM caírem, aparece um aviso amarelo e ele religa sozinho. A câmera de cada aparelho é escolhida no computador, em Setup, "Tally nas câmeras". No Galaxy Z Flip 5 ou mais novo há um widget "Tally" para a tela de fora, que abre o tally com o celular fechado (falta conferir num aparelho real). Teste: `node ponte/teste/tally.js`.
+
 Limite: a documentação da Blackmagic não tem comando, nem por Bluetooth nem pela REST API, para acender a luz de tally da câmera. O tally aparece no VMSLink. Na câmera, ele só acende pelo cabo SDI/HDMI ligado na ATEM.
 
 ## Stream Deck (Bitfocus Companion)

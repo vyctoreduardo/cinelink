@@ -144,8 +144,18 @@
         <button class="btn pri violet press" id="mBridge">Ser a ponte</button>
       </div>
     </div>
+    <div class="slide">
+      <div class="glass card a">
+        <div class="big"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7"/></svg></div>
+        <span class="tag">Na câmera</span>
+        <h3>Ser o tally</h3>
+        <p>A tela inteira avisa se a câmera está no ar. Precisa da ponte ligada à ATEM na mesma rede.</p>
+        <ul><li>Vermelho no ar, verde no preview</li><li>Aviso amarelo se a ligação cair</li><li>Z Flip: funciona fechado, na tela de fora</li></ul>
+        <button class="btn pri press" id="mTally">Usar como tally</button>
+      </div>
+    </div>
   </div>
-  <div class="dots" id="pdots"><i class="on"></i><i></i></div>
+  <div class="dots" id="pdots"><i class="on"></i><i></i><i></i></div>
   <div class="foot"><button class="link" id="again">Ver boas-vindas</button><div id="ver"></div></div>
 </section>
 
@@ -167,7 +177,7 @@
 
 <script>
   // Fala com o app Android (AndroidHome). Fora do app, um simulador deixa a página funcionar para testes.
-  const A = window.AndroidHome || { direct() {}, bridge() {}, stop() {}, update() {}, open() {}, status: () => JSON.stringify({ status: 'ligada', updated: '13/12 22:10', ips: ['192.168.0.42'], log: 'VMSLink Ponte rodando.\n  Neste computador: http://localhost:9911' }), mode: () => '', setMode() {}, version: () => 'simulador' };
+  const A = window.AndroidHome || { direct() {}, tally() {}, bridge() {}, stop() {}, update() {}, open() {}, status: () => JSON.stringify({ status: 'ligada', updated: '13/12 22:10', ips: ['192.168.0.42'], log: 'VMSLink Ponte rodando.\n  Neste computador: http://localhost:9911' }), mode: () => '', setMode() {}, version: () => 'simulador' };
   const $ = (id) => document.getElementById(id);
   const LOGO = '<svg preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"> <defs> <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f9bff"/><stop offset=".55" stop-color="#2f6bff"/><stop offset="1" stop-color="#6d45ff"/></linearGradient> <radialGradient id="lh" cx=".3" cy=".05" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient> <radialGradient id="lr" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#ff8a93"/><stop offset="1" stop-color="#ff2d43"/></radialGradient> </defs> <rect width="512" height="512" rx="114" fill="url(#lg)"/> <rect width="512" height="512" rx="114" fill="url(#lh)"/> <rect x="6" y="6" width="500" height="500" rx="108" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="4"/> <circle cx="256" cy="268" r="156" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="14"/> <path d="M170 192 L256 344 L342 192" fill="none" stroke="#fff" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/> <circle cx="372" cy="146" r="36" fill="url(#lr)" stroke="#fff" stroke-width="9"/></svg>';
   $('logo1').innerHTML = LOGO; $('logo2').innerHTML = LOGO;
@@ -178,6 +188,7 @@
   $('again').onclick = () => go('pWelcome');
   $('mDirect').onclick = () => { A.setMode(''); A.direct(); };
   $('mBridge').onclick = () => { A.setMode('ponte'); A.bridge(); go('pBridge'); };
+  $('mTally').onclick = () => { A.setMode('tally'); A.tally(); };
   $('bBack').onclick = () => { A.setMode(''); go('pChoose'); };
   $('bOpen').onclick = () => A.open();
   $('bUpd').onclick = () => { A.update(); $('stTxt').textContent = 'Atualizando…'; };

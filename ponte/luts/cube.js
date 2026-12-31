@@ -41,4 +41,11 @@ function empacota(l) {
   for (let i = 0; i < l.p.length / 3; i++) b.writeUInt32LE((q(l.p[i * 3]) | q(l.p[i * 3 + 1]) << 10 | q(l.p[i * 3 + 2]) << 20) >>> 0, i * 4);
   return b;
 }
-module.exports = { le, para33, escreve, empacota, LADO };
+
+// LUT dinâmica do ColorBox: "3DL1" e depois 16 bits por canal, com o valor em 12 bits deslocado 4 (como no exemplo dynamic_lut_load da AJA). Mesma ordem do .cube.
+function dinamica(l) {
+  const b = Buffer.alloc(4 + l.p.length * 2); b.write('3DL1', 0, 'latin1');
+  for (let i = 0; i < l.p.length; i++) b.writeUInt16LE(Math.round(Math.max(0, Math.min(1, l.p[i])) * 4095) << 4, 4 + i * 2);
+  return b;
+}
+module.exports = { le, para33, escreve, empacota, dinamica, LADO };

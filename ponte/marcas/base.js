@@ -63,9 +63,9 @@ class Marca {
 
   // HTTP com senha Digest ou Basic (Canon). Só devolve o corpo quando a câmera responde 2xx.
   async http(metodo, caminho, corpo, extra = {}) {
-    const porta = extra.porta || this.porta || 80, dados = corpo == null ? null : Buffer.from(typeof corpo === 'string' ? corpo : JSON.stringify(corpo));
+    const porta = extra.porta || this.porta || 80, dados = corpo == null ? null : Buffer.isBuffer(corpo) ? corpo : Buffer.from(typeof corpo === 'string' ? corpo : JSON.stringify(corpo));
     const uma = (auth) => new Promise((ok, no) => {
-      const req = http.request({ host: this.ip, port: porta, path: caminho, method: metodo, timeout: extra.timeout || 4000, agent: extra.agent, headers: { ...(dados ? { 'Content-Type': 'application/json', 'Content-Length': dados.length } : {}), ...(auth ? { Authorization: auth } : {}) } }, (r) => {
+      const req = http.request({ host: this.ip, port: porta, path: caminho, method: metodo, timeout: extra.timeout || 4000, agent: extra.agent, headers: { ...(dados ? { 'Content-Type': extra.tipo || 'application/json', 'Content-Length': dados.length } : {}), ...(auth ? { Authorization: auth } : {}) } }, (r) => {
         const p = []; let n = 0; r.on('data', (d) => { n += d.length; if (n > 4e6) req.destroy(new Error('resposta grande demais')); else p.push(d); });
         r.on('end', () => ok({ status: r.statusCode, headers: r.headers, texto: Buffer.concat(p).toString('utf8') })); r.on('error', no);
       });

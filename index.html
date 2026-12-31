@@ -859,6 +859,12 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   .mkCols button{width:30px;height:30px;min-height:0;padding:0;border-radius:50%;border:2px solid transparent}
   .mkCols button.sel{border-color:var(--fg)}
 </style>
+<style id="lutCss">
+  .lutCx{border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:20px;padding:12px 14px;margin-top:10px;display:grid;gap:10px}
+  .lutCx .row,.lutCx .hint{margin:0} .lutCx .cab{display:flex;align-items:center;gap:10px} .lutCx .cab div{flex:1;min-width:0;display:grid} .lutCx .cab b{font-size:16px} .lutCx .cab small{color:var(--mut)}
+  .lutCx select{flex:1;min-width:0} .lutCx label.lin{display:grid;gap:4px;font:600 12px var(--ui);color:var(--mut)}
+  .lutLin{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:14px;background:var(--blk);margin-top:8px} .lutLin b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
 <style id="v98Css">
   /* ID de cada câmera (tally e mesa de cor) */
   .idCam { border: 1px solid color-mix(in srgb, currentColor 14%, transparent); border-radius: 20px; padding: 12px 14px; margin-top: 10px; display: grid; gap: 8px; }
@@ -907,7 +913,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   <button id="menuBtn" class="hbtn" aria-label="Menu" aria-expanded="false"></button>
   <div class="dot" id="dot"></div>
   <img src="icon.svg" alt="" class="hLogo">
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v102</small></h1>
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v103</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button id="healthBtn" class="hbtn ok" title="Verificação">✓ OK</button>
   <button id="muteBtn" class="hbtn" title="Silenciar alarmes sonoros e voz" aria-label="Silenciar"></button>
@@ -977,6 +983,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   <button data-t="exp">Exposição</button>
   <button data-t="nd">Filtro ND</button>
   <button data-t="color">Cor</button>
+  <button data-t="luts">LUTs</button>
   <button data-t="rec">Gravação</button>
   <button data-t="mon">Monitor</button>
   <button data-t="audio">Áudio</button>
@@ -1472,6 +1479,27 @@ function gravar(d) {
   </section>
 
   <!-- ATEM -->
+  <section id="t-luts">
+    <div class="card">
+      <h2>Caixas de LUT</h2>
+      <p class="hint" id="lutPonte">Para usar as caixas de LUT, ligue a ponte no notebook e conecte na aba Setup.</p>
+      <div id="lutCaixas"></div>
+    </div>
+    <div class="card">
+      <h2>LUTs guardadas na ponte</h2>
+      <p class="hint">Guarde aqui os arquivos .cube uma vez e mande para qualquer caixa, de qualquer aparelho. O que não for de 33 pontos é convertido.</p>
+      <div class="row"><button class="pri" id="lutImp">Importar .cube</button><input type="file" id="lutArq" accept=".cube" multiple hidden></div>
+      <div id="lutLista"></div>
+    </div>
+    <div class="card">
+      <h2>Adicionar</h2>
+      <p class="hint"><b>AJA ColorBox:</b> ligue na mesma rede da ponte e digite o IP dele.</p>
+      <div class="row"><input id="lutIp" class="txt" placeholder="192.168.0.30" aria-label="IP do ColorBox" autocapitalize="off" autocorrect="off" spellcheck="false"><button id="lutAdd">Conectar</button></div>
+      <div class="row"><input id="lutUser" class="txt" placeholder="Usuário (se pedir)" autocapitalize="off" autocorrect="off" autocomplete="off"><input id="lutPass" class="txt" type="password" placeholder="Senha" autocomplete="new-password"></div>
+      <p class="hint"><b>Conversor da Blackmagic (BiDirectional 12G):</b> ele não tem rede. Ligue o USB dele no Mac onde a ponte está rodando e ele aparece sozinho. Deixe o Blackmagic Converters Setup fechado.</p>
+    </div>
+  </section>
+
   <section id="t-atem">
     <div class="card">
       <h2>Aparência</h2>
@@ -1534,13 +1562,14 @@ function gravar(d) {
 </main>
 
 <div id="dock"><div class="dtcRow"><small id="dTcLbl">TIMECODE</small><b id="dTc">--:--:--:--</b><button id="mkBtn" aria-label="Marcar este momento (DaVinci)" title="Marcar (tecla F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>Marcar</button></div><nav id="bnav" aria-label="Abas principais"></nav><button id="rec">● REC</button></div>
-<script src="ble-android.js?v=102"></script>
-<script src="protocol.js?v=102"></script>
-<script src="outputs.js?v=102"></script>
-<script src="transports.js?v=102"></script>
-<script src="marcas.js?v=102"></script>
-<script src="internet.js?v=102"></script>
-<script src="app.js?v=102"></script>
-<script src="ui.js?v=102"></script>
+<script src="ble-android.js?v=103"></script>
+<script src="protocol.js?v=103"></script>
+<script src="outputs.js?v=103"></script>
+<script src="transports.js?v=103"></script>
+<script src="marcas.js?v=103"></script>
+<script src="internet.js?v=103"></script>
+<script src="luts.js?v=103"></script>
+<script src="app.js?v=103"></script>
+<script src="ui.js?v=103"></script>
 </body>
 </html>

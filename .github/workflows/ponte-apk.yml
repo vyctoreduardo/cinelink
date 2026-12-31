@@ -32,7 +32,7 @@ jobs:
       - name: Pacote do VMSLink que vai dentro do APK
         run: |
           exec > >(tee -a /tmp/build.log) 2>&1
-          (cd ponte && npm install --omit=dev --no-audit --no-fund)
+          (cd ponte && npm install --omit=dev --omit=optional --no-audit --no-fund)
           mkdir -p /tmp/stage && git archive HEAD | tar -x -C /tmp/stage
           rm -rf /tmp/stage/wear /tmp/stage/android-ponte /tmp/stage/descarga /tmp/stage/companion /tmp/stage/.github
           cp -r ponte/node_modules /tmp/stage/ponte/

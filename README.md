@@ -153,6 +153,19 @@ function gravar(d) {
 }
 ```
 
+## Caixas de LUT
+
+Aba **LUTs**, sempre pela ponte (`ponte/luts`). Os arquivos `.cube` ficam guardados na ponte (`ponte/luts-guardadas`) e vão para qualquer caixa em 33 pontos.
+
+| Caixa | Caminho | O que dá para fazer |
+|---|---|---|
+| AJA ColorBox | rede, API REST da AJA (`http://IP/api`) | mandar LUT, escolher entre as 16 posições, sem LUT, bypass, presets |
+| Blackmagic Micro Converter BiDirectional SDI/HDMI 12G | USB do computador da ponte | mandar LUT (guarda uma só), ligar e desligar na saída SDI e na HDMI |
+
+O conversor não tem rede e a Blackmagic não publica o protocolo dele. As informações vêm do PyATEM e do Blackmagic LUT Manager. Feche o Blackmagic Converters Setup antes de usar. No Windows, o driver da Blackmagic não deixa a ponte abrir o conversor: use um Mac. O BiDirectional 3G não recebe LUT.
+
+Teste com aparelhos simulados: `node ponte/teste/luts.js`.
+
 ## Outras marcas
 
 Em **+ Câmera → Outras marcas**. As de rede passam pela ponte (`ponte/marcas`, um arquivo por marca). GoPro e DJI Osmo usam o Bluetooth do próprio aparelho (`marcas.js`).

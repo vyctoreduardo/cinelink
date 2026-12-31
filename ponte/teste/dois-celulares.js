@@ -24,7 +24,7 @@ function bleFalso(nome) {
   assert(IP, 'este computador não tem IP de rede');
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'ponte-'));
   for (const f of ['index.html', 'fonts', 'icon.svg', ...fs.readdirSync(APP).filter((x) => x.endsWith('.js'))]) fs.cpSync(path.join(APP, f), path.join(raiz, f), { recursive: true });
-  const dir = path.join(raiz, 'ponte'); fs.mkdirSync(dir); fs.copyFileSync(path.join(APP, 'ponte/ponte.js'), path.join(dir, 'ponte.js')); fs.cpSync(path.join(APP, 'ponte/marcas'), path.join(dir, 'marcas'), { recursive: true });
+  const dir = path.join(raiz, 'ponte'); fs.mkdirSync(dir); fs.copyFileSync(path.join(APP, 'ponte/ponte.js'), path.join(dir, 'ponte.js')); fs.cpSync(path.join(APP, 'ponte/marcas'), path.join(dir, 'marcas'), { recursive: true }); fs.cpSync(path.join(APP, 'ponte/luts'), path.join(dir, 'luts'), { recursive: true });
   fs.symlinkSync(path.join(APP, 'ponte/node_modules'), path.join(dir, 'node_modules'), 'junction');
   let ponte; const liga = () => { ponte = spawn(process.execPath, ['--preserve-symlinks', 'ponte.js'], { cwd: dir, env: { ...process.env, PORT: P }, stdio: 'ignore' }); };
   liga();

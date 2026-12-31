@@ -1,0 +1,70 @@
+// Aba LUTs: ColorBox (rede) e conversor da Blackmagic (USB), sempre pela ponte. A ponte manda o estado inteiro em {type:'luts'}.
+(() => {
+  const $ = (id) => document.getElementById(id), pedidos = new Map(); let est = null, n = 0, send = () => false, toast = () => {}, desenhado = '';
+  const el = (tag, props = {}, ...f) => { const e = Object.assign(document.createElement(tag), props); e.append(...f.filter((x) => x != null)); return e; };
+  function pedir(op, x = {}) {
+    return new Promise((ok) => {
+      const rid = 'l' + ++n, t = setTimeout(() => { pedidos.delete(rid); ok({ ok: false, msg: 'a ponte não respondeu. Ela está atualizada?' }); }, 150000);
+      pedidos.set(rid, (r) => { clearTimeout(t); ok(r); }); if (!send({ type: 'lut', rid, op, ...x })) { clearTimeout(t); pedidos.delete(rid); ok({ ok: false, msg: 'Conecte a ponte na aba Setup primeiro.' }); }
+    });
+  }
+  async function manda(op, x) { const r = await pedir(op, x); if (!r.ok && !r.cheio) toast(r.msg, true); else if (r.msg && r.ok) toast(r.msg); desenha(true); return r; }
+
+  const opcoes = (sel, lista, atual) => { for (const [v, t] of lista) sel.append(el('option', { value: v, textContent: t, selected: String(v) === String(atual) })); return sel; };
+  const chave = (txt, on, fn, trava) => { const i = el('input', { type: 'checkbox', checked: on, disabled: trava }); i.onchange = () => fn(i.checked); return el('label', { className: 'sw' }, el('small', { textContent: txt }), i, el('i')); };
+  const semCube = (s) => String(s).replace(/\.cube$/i, '');
+
+  function enviar(c, trava) {
+    const s = opcoes(el('select', { className: 'sel', disabled: trava || !est.arquivos.length }), est.arquivos.length ? est.arquivos.map((a) => [a, a]) : [['', 'Importe uma LUT abaixo']]); s.setAttribute('aria-label', 'LUT da ponte');
+    if (escolha[c.id] && est.arquivos.includes(escolha[c.id])) s.value = escolha[c.id]; s.onchange = () => { escolha[c.id] = s.value; };
+    const b = el('button', { className: 'pri', textContent: c.ocupado || 'Mandar', disabled: trava || !est.arquivos.length });
+    b.onclick = async () => {
+      const nome = s.value, r = await manda('aplicar', { id: c.id, nome }); if (!r.cheio) return;
+      const p = prompt(`As ${c.posicoes.length} posições do ColorBox estão cheias. Qual número trocar por "${nome}"?\n\n${c.posicoes.map((x, i) => `${i + 1}. ${semCube(x)}`).join('\n')}`); if (p == null) return;
+      const k = Math.trunc(+p); if (!(k >= 1 && k <= c.posicoes.length)) return toast('Número inválido: nada foi trocado.', true); manda('aplicar', { id: c.id, nome, entrada: k });
+    };
+    return el('div', { className: 'row' }, s, b);
+  }
+  const escolha = {};
+
+  function caixa(c) {
+    const ok = c.link === 'ok', trava = !!c.ocupado, d = el('div', { className: 'lutCx' }), rede = c.tipo === 'colorbox';
+    const sub = !ok ? (c.link === 'erro' ? c.erro : 'conectando…') : c.semLut ? 'Este modelo não recebe LUT pelo app' : rede ? `AJA ColorBox · ${c.host}` : 'Conversor Blackmagic · USB da ponte';
+    const cab = el('div', { className: 'cab' }, el('span', { className: 'dot' + (ok ? ' on' : '') }), el('div', {}, el('b', { textContent: c.nome || 'Caixa de LUT' }), el('small', { textContent: sub })));
+    if (rede) { const x = el('button', { textContent: 'Remover' }); x.onclick = () => manda('remover', { id: c.id }); cab.append(x); } d.append(cab); if (!ok || c.semLut) return d;
+    if (rede) {
+      if (c.modo !== 'LUT') { const b = el('button', { textContent: 'Passar para o modo LUT', disabled: trava }); b.onclick = () => { if (confirm(`O ColorBox está no modo ${c.modo}. Mudar de modo troca a imagem que está saindo dele agora. Mudar?`)) manda('modoLut', { id: c.id }); }; d.append(el('p', { className: 'hint warn', textContent: `A caixa está no modo ${c.modo}. As LUTs só entram no modo LUT.` }), b); }
+      else {
+        const l = c.posicoes.map((x, i) => [i + 1, `${i + 1}. ${semCube(x)}`]).filter((x, i) => c.posicoes[i]), s = opcoes(el('select', { className: 'sel', disabled: trava }), [[0, 'Sem LUT'], ...l], c.ligada ? c.entrada : 0); s.onchange = () => manda('escolher', { id: c.id, entrada: +s.value });
+        d.append(el('label', { className: 'lin' }, 'LUT em uso', s), enviar(c, trava));
+      }
+      const ps = c.presets.map((x, i) => [i + 1, `${i + 1}. ${x}`]).filter((x, i) => c.presets[i]); if (ps.length) { const s = opcoes(el('select', { className: 'sel', disabled: trava }), [[0, 'Chamar preset…'], ...ps], 0); s.setAttribute('aria-label', 'Preset do ColorBox'); s.onchange = () => { if (+s.value) manda('preset', { id: c.id, entrada: +s.value }); }; d.append(el('div', { className: 'row' }, s)); }
+      d.append(el('div', { className: 'swgrid' }, chave('Bypass (sem nada)', c.bypass, (on) => manda('bypass', { id: c.id, on }), trava))); if (c.bypassBotao) d.append(el('p', { className: 'hint warn', textContent: 'O bypass está ligado no botão da própria caixa.' }));
+    } else {
+      d.append(el('p', { className: 'hint', textContent: `LUT gravada: ${c.lut || 'nenhuma'}` }), enviar(c, trava), el('div', { className: 'swgrid' }, chave('LUT na saída SDI', c.sdi, (on) => manda('saida', { id: c.id, saida: 'sdi', on }), trava), chave('LUT na saída HDMI', c.hdmi, (on) => manda('saida', { id: c.id, saida: 'hdmi', on }), trava)));
+      d.append(el('p', { className: 'hint', textContent: 'O conversor guarda uma LUT só: mandar outra troca a que está nele.' }));
+    }
+    return d;
+  }
+
+  function desenha(forca) {
+    if (!$('lutCaixas')) return; const s = JSON.stringify(est); if (!forca && s === desenhado) return;
+    if (!forca && $('t-luts').contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return void document.activeElement.addEventListener('blur', () => desenha(), { once: true }); // lista aberta não some da mão
+    desenhado = s; const av = $('lutPonte'); $('lutImp').disabled = $('lutAdd').disabled = !est;
+    av.hidden = !!est?.caixas.length; av.textContent = !est ? 'Para usar as caixas de LUT, ligue a ponte no notebook e conecte na aba Setup.' : est.usb ? 'Nenhuma caixa ainda. Ligue o conversor no USB do computador da ponte ou adicione o ColorBox abaixo.' : 'Nenhuma caixa ainda. Adicione o ColorBox abaixo. O conversor da Blackmagic só funciona com a ponte num computador e com a biblioteca USB instalada: feche a ponte e abra de novo com internet.';
+    $('lutCaixas').replaceChildren(...(est?.caixas || []).map(caixa));
+    $('lutLista').replaceChildren(...(est?.arquivos || []).map((a) => { const x = el('button', { textContent: 'Apagar' }); x.onclick = () => { if (confirm(`Apagar "${a}" da ponte? As caixas continuam com a LUT que já têm.`)) manda('apagar', { nome: a }); }; return el('div', { className: 'lutLin' }, el('b', { textContent: a }), x); }));
+  }
+
+  window.VMSLuts = {
+    liga(o) {
+      send = o.send; toast = o.toast;
+      $('lutAdd').onclick = async () => { const r = await manda('adicionar', { host: $('lutIp').value, usuario: $('lutUser').value.trim(), senha: $('lutPass').value }); if (r.ok) $('lutIp').value = $('lutUser').value = $('lutPass').value = ''; };
+      $('lutImp').onclick = () => $('lutArq').click();
+      $('lutArq').onchange = async () => { const l = [...$('lutArq').files]; $('lutArq').value = ''; for (const f of l) { const nome = semCube(f.name); if (est?.arquivos.includes(nome) && !confirm(`Já existe uma LUT "${nome}" na ponte. Trocar?`)) continue; await manda('guardar', { nome, texto: await f.text() }); } };
+      desenha(true);
+    },
+    receber(d) { if (d.type === 'lutOk') { const p = pedidos.get(d.rid); pedidos.delete(d.rid); p?.(d); } else if (d.type === 'luts') { est = d; desenha(); } },
+    caiu() { est = null; for (const [, p] of pedidos) p({ ok: false, msg: 'ponte desconectada' }); pedidos.clear(); desenha(); },
+  };
+})();

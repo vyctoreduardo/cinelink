@@ -16,6 +16,17 @@ Funções: REC e timecode, foco, auto foco, rack focus (4 pontos), íris, zoom, 
 
 Arquivos: `protocol.js` (pacotes Bluetooth), `transports.js` (Bluetooth, REST e demo), `app.js` (interface).
 
+## Várias câmeras de uma vez
+
+Toque em **Organizar** na barra de câmeras (ou no **+**).
+
+- **Sem fio**: no app Android, marque todas as câmeras da lista e toque em Conectar; elas entram em fila. No Chrome, o navegador só deixa escolher uma por janela.
+- **Pela ATEM**: marque os canais que têm câmera no SDI ou HDMI. Dá para montar antes de ligar a ATEM.
+- **Nome**: escreva A1, B2 ou 7, ou numere todas pela ordem da lista. Vale no app, na voz, nos outros aparelhos e no Stream Deck. A letra gravada na câmera não muda.
+- **Ordem e ligação**: arraste pela alça e escolha "Sem fio" ou o canal da ATEM em cada linha.
+
+O número de câmeras Bluetooth por celular depende do aparelho. Para 7 ou 8, divida entre dois celulares ligados à mesma ponte.
+
 ## Controlar por qualquer internet (teste)
 
 Celulares com as câmeras no Bluetooth e notebook em redes diferentes, pelo seu próprio servidor grátis no Cloudflare. Passo a passo em [`nuvem/LEIA-ME.md`](nuvem/LEIA-ME.md).

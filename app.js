@@ -134,6 +134,7 @@
     list = list.filter((x) => !local.has(String(x.name)));
     const mine = state.cams.filter((c) => c.kind === 'Remoto');
     for (const c of mine) if (!list.some((x) => x.id === c.rid)) { c.close(); }
+    for (const c of mine) { const i = list.find((x) => x.id === c.rid); if (i?.label && i.label !== c.label) { c.label = i.label; drawCams(); } }
     for (const info of list) if (!mine.some((c) => c.rid === info.id) && !entrando.has(info.id)) { entrando.add(info.id); addCam(new T.RemoteCam(log, info), { silent: true }).finally(() => entrando.delete(info.id)); }
   }
   // ---------- Pela internet (servidor da pasta "nuvem") ----------
@@ -166,6 +167,7 @@
     const c = state.cams.find((x) => x.kind !== 'Remoto' && shareId(x) === m.id); if (!c) return;
     const args = Array.isArray(m.args) ? m.args : [];
     log('·', `${c.name}: ${m.action} pedido por outro aparelho`);
+    if (m.action === 'camId') { const id = limpaId(args[0]); if (id && !c.state?.recording) { camIds[c.name] = { id }; salvaIds(); } else shareCams(); return; }
     if (m.action === 'horaNet') { // acerta no começo do segundo do aparelho que pediu, descontando o atraso da internet
       const ref = +args[0] + (net.rtt || 0) / 2, falta = 1000 - (ref % 1000);
       if (Number.isFinite(ref)) setTimeout(() => { if (c.closed) return; doOn(c, 'timezone', [args[1]]); doOn(c, 'clock', [Math.round(ref + falta)]); }, falta);
@@ -199,29 +201,227 @@
   function remember(cam) {
     if (cam.kind === 'Remoto') return;
     const e = { kind: cam.kind, host: cam.host, id: cam.id, name: cam.name, ...(cam.marca ? { marca: cam.marca } : {}) };
-    const i = saved.findIndex((x) => keyOf(x) === keyOf(e)); if (i >= 0) saved[i] = e; else saved.push(e); persist();
+    const i = saved.findIndex((x) => keyOf(x) === keyOf(e)); if (i >= 0) { state.pending = state.pending.filter((p) => p !== saved[i]); saved[i] = e; } else saved.push(e); persist();
   }
   function forget(cam) { const k = keyOf({ kind: cam.kind, host: cam.host, id: cam.id, name: cam.name }); const i = saved.findIndex((x) => keyOf(x) === k); if (i >= 0) { saved.splice(i, 1); persist(); } }
   state.pending = [];
   async function restoreCams() {
     let btDevs = [];
     const canAuto = !!navigator.bluetooth?.getDevices;
-    try { if (canAuto) btDevs = await navigator.bluetooth.getDevices(); } catch (e) { log('!', 'getDevices: ' + e.message); }
+    for (const e of saved) garanteId(e); // os nomes saem na ordem guardada, não na ordem em que cada câmera responde
+    try { if (canAuto) btDevs = await navigator.bluetooth.getDevices(); btDevs.forEach((d) => { btVistos[d.id] = d; }); } catch (e) { log('!', 'getDevices: ' + e.message); }
     log('·', `reconexão automática Bluetooth: ${canAuto ? 'disponível (' + btDevs.length + ' aparelho(s) autorizados)' : 'o navegador não permite'}`);
 
     for (const e of saved.slice()) {
-      if (e.marca && T.MARCAS[e.marca]?.ble) { const dev = btDevs.find((d) => d.id === e.id); if (dev) addCam(T.criarMarca(log, e.marca, { device: dev, name: e.name }), { silent: true, entry: e }); else { state.pending.push(e); drawCams(); } }
+      if (e.marca && T.MARCAS[e.marca]?.ble) { const dev = btDevs.find((d) => d.id === e.id); if (dev) conectaBt(dev, e); else { state.pending.push(e); drawCams(); } }
       else if (e.marca) addCam(T.criarMarca(log, e.marca, { host: e.host }), { silent: true, entry: e });
       else if (e.kind === 'Rede') addCam(new T.RestCam(e.host, log), { silent: true, entry: e });
       else if (e.kind === 'Demo') addCam(new T.DemoCam(log, ++demoN), { silent: true });
       else if (e.kind === 'ATEM') addCam(new T.AtemCam(log, String(e.id).replace('atem', '')), { silent: true, entry: e });
       else if (e.kind === 'Bluetooth') {
         const dev = btDevs.find((d) => d.id === e.id);
-        if (dev) addCam(new T.BleCam(log, dev), { silent: true, entry: e });
+        if (dev) conectaBt(dev, e);
         else { state.pending.push(e); drawCams(); if (!canAuto && !state.cams.length) $('btAuto').hidden = false; }
       }
     }
   }
+
+  // ---------- Nome/número e ordem das câmeras ----------
+  // camIds: nome do aparelho -> { id: 'A2', auto } (auto = o app escolheu porque faltava nome ou já havia outra igual)
+  const camIds = JSON.parse(localStorage.getItem('camIds') || '{}'), camOrdem = JSON.parse(localStorage.getItem('camOrdem') || '[]');
+  const limpaId = (v) => String(v ?? '').toUpperCase().replace(/^\s*C[AÂ]M(ERA)?\s*/, '').replace(/[^A-Z0-9]/g, '').slice(0, 4);
+  const idDe = (c) => camLbl(c).replace(/^C[AÂ]M\s*/i, '');
+  function salvaIds() { localStorage.setItem('camIds', JSON.stringify(camIds)); drawCams(); shareCams(); publishSoon(); }
+  // todas as câmeras: as conectadas e as guardadas que ainda não voltaram, na ordem escolhida
+  function listaCams() {
+    const pos = (n) => { const i = camOrdem.indexOf(n); return i < 0 ? 1e6 : i; };
+    const l = state.cams.map((c) => ({ c, cam: c, name: c.name, kind: c.kind }));
+    for (const e of saved) if (!state.cams.some((c) => c.kind !== 'Remoto' && (keyOf(c) === keyOf(e) || c.name === e.name))) l.push({ c: e, cam: null, name: e.name, kind: e.kind });
+    return l.sort((a, b) => pos(a.name) - pos(b.name));
+  }
+  const usados = (menos) => new Set(listaCams().filter((x) => x.name !== menos).map((x) => (camIds[x.name] || x.kind === 'Remoto' || nomeDela(x.c) ? idDe(x.c) : '')).filter(Boolean));
+  const letraN = (i) => (i < 26 ? String.fromCharCode(65 + i) : String.fromCharCode(65 + (i % 26)) + (Math.floor(i / 26) + 1));
+  function proximoId(base, tem) { // "A" ocupado -> A2, A3…; número ocupado -> o próximo número
+    const l = (/^[A-Z]+/.exec(base) || [''])[0]; if (base && !tem.has(base)) return base;
+    for (let n = l ? 2 : 1; ; n++) if (!tem.has(l + n)) return l + n;
+  }
+  function garanteId(c) {
+    const tem = usados(c.name), meu = camIds[c.name]?.id || nomeDela(c).replace(/^C[AÂ]M\s*/i, '');
+    if (meu && !tem.has(meu)) return;
+    let id = meu ? proximoId(limpaId(meu), tem) : '';
+    for (let i = 0; !id; i++) if (!tem.has(letraN(i))) id = letraN(i);
+    camIds[c.name] = { id, auto: true }; localStorage.setItem('camIds', JSON.stringify(camIds));
+  }
+  function poeId(c, id) {
+    if (c.kind === 'Remoto') { c.label = 'CAM ' + id; c.do('camId', id); } // quem guarda o nome é o aparelho que tem a câmera
+    else camIds[c.name] = { id };
+  }
+  function trocaId(c, txt) {
+    let id = limpaId(txt); const velho = idDe(c); if (!id || id === velho) return;
+    const outra = listaCams().find((x) => x.name !== c.name && idDe(x.c) === id)?.c;
+    if (outra && /^[A-Z]+$/.test(id)) id = proximoId(id, usados(c.name)); // só a letra: vira a próxima daquela letra
+    else if (outra) { if (outra.state?.recording) { toast(`${camLbl(outra)} está gravando. Troque o nome depois do REC`, true); return; } poeId(outra, velho); toast(`${id} e ${velho} trocaram de lugar`); }
+    poeId(c, id); salvaIds();
+  }
+  function renumera(modo) {
+    const l = listaCams(); if (!l.length) return;
+    if (l.some((x) => x.cam?.state?.recording)) { toast('Tem câmera gravando. Numere depois do REC', true); return; }
+    if (l.some((x) => camIds[x.name] && !camIds[x.name].auto) && !confirm('Numerar de novo todas as câmeras, na ordem da lista?')) return;
+    const n = {}, novo = l.map((x, i) => {
+      if (modo === 'letras') return letraN(i);
+      if (modo === 'numeros') return String(i + 1);
+      const g = modo === 'ligacao' ? (x.kind === 'ATEM' ? 'B' : 'A') : (/^[A-Z]+/.exec(idDe(x.c)) || ['A'])[0];
+      n[g] = (n[g] || 0) + 1; return g + n[g];
+    });
+    l.forEach((x, i) => poeId(x.c, novo[i])); salvaIds();
+  }
+  function entraNaOrdem(nome) { if (!camOrdem.includes(nome)) { camOrdem.push(nome); localStorage.setItem('camOrdem', JSON.stringify(camOrdem)); } }
+  function ordena() { const p = (c) => { const i = camOrdem.indexOf(c.name); return i < 0 ? 1e6 : i; }; state.cams.sort((a, b) => p(a) - p(b)); state.pending.sort((a, b) => p(a) - p(b)); }
+  function poeOrdem(nomes) { camOrdem.splice(0, camOrdem.length, ...nomes, ...camOrdem.filter((n) => !nomes.includes(n))); localStorage.setItem('camOrdem', JSON.stringify(camOrdem)); ordena(); drawCams(); shareCams(); publishSoon(); }
+  // O nome Bluetooth muda quando a letra da câmera muda: leva junto o que estava guardado no nome antigo
+  function nomeMudou(cam) {
+    const e = cam.id && saved.find((x) => keyOf(x) === keyOf(cam)); if (!e || !e.name || e.name === cam.name) return;
+    const de = e.name, para = cam.name, id = atem.map[de];
+    for (const o of [camIds, slates, camMem, atem.map, atem.route, atem.seg]) if (o[de] !== undefined) { o[para] = o[de]; delete o[de]; }
+    const i = camOrdem.indexOf(de); if (i >= 0) { const j = camOrdem.indexOf(para); if (j >= 0) camOrdem.splice(j, 1); camOrdem[camOrdem.indexOf(de)] = para; }
+    for (const [k, o] of [['camIds', camIds], ['camOrdem', camOrdem], ['camMem', camMem], ['slates', slates], ['atemRoute', atem.route]]) localStorage.setItem(k, JSON.stringify(o));
+    if (id) saveIds([de, para]);
+  }
+  // A mesma câmera trocou de ligação (sem fio <-> ATEM): nome, lugar na lista, claquete e canal passam para a nova
+  function herda(de, cam) {
+    const id = idDe(de), canal = cam.kind === 'ATEM' ? cam.dest : +atem.map[de.name] || 0, alvo = state.target === de;
+    slates[cam.name] = { ...slateOf(de) }; saveSlates(); if (camMem[de.name]) { camMem[cam.name] = camMem[de.name]; localStorage.setItem('camMem', JSON.stringify(camMem)); }
+    const i = camOrdem.indexOf(de.name), j = camOrdem.indexOf(cam.name); if (i >= 0) { camOrdem[i] = cam.name; if (j >= 0) camOrdem.splice(j, 1); localStorage.setItem('camOrdem', JSON.stringify(camOrdem)); }
+    tiraCam(de); delete camIds[de.name]; camIds[cam.name] = { id }; localStorage.setItem('camIds', JSON.stringify(camIds));
+    if (canal) setCamId(cam, canal);
+    if (alvo) setTimeout(() => selectCam(cam), 0);
+  }
+  function tiraCam(c) { state.pending = state.pending.filter((p) => p !== c); forget(c); c.close?.(); drawCams(); }
+
+  // ---------- Bluetooth: uma fila, para conectar várias sem uma atrapalhar a outra ----------
+  const btVistos = {}, btEstado = {}; let btFila = Promise.resolve();
+  const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+  function conectaBt(dev, entry, opt = {}) {
+    btVistos[dev.id] = dev; const nova = !entry && !saved.some((e) => e.id === dev.id);
+    if (btEstado[dev.id]) return Promise.resolve(false);
+    if (state.cams.some((c) => c.id === dev.id)) { toast(`${dev.name || 'Essa câmera'} já está conectada`); return Promise.resolve(false); }
+    btEstado[dev.id] = 'na fila'; drawCams();
+    const p = btFila.then(async () => {
+      btEstado[dev.id] = 'conectando…'; drawCams();
+      const e = entry || saved.find((x) => x.id === dev.id);
+      try {
+        for (let i = 0; i < 2; i++) { // o Bluetooth do Android costuma falhar na primeira e aceitar na segunda
+          const cam = e?.marca ? T.criarMarca(log, e.marca, { device: dev, name: e.name }) : new T.BleCam(log, dev);
+          if (await addCam(cam, { silent: true, entry: e, ...opt })) return true;
+          cam.closed = true; // senão o objeto que falhou tentaria religar sozinho
+          if (/pareamento|cancel/i.test(cam.falha?.message || '')) break;
+          if (!i) await espera(800);
+        }
+        return false;
+      } finally { delete btEstado[dev.id]; drawCams(); }
+    });
+    // câmera desligada não prende a fila; a nova tem tempo para o PIN
+    btFila = Promise.race([p.catch(() => {}), espera(nova ? 60000 : 12000)]);
+    return p;
+  }
+  async function conectaVarias(devs, entradas = []) {
+    const r = await Promise.all(devs.map((d, i) => conectaBt(d, entradas[i])));
+    const ok = r.filter(Boolean).length;
+    if (devs.length > 1) toast(ok === devs.length ? `${ok} câmeras conectadas` : `${ok} de ${devs.length} conectadas. Confira se as outras estão ligadas e por perto`, ok < devs.length);
+    else if (!ok && !state.cams.some((c) => c.id === devs[0].id)) toast('Não conectou. Confira se a câmera está ligada, por perto e livre de outro celular', true);
+  }
+  const btFiltro = () => ({ filters: [{ services: [P.UUID.service] }], optionalServices: [0x180a] });
+  async function escolheBt() {
+    let devs;
+    try {
+      const bt = navigator.bluetooth;
+      devs = bt.escolheVarias ? await bt.escolheVarias(P.UUID.service, state.cams.map((c) => c.id).filter(Boolean)) : [await bt.requestDevice(btFiltro())];
+    } catch (e) { if (e.name !== 'NotFoundError') toast('Bluetooth: ' + e.message, true); return; }
+    if ($('addDlg').open) $('addDlg').close();
+    if (state.cams.length + state.pending.length + devs.length > 1) abreOrg();
+    conectaVarias(devs);
+  }
+  function religa(p) {
+    const ble = p.kind === 'Bluetooth' || T.MARCAS[p.marca]?.ble;
+    if (ble && btVistos[p.id]) { conectaVarias([btVistos[p.id]], [p]); return; }
+    addCam(p.marca ? T.criarMarca(log, p.marca, p) : p.kind === 'Rede' ? new T.RestCam(p.host, log) : p.kind === 'ATEM' ? new T.AtemCam(log, String(p.id).replace('atem', '')) : new T.BleCam(log, null, p.name), { entry: p });
+  }
+  function conectarTodas() {
+    const falta = listaCams().filter((x) => !x.cam && !btEstado[x.c.id]).map((x) => x.c), sabe = [], pede = [];
+    for (const p of falta) { if (btVistos[p.id]) sabe.push(p); else if (p.kind === 'Bluetooth' || T.MARCAS[p.marca]?.ble) pede.push(p); else religa(p); }
+    if (sabe.length) conectaVarias(sabe.map((p) => btVistos[p.id]), sabe);
+    // sem a lista de aparelhos, o Chrome obriga uma janela por câmera: abre a da próxima
+    if (pede.length) { if (pede.length > 1) toast(`O navegador pede uma câmera por vez. Faltam ${pede.length}`); religa(pede[0]); }
+  }
+
+  // ---------- Janela "Organizar câmeras" ----------
+  const LISTA = svgI('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6v.01M4.5 12v.01M4.5 18v.01"/>');
+  const ALCA = svgI('<path d="M5 9h14M5 15h14"/>');
+  let orgPega = null; const orgCanais = new Set();
+  function abreOrg() { if ($('addDlg').open) $('addDlg').close(); $('orgAtemBox').hidden = true; $('orgAtem').setAttribute('aria-expanded', 'false'); $('orgList').dataset.sig = ''; if (!$('orgDlg').open) $('orgDlg').showModal(); drawOrg(); }
+  const canaisAtem = () => { const i = atem.data?.inputs || {}; return Object.keys(i).length ? Object.entries(i) : Array.from({ length: 20 }, (_, n) => [String(n + 1), '']); };
+  function drawOrg() {
+    if (!$('orgDlg').open || orgPega) return;
+    const l = listaCams(), box = $('orgList'), falta = l.filter((x) => !x.cam && !btEstado[x.c.id]).length, nA = l.filter((x) => x.kind === 'ATEM').length;
+    $('orgSum').textContent = l.length ? `${l.length} ${l.length === 1 ? 'câmera' : 'câmeras'} · ${l.length - nA} sem fio ou rede · ${nA} pela ATEM` : 'Adicione as câmeras sem fio e as que estão no cabo da ATEM.';
+    $('orgAll').hidden = !falta; $('orgAll').textContent = `Conectar todas (${falta})`; $('orgBt').disabled = !navigator.bluetooth;
+    drawCanais();
+    if (box.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return; // não atrapalha quem está escrevendo
+    const est = (x) => (btEstado[x.c.id] || (!x.cam ? 'sem conexão' : x.cam.reconnecting ? 'reconectando…' : x.kind === 'Remoto' ? 'em outro aparelho' : x.kind === 'ATEM' ? (T.atemBus.ready() ? 'pelo cabo' : 'esperando a ATEM') : 'conectada')) + (x.cam?.state?.recording ? ' · gravando' : '');
+    const usa = l.filter((x) => x.kind === 'ATEM').map((x) => String(x.c.dest || String(x.c.id).replace('atem', '')));
+    const sig = JSON.stringify([l.map((x) => [x.name, x.kind, idDe(x.c), est(x)]), canaisAtem()]); if (box.dataset.sig === sig) return; box.dataset.sig = sig;
+    const foco = box.contains(document.activeElement) ? document.activeElement.closest('.orgR')?.dataset.nome : null;
+    box.innerHTML = '';
+    for (const x of l) {
+      const r = document.createElement('div'); r.className = 'orgR' + (x.cam && !x.cam.reconnecting && est(x) !== 'esperando a ATEM' ? ' on' : ''); r.dataset.nome = x.name;
+      r.innerHTML = `<button class="alca" title="Arraste para mudar a ordem">${ALCA}</button><input maxlength="4" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false"><div class="nm"><span></span><small></small></div><button class="tira">${ICO.x}</button>`;
+      const [alca, inp, nm, tira] = r.children, rot = camLbl(x.c), rec = !!x.cam?.state?.recording;
+      alca.setAttribute('aria-label', `Mover ${rot}. Use as setas para cima e para baixo`); tira.setAttribute('aria-label', 'Tirar ' + rot); inp.setAttribute('aria-label', 'Nome de ' + rot);
+      inp.value = idDe(x.c); inp.disabled = rec; nm.children[0].textContent = x.name; nm.children[1].textContent = est(x);
+      inp.onfocus = () => inp.select(); inp.onkeydown = (e) => { if (e.key === 'Enter') inp.blur(); };
+      inp.onblur = () => { const v = inp.value; setTimeout(() => { trocaId(x.c, v); box.dataset.sig = ''; drawOrg(); }, 0); };
+      tira.hidden = x.kind === 'Remoto'; tira.onclick = () => { if (confirm(`Tirar ${rot} da lista?`)) tiraCam(x.c); };
+      alca.onpointerdown = (e) => orgArrasta(e, r); alca.onkeydown = (e) => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (!d) return; e.preventDefault(); const v = d < 0 ? r.previousElementSibling : r.nextElementSibling; if (!v) return; if (d < 0) v.before(r); else v.after(r); poeOrdem([...box.children].map((y) => y.dataset.nome)); alca.focus(); };
+      if (x.kind !== 'Remoto' && x.kind !== 'Demo') {
+        const s = document.createElement('select'); s.className = 'sel'; s.setAttribute('aria-label', 'Ligação de ' + rot); s.disabled = rec;
+        s.add(new Option(x.kind === 'ATEM' || x.kind === 'Bluetooth' ? 'Sem fio' : x.kind, 'bt')); if (x.kind === 'ATEM' && !navigator.bluetooth) s.options[0].disabled = true;
+        const meu = x.kind === 'ATEM' ? String(x.c.dest || String(x.c.id).replace('atem', '')) : '', cs = canaisAtem(); if (meu && !cs.some(([n]) => n === meu)) cs.push([meu, '']);
+        for (const [n, t] of cs) { const o = new Option(`ATEM ${n}${t ? ' · ' + t : ''}`, n); o.disabled = n !== meu && usa.includes(n); s.add(o); }
+        s.value = meu || 'bt'; s.onchange = () => { const v = s.value; s.blur(); trocaLigacao(x.c, v).finally(() => { box.dataset.sig = ''; drawOrg(); }); }; tira.before(s);
+        if (!x.cam && !btEstado[x.c.id]) { const b = document.createElement('button'); b.className = 'vai'; b.textContent = 'Conectar'; b.onclick = () => religa(x.c); r.append(b); }
+      }
+      box.append(r);
+    }
+    if (foco) [...box.children].find((r) => r.dataset.nome === foco)?.querySelector('.alca').focus();
+  }
+  async function trocaLigacao(c, v) {
+    if (c.state?.recording) { toast(`${camLbl(c)} está gravando. Troque depois do REC`, true); return; }
+    if (v !== 'bt') { await addCam(new T.AtemCam(log, v), { silent: true, herda: c }); return; }
+    let dev; try { dev = await navigator.bluetooth.requestDevice(btFiltro()); } catch (e) { if (e.name !== 'NotFoundError') toast('Bluetooth: ' + e.message, true); return; }
+    if (!await conectaBt(dev, null, { herda: c })) toast(`${camLbl(c)} continua pela ATEM`, true); // só troca depois de conectar
+  }
+  function orgArrasta(e, r) {
+    if (e.button) return; e.preventDefault(); const h = e.currentTarget, box = $('orgList'); h.setPointerCapture(e.pointerId); orgPega = r; r.classList.add('pega');
+    // move as vizinhas, nunca a linha arrastada: tirá-la da página soltaria o dedo
+    h.onpointermove = (m) => {
+      const b = box.getBoundingClientRect(); if (m.clientY < b.top + 40) box.scrollBy(0, -10); else if (m.clientY > b.bottom - 40) box.scrollBy(0, 10);
+      for (let p; (p = r.previousElementSibling) && m.clientY < p.getBoundingClientRect().top + p.offsetHeight / 2;) r.after(p);
+      for (let n; (n = r.nextElementSibling) && m.clientY > n.getBoundingClientRect().top + n.offsetHeight / 2;) r.before(n);
+    };
+    h.onlostpointercapture = () => { h.onpointermove = h.onlostpointercapture = null; r.classList.remove('pega'); orgPega = null; poeOrdem([...box.children].map((y) => y.dataset.nome)); };
+  }
+  function drawCanais() {
+    const box = $('orgCh'), usa = new Set(listaCams().filter((x) => x.kind === 'ATEM').map((x) => String(x.c.dest || String(x.c.id).replace('atem', '')))), cs = canaisAtem();
+    for (const n of [...orgCanais]) if (usa.has(n)) orgCanais.delete(n);
+    const sig = JSON.stringify([cs, [...usa], [...orgCanais], T.atemBus.ready()]); if (box.dataset.sig === sig) return; box.dataset.sig = sig; box.innerHTML = '';
+    for (const [n, t] of cs) { const b = document.createElement('button'); b.textContent = n; if (t) { const sm = document.createElement('small'); sm.textContent = t; b.append(sm); } b.disabled = usa.has(n); b.setAttribute('aria-pressed', orgCanais.has(n)); b.onclick = () => { if (!orgCanais.delete(n)) orgCanais.add(n); drawCanais(); }; box.append(b); }
+    const q = orgCanais.size; $('orgAtemGo').disabled = !q; $('orgAtemGo').textContent = q ? `Adicionar ${q} ${q === 1 ? 'câmera' : 'câmeras'}` : 'Adicionar';
+    $('orgAtemInfo').textContent = T.atemBus.ready() ? '' : 'Pode deixar montado agora. Os comandos começam a chegar quando a ponte e a ATEM estiverem conectadas (Setup).';
+  }
+  $('orgAll').onclick = conectarTodas; $('orgBt').onclick = escolheBt; $('orgX').onclick = () => $('orgDlg').close();
+  $('orgAtem').onclick = () => { const h = $('orgAtemBox').hidden = !$('orgAtemBox').hidden; $('orgAtem').setAttribute('aria-expanded', String(!h)); };
+  $('orgAtemGo').onclick = async () => { const ns = [...orgCanais].sort((a, b) => a - b); orgCanais.clear(); $('orgAtemBox').hidden = true; $('orgAtem').setAttribute('aria-expanded', 'false'); for (const n of ns) { const cam = new T.AtemCam(log, n); if (+atem.map[cam.name] !== +n) setCamId(cam, n); await addCam(cam, { silent: true }); } drawCams(); };
+  document.querySelectorAll('[data-num]').forEach((b) => { b.onclick = () => renumera(b.dataset.num); });
 
   async function addCam(cam, opt = {}) {
     cam.onUpdate = (k, v) => {
@@ -271,17 +471,19 @@
       if (k === 'timecode' && cam.state.recording) { if (!cam.tcSeen || cam.tcSeen.v !== v) cam.tcSeen = { v, t: Date.now(), n: (cam.tcSeen?.n || 0) + 1 }; }
       if (cam === viewCam()) applyUpdate(k, v); drawCams(); publishSoon();
     };
-    cam.onClose = () => { if (!cam.closed && (cam.kind === 'Bluetooth' || cam.ble)) connAlarm(cam, 'desconectou de vez. Toque para reconectar'); state.cams = state.cams.filter((c) => c !== cam); if (state.target === cam) state.target = 'all'; if (cam.kind !== 'Remoto') shareCams(); drawCams(); fillSlate(); publishSoon(); log('!', cam.name + ' desconectada'); };
+    cam.onClose = () => { if (!cam.closed && (cam.kind === 'Bluetooth' || cam.ble)) connAlarm(cam, 'desconectou de vez. Toque para reconectar'); state.cams = state.cams.filter((c) => c !== cam); if (!cam.closed) { const e = saved.find((x) => keyOf(x) === keyOf(cam)); if (e && !state.pending.includes(e)) state.pending.push(e); cam.closed = true; } if (state.target === cam) state.target = 'all'; if (cam.kind !== 'Remoto') shareCams(); drawCams(); fillSlate(); publishSoon(); log('!', cam.name + ' desconectada'); };
     try {
       $('camName').textContent = 'conectando…';
       await cam.open();
       state.pending = state.pending.filter((p) => p !== opt.entry);
-      state.cams.push(cam); remember(cam); if (cam.kind !== 'Demo' && typeof autoSync === 'function') autoSync(); if (cam.kind !== 'Remoto') setTimeout(shareCams, 300); cam.needRestore = !!camMem[cam.name] && cam.kind !== 'Demo'; if (cam.needRestore && localStorage.getItem('autoRestore') === '1') setTimeout(() => restoreCam(cam), 1500); drawCams(); fillSlate(); publishSoon(); log('✓', cam.name + ' conectada por ' + cam.kind);
+      nomeMudou(cam); if (opt.herda) herda(opt.herda, cam); if (cam.kind !== 'Remoto') garanteId(cam); entraNaOrdem(cam.name);
+      state.cams.push(cam); ordena(); remember(cam); if (cam.kind !== 'Demo' && typeof autoSync === 'function') autoSync(); if (cam.kind !== 'Remoto') setTimeout(shareCams, 300); cam.needRestore = !!camMem[cam.name] && cam.kind !== 'Demo'; if (cam.needRestore && localStorage.getItem('autoRestore') === '1') setTimeout(() => restoreCam(cam), 1500); drawCams(); fillSlate(); publishSoon(); log('✓', cam.name + ' conectada por ' + cam.kind);
       if ($('addDlg').open) $('addDlg').close();
+      return true;
     } catch (e) {
       log('!', (cam.name || '') + ' ' + e.message);
       if (opt.entry && !state.pending.includes(opt.entry)) state.pending.push(opt.entry);
-      if (opt.erro) opt.erro(e); else if (!opt.silent && e.name !== 'NotFoundError') alert('Não foi possível conectar: ' + e.message);
+      cam.falha = e; if (opt.erro) opt.erro(e); else if (!opt.silent && e.name !== 'NotFoundError') alert('Não foi possível conectar: ' + e.message);
       drawCams();
     }
   }
@@ -291,15 +493,21 @@
   function drawCams() { if (drawCams.p) return; drawCams.p = requestAnimationFrame(() => { drawCams.p = 0; drawCamsNow(); }); }
   function drawCamsNow() {
     const bar = $('camBar');
-    const sig = JSON.stringify([state.target === 'all' ? 'all' : state.cams.indexOf(state.target), state.pending.map((p) => p.name || p.host), state.cams.map((c) => [camLbl(c), c.kind, !!c.state?.recording, !!c.reconnecting, !!c.recConfirming, typeof tallyOf === 'function' ? tallyOf(c) : ''])]);
+    const sig = JSON.stringify([state.target === 'all' ? 'all' : state.cams.indexOf(state.target), state.pending.map((p) => [p.name || p.host, camLbl(p), btEstado[p.id]]), state.cams.map((c) => [camLbl(c), c.kind, !!c.state?.recording, !!c.reconnecting, !!c.recConfirming, typeof tallyOf === 'function' ? tallyOf(c) : ''])]);
     const rebuild = sig !== bar.dataset.sig;
     if (rebuild) { bar.dataset.sig = sig; bar.innerHTML = ''; drawNdCams(); if (typeof drawAtemMap === 'function') setTimeout(drawAtemMap, 0); }
     if (state.cams.length || !state.pending.some((p) => p.kind === 'Bluetooth')) $('btAuto').hidden = true; // some o aviso quando não há câmera BT esperando
+    drawOrg();
+    if (rebuild && state.cams.length + state.pending.length > 1) {
+      const chip = (t, f) => { const b = document.createElement('button'); b.className = 'chip'; b.innerHTML = t; b.onclick = f; bar.appendChild(b); };
+      if (state.pending.length > 1) chip(`${ICO.sync}Conectar todas <small style="opacity:.7">${state.pending.length}</small>`, conectarTodas);
+      chip(`${LISTA}Organizar`, abreOrg);
+    }
     if (rebuild) for (const p of state.pending) {
-      const b = document.createElement('button'); b.className = 'chip'; b.innerHTML = `↻ ${p.name && String(p.name).includes(':') ? camLbl({ name: p.name }) : p.name || p.host} <small style="opacity:.6">toque para reconectar</small><span class="x">✕</span>`;
+      const b = document.createElement('button'); b.className = 'chip'; b.innerHTML = `↻ ${camLbl(p)} <small style="opacity:.6">${btEstado[p.id] || 'toque para reconectar'}</small><span class="x">✕</span>`;
       b.onclick = (ev) => {
         if (ev.target.classList.contains('x')) { state.pending = state.pending.filter((x) => x !== p); const i = saved.indexOf(p); if (i >= 0) { saved.splice(i, 1); persist(); } drawCams(); return; }
-        addCam(p.marca ? T.criarMarca(log, p.marca, p) : p.kind === 'Rede' ? new T.RestCam(p.host, log) : new T.BleCam(log, null, p.name), { entry: p });
+        religa(p);
       };
       bar.appendChild(b);
     }
@@ -492,14 +700,19 @@
   }
   // Nome curto para falar e mostrar: "Câmera A" (letra da claquete ou ordem de conexão), nunca o ID inteiro
   const hhmmss0 = (s) => [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((x) => String(x).padStart(2, '0')).join(':');
-  function camLbl(c) {
-    // 1) nome que a câmera anuncia: "CAM C:xxxx" → "CAM C" (parte antes dos dois pontos)
+  // Nome que é da própria câmera: "CAM C:xxxx" → "CAM C" (parte antes dos dois pontos) ou o campo Câmera da claquete
+  function nomeDela(c) {
     const nm = String(c.name || '');
     if (nm.includes(':')) { const pre = nm.split(':')[0].trim().toUpperCase(); if (pre) return /^C[AÂ]M/.test(pre) ? pre : 'CAM ' + pre; }
-    // 2) campo Câmera da claquete
     const id = (slateOf(c).camera || '').trim();
-    if (id) return /^c[aâ]m/i.test(id) ? id.toUpperCase() : 'CAM ' + id.toUpperCase();
-    // 3) ordem de conexão
+    return !id ? '' : /^c[aâ]m/i.test(id) ? id.toUpperCase() : 'CAM ' + id.toUpperCase();
+  }
+  function camLbl(c) {
+    // câmera de outro aparelho usa o nome que ele dá; depois vem o nome escolhido em "Organizar"
+    if (c.kind === 'Remoto' && c.label) return c.label;
+    if (camIds[c.name]) return 'CAM ' + camIds[c.name].id;
+    const dela = nomeDela(c); if (dela) return dela;
+    // sem nenhum nome: ordem de conexão
     const i = state.cams.indexOf(c);
     return 'CAM ' + String.fromCharCode(65 + (i >= 0 ? i : 0));
   }
@@ -1576,7 +1789,7 @@
     return { ref: l.filter((x) => Math.abs(tcDif(x.s, ref.s)) <= 1).map((x) => x.c), fora: l.map((x) => ({ c: x.c, d: tcDif(x.s, ref.s) })).filter((x) => Math.abs(x.d) > 1), desl: Math.abs(dr) > 1 ? Math.round(dr * 1000) : 0 };
   }
   const tcTempo = (d) => { const s = Math.abs(d); return s < 90 ? `${Math.max(1, Math.round(s))} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace('.', ',')} h`; };
-  $('health').addEventListener('click', (e) => { const b = e.target.closest('[data-hora]'); if (!b) return; const f = tcFora(), x = f.fora.find((y) => camLbl(y.c) === b.dataset.hora); if (x) acertaHora([x.c], f.desl); else toast('Já está em sincronia'); });
+  $('health').addEventListener('click', (e) => { if (e.target.closest('[data-org]')) { abreOrg(); return; } const b = e.target.closest('[data-hora]'); if (!b) return; const f = tcFora(), x = f.fora.find((y) => camLbl(y.c) === b.dataset.hora); if (x) acertaHora([x.c], f.desl); else toast('Já está em sincronia'); });
 
   // ---------- Registro de REC do dia: REC 1 ok, REC 2 ok, REC 3 travou ----------
   let attDay = new Date().toLocaleDateString('pt-BR');
@@ -1603,7 +1816,7 @@
   ];
   // Nome da câmera = o "Câmera (ID)" da claquete (ex.: A); se vazio, o nome do aparelho.
   function derive(e) {
-    e.camLabel = e.camera || e.camName || '';
+    e.camLabel = e.camApp || e.camera || e.camName || '';
     const id = String(e.camera || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     e.filePrefix = id ? id + String(e.reel ?? 1).padStart(3, '0') : '';
     return e;
@@ -1771,7 +1984,7 @@
     const e = {
       id: `${t1.getTime()}-${cam.name}`, date: s0.t.toLocaleDateString('pt-BR'), start: hhmmss(s0.t), end: hhmmss(t1),
       duration: `${pad(Math.floor(sec / 3600))}:${pad(Math.floor(sec / 60) % 60)}:${pad(sec % 60)}`, tcIn: s0.tc, tcOut: st.timecode || '',
-      camName: cam.name, model: cam.model || '', conn: cam.kind, ...sl, project: activeProject() || sl.project || '', participant: activePart(), shot: sl.shot === 'None' ? '' : sl.shot, takeType: sl.takeType === 'None' ? '' : sl.takeType, time: sl.time === 'Night' ? 'Noite' : 'Dia', goodTake: sl.goodTake ? 'Sim' : '', clip: st.clipName || '',
+      camName: cam.name, camApp: camIds[cam.name] && !camIds[cam.name].auto ? camIds[cam.name].id : '', model: cam.model || '', conn: cam.kind, ...sl, project: activeProject() || sl.project || '', participant: activePart(), shot: sl.shot === 'None' ? '' : sl.shot, takeType: sl.takeType === 'None' ? '' : sl.takeType, time: sl.time === 'Night' ? 'Noite' : 'Dia', goodTake: sl.goodTake ? 'Sim' : '', clip: st.clipName || '',
       dateIso: isoDate(s0.t), startIso: s0.t.toISOString(), fps: st.fps || '', codec: codecTxt(st.codec), res: resTxt(st.res),
       iso: st.iso ?? '', shutter: st.shutter ?? '', wb: st.wb ? st.wb + 'K' : '', iris: st.fstop ? 'f/' + (+st.fstop).toFixed(1) : '', onAir: s0.onAir ? 'Sim' : '',
     };
@@ -1986,6 +2199,7 @@
     const cams = state.cams;
     if (!cams.length) add('warn', 'Nenhuma câmera conectada', navigator.bluetooth ? 'Toque em + Câmera.' : 'Este navegador não tem Bluetooth; use Rede, ATEM ou o Chrome.');
     const anyRec = cams.some((c) => c.state?.recording);
+    for (const n of new Set(cams.map(camLbl).filter((x, i, l) => l.indexOf(x) !== i))) add('warn', `Mais de uma câmera com o nome ${n}`, 'Dê um número para cada uma, como A1 e A2.', null, '<button data-org>Organizar</button>');
     for (const c of cams) {
       const n = camLbl(c), st = c.state || {};
       if (c.reconnecting) add('bad', `${n}: sem conexão`, 'Tentando reconectar. Os comandos não chegam.');
@@ -2125,6 +2339,7 @@
     const v = String(sel ?? 'todas').trim().toLowerCase();
     if (!v || v === 'todas' || v === 'all' || v === '0') return state.cams.slice();
     if (v === 'selecionada' || v === 'sel') return targets();
+    const porNome = state.cams.filter((c) => (camIds[c.name] || c.kind === 'Remoto') && idDe(c).toLowerCase() === v.replace(/^c[aâ]m(era)?\s*/, '')); if (porNome.length) return porNome;
     if (/^\d+$/.test(v)) return state.cams[+v - 1] ? [state.cams[+v - 1]] : [];
     return state.cams.filter((c) => c.name.toLowerCase() === v || String(slateOf(c).camera || '').toLowerCase() === v);
   }
@@ -2191,7 +2406,7 @@
     const cams = state.cams.map((c, i) => {
       const st = c.state || {}, sl = slateOf(c);
       return {
-        n: i + 1, name: c.name, label: sl.camera || '', kind: c.kind, model: c.model || '', rec: !!st.recording, link: c.reconnecting ? 'reconectando' : 'ok',
+        n: i + 1, name: c.name, label: camIds[c.name] || c.kind === 'Remoto' ? idDe(c) : sl.camera || '', kind: c.kind, model: c.model || '', rec: !!st.recording, link: c.reconnecting ? 'reconectando' : 'ok',
         fstop: st.fstop ?? null, iso: st.iso ?? null, gainDb: st.gainDb ?? null, shutter: st.shutter ?? '', wb: st.wb ?? null, tint: st.tint ?? null,
         fps: st.fps ?? '', tc: st.timecode || '', focus: st.focus ?? null, zoom: st.zoom ?? null, clip: st.clipName || '',
         scene: sl.scene ?? '', take: sl.take ?? '', good: !!sl.goodTake, tally: tallyOf(c), selected: state.target === c,
@@ -2203,8 +2418,8 @@
   let demoN = 0;
   $('connect').onclick = () => { $('mixWarn').hidden = location.protocol !== 'https:'; $('addBt').disabled = !navigator.bluetooth; $('addDlg').showModal(); };
   $('dlgClose').onclick = () => $('addDlg').close();
-  $('addBt').onclick = () => addCam(new T.BleCam(log));
-  $('addNet').onclick = () => { const h = $('hostIn').value.trim(); if (h) { localStorage.setItem('lastHost', h); addCam(new T.RestCam(h, log)); } };
+  $('addBt').onclick = escolheBt;
+  $('addNet').onclick = () => { const h = $('hostIn').value.trim(); if (!h) return; localStorage.setItem('lastHost', h); for (const x of h.split(/[\s,;]+/)) if (x) addCam(new T.RestCam(x, log)); };
   $('hostIn').value = localStorage.getItem('lastHost') || '';
   $('addDemo').onclick = () => addCam(new T.DemoCam(log, ++demoN));
   // ---------- Outras marcas ----------
@@ -2357,7 +2572,7 @@
     const dt = st.recording && c.tcSeen?.v === st.timecode ? Math.min(2000, Date.now() - c.tcSeen.t) : 0;
     return { tc: tcFmt(f + Math.floor(dt / 1000 * fps), fps), fps };
   }
-  const camIdOf = (c) => { const id = String(slateOf(c).camera || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return id || camLbl(c).replace(/^C[AÂ]M\s*/i, '').replace(/[^A-Z0-9]/gi, '').toUpperCase(); };
+  const camIdOf = (c) => { const id = String(slateOf(c).camera || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return id || (nomeDela(c) || camLbl(c)).replace(/^C[AÂ]M\s*/i, '').replace(/[^A-Z0-9]/gi, '').toUpperCase(); }; // o prefixo do arquivo segue a câmera, não o nome do app
   function addMark(cams, opt = {}) {
     if (!cams) { const rec = state.cams.filter((c) => c.state?.recording); cams = state.target === 'all' ? (rec.length ? rec : state.cams) : [state.target]; }
     cams = [...new Set(cams)].filter(Boolean);
@@ -2456,7 +2671,7 @@
   function daySummary() {
     const today = new Date().toLocaleDateString('pt-BR'), rows = recLog.filter((e) => e.date === today);
     const by = new Map();
-    const nice = (k) => (/^[A-Za-z][^:]*:/.test(k) ? camLbl({ name: k }) : /^[A-Za-z]\d?$/.test(k) ? 'CAM ' + k.toUpperCase() : k);
+    const nice = (k) => (/^[A-Za-z][^:]*:/.test(k) ? camLbl({ name: k }) : /^([A-Za-z]\d{0,2}|\d{1,2})$/.test(k) ? 'CAM ' + k.toUpperCase() : k);
     for (const e of rows) { const k = nice(e.camLabel || e.camName || '?'); const o = by.get(k) || { n: 0, s: 0, good: 0, fail: 0 }; o.n++; o.s += secOf(e.duration); if (e.goodTake === 'Sim') o.good++; by.set(k, o); }
     for (const a of atts) if (a.status !== 'OK' && a.status !== 'GRAVANDO') { const o = by.get(nice(a.cam)) || { n: 0, s: 0, good: 0, fail: 0 }; o.fail++; by.set(nice(a.cam), o); }
     return { rows, by: [...by.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR', { numeric: true })) };

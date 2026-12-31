@@ -868,6 +868,8 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   .lutCx{border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:20px;padding:12px 14px;margin-top:10px;display:grid;gap:10px}
   .lutCx .row,.lutCx .hint{margin:0} .lutCx .cab{display:flex;align-items:center;gap:10px} .lutCx .cab div{flex:1;min-width:0;display:grid} .lutCx .cab b{font-size:16px} .lutCx .cab small{color:var(--mut)}
   .lutCx select{flex:1;min-width:0} .lutCx label.lin{display:grid;gap:4px;font:600 12px var(--ui);color:var(--mut)}
+  .lutOn{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;background:var(--blk)} .lutOn>div{flex:1;min-width:0;display:grid;gap:2px} .lutOn b{font-size:16px;color:var(--mut)} .lutOn.on b{color:var(--fg)}
+  .lutOn small{color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .lutOn button{flex:none;min-height:46px;min-width:112px}
   .lutLin{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:14px;background:var(--blk);margin-top:8px} .lutLin b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 <style id="acharCss">
@@ -941,7 +943,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   <button id="menuBtn" class="hbtn" aria-label="Menu" aria-expanded="false"></button>
   <div class="dot" id="dot"></div>
   <img src="icon.svg" alt="" class="hLogo">
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v110</small></h1>
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v111</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button id="healthBtn" class="hbtn ok" title="Verificação">✓ OK</button>
   <button id="muteBtn" class="hbtn" title="Silenciar alarmes sonoros e voz" aria-label="Silenciar"></button>
@@ -1621,15 +1623,15 @@ function gravar(d) {
 </main>
 
 <div id="dock"><div class="dtcRow"><small id="dTcLbl">TIMECODE</small><b id="dTc">--:--:--:--</b><button id="mkBtn" aria-label="Marcar este momento (DaVinci)" title="Marcar (tecla F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>Marcar</button></div><nav id="bnav" aria-label="Abas principais"></nav><button id="rec">● REC</button></div>
-<script src="ble-android.js?v=108"></script>
-<script src="protocol.js?v=108"></script>
-<script src="outputs.js?v=108"></script>
-<script src="transports.js?v=108"></script>
-<script src="marcas.js?v=108"></script>
-<script src="internet.js?v=108"></script>
-<script src="luts.js?v=108"></script>
-<script src="achar.js?v=108"></script>
-<script src="app.js?v=108"></script>
-<script src="ui.js?v=108"></script>
+<script src="ble-android.js?v=111"></script>
+<script src="protocol.js?v=111"></script>
+<script src="outputs.js?v=111"></script>
+<script src="transports.js?v=111"></script>
+<script src="marcas.js?v=111"></script>
+<script src="internet.js?v=111"></script>
+<script src="luts.js?v=111"></script>
+<script src="achar.js?v=111"></script>
+<script src="app.js?v=111"></script>
+<script src="ui.js?v=111"></script>
 </body>
 </html>

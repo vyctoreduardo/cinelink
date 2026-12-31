@@ -45,6 +45,15 @@
     return l;
   }
 
+  // Diz se há LUT na imagem agora e liga ou desliga a que já está na caixa, sem precisar importar nada.
+  function ativa(c, trava) {
+    const cb = c.tipo === 'colorbox', byp = cb && (c.bypass || c.bypassBotao), on = cb ? c.ligada && !byp : c.sdi || c.hdmi;
+    const nome = !cb ? c.lut || 'LUT sem nome' : c.aoVivo || c.dinamica ? 'Cor ao vivo' : c.entrada ? semCube(c.posicoes[c.entrada - 1] || '') : '';
+    const extra = !cb ? (c.sdi !== c.hdmi ? ` · só no ${c.sdi ? 'SDI' : 'HDMI'}` : '') : byp && c.ligada ? ' · parada pelo bypass' : '';
+    const b = el('button', { className: on ? '' : 'pri', textContent: on ? 'Desativar' : 'Ativar', disabled: trava || (!on && !nome) }); b.onclick = () => manda('ativar', { id: c.id, on: !on });
+    return el('div', { className: 'lutOn' + (on ? ' on' : '') }, el('div', {}, el('b', { textContent: on ? 'LUT ativada' : 'LUT desativada' }), el('small', { textContent: nome ? nome + extra : c.posicoes.some(Boolean) ? 'Escolha uma LUT na lista abaixo' : 'Nenhuma LUT guardada na caixa' })), b);
+  }
+
   function caixa(c) {
     const ok = c.link === 'ok', trava = !!c.ocupado, d = el('div', { className: 'lutCx' }), rede = c.tipo === 'colorbox';
     const sub = !ok ? (c.link === 'erro' ? c.erro : 'conectando…') : c.semLut ? 'Este modelo não recebe LUT pelo app' : rede ? `AJA ColorBox · ${c.host}` : 'Conversor Blackmagic · USB da ponte';
@@ -55,12 +64,12 @@
       else {
         const l = c.posicoes.map((x, i) => [i + 1, `${i + 1}. ${semCube(x)}`]).filter((x, i) => c.posicoes[i]), s = opcoes(el('select', { className: 'sel', disabled: trava }), [[0, 'Sem LUT'], ...l], c.ligada ? c.entrada : 0); s.onchange = () => manda('escolher', { id: c.id, entrada: +s.value });
         if (c.dinamica) s.prepend(el('option', { value: -1, textContent: 'Cor do DaVinci', selected: true, disabled: true }));
-        d.append(el('label', { className: 'lin' }, 'LUT em uso', s), enviar(c, trava), ...vivo(c));
+        d.append(ativa(c, trava), el('label', { className: 'lin' }, 'LUT em uso', s), enviar(c, trava), ...vivo(c));
       }
       const ps = c.presets.map((x, i) => [i + 1, `${i + 1}. ${x}`]).filter((x, i) => c.presets[i]); if (ps.length) { const s = opcoes(el('select', { className: 'sel', disabled: trava }), [[0, 'Chamar preset…'], ...ps], 0); s.setAttribute('aria-label', 'Preset do ColorBox'); s.onchange = () => { if (+s.value) manda('preset', { id: c.id, entrada: +s.value }); }; d.append(el('div', { className: 'row' }, s)); }
       d.append(el('div', { className: 'swgrid' }, chave('Bypass (sem nada)', c.bypass, (on) => manda('bypass', { id: c.id, on }), trava))); if (c.bypassBotao) d.append(el('p', { className: 'hint warn', textContent: 'O bypass está ligado no botão da própria caixa.' }));
     } else {
-      d.append(el('p', { className: 'hint', textContent: `LUT gravada: ${c.lut || 'nenhuma'}` }), enviar(c, trava), ...vivo(c), el('div', { className: 'swgrid' }, chave('LUT na saída SDI', c.sdi, (on) => manda('saida', { id: c.id, saida: 'sdi', on }), trava), chave('LUT na saída HDMI', c.hdmi, (on) => manda('saida', { id: c.id, saida: 'hdmi', on }), trava)));
+      d.append(ativa(c, trava), enviar(c, trava), ...vivo(c), el('div', { className: 'swgrid' }, chave('LUT na saída SDI', c.sdi, (on) => manda('saida', { id: c.id, saida: 'sdi', on }), trava), chave('LUT na saída HDMI', c.hdmi, (on) => manda('saida', { id: c.id, saida: 'hdmi', on }), trava)));
       d.append(el('p', { className: 'hint', textContent: 'O conversor guarda uma LUT só: mandar outra troca a que está nele.' }));
     }
     return d;

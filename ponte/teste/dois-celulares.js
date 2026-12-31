@@ -26,7 +26,7 @@ function bleFalso(nome) {
   for (const f of ['index.html', 'fonts', 'icon.svg', ...fs.readdirSync(APP).filter((x) => x.endsWith('.js'))]) fs.cpSync(path.join(APP, f), path.join(raiz, f), { recursive: true });
   const dir = path.join(raiz, 'ponte'); fs.mkdirSync(dir); fs.copyFileSync(path.join(APP, 'ponte/ponte.js'), path.join(dir, 'ponte.js')); fs.cpSync(path.join(APP, 'ponte/marcas'), path.join(dir, 'marcas'), { recursive: true }); fs.cpSync(path.join(APP, 'ponte/luts'), path.join(dir, 'luts'), { recursive: true });
   fs.symlinkSync(path.join(APP, 'ponte/node_modules'), path.join(dir, 'node_modules'), 'junction');
-  let ponte; const liga = () => { ponte = spawn(process.execPath, ['--preserve-symlinks', 'ponte.js'], { cwd: dir, env: { ...process.env, PORT: P }, stdio: 'ignore' }); };
+  let ponte; const liga = () => { ponte = spawn(process.execPath, ['--preserve-symlinks', 'ponte.js'], { cwd: dir, env: { ...process.env, VMSLINK_REDES: '', PORT: P }, stdio: 'ignore' }); };
   liga();
   // As mesmas regras do WebView do app: MIXED_CONTENT_ALWAYS_ALLOW e rede local liberada
   const nav = await chromium.launch({ channel: 'chromium', args: ['--no-proxy-server', '--allow-running-insecure-content', '--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets'] });

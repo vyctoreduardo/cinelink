@@ -1,8 +1,9 @@
 // Peças comuns das câmeras de outras marcas. Cada marca é um arquivo nesta pasta com uma classe que estende Marca:
 //   conectar()            abre a conexão, preenche this.nome, this.modelo e this.acoes (só o que a câmera tem)
 //   executar(acao, args)  mesma lista de ações das câmeras Blackmagic (transports.js), mais as de movimento:
-//                         panTilt(x,y) e zoomVel(v) e focoVel(v) de -1 a 1 (0 para), presetIr(n), presetSalvar(n), posInicial()
-//   emit(chave, valor)    mesmas chaves que o app já mostra (recording, iso, wb, shutter, fstop, timecode…)
+//                         panTilt(x,y) e zoomVel(v) e focoVel(v) de -1 a 1 (0 para), presetIr(n), presetSalvar(n), posInicial(), focoManual(), focoUmaVez(), ajuste(n, valor)
+//   emit(chave, valor)    mesmas chaves que o app já mostra (recording, iso, wb, shutter, fstop, timecode…), focoModo ('auto' ou 'manual')
+//                         e ajustes: [{n, g: 'foco'|'lente'|'expo'|'cor', nome, ops: [nomes], v: índice} ou {…, min, max, v}], desenhados pelo app
 const http = require('http'), crypto = require('crypto'), net = require('net');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,14 +48,15 @@ class Marca {
   }
   pedir(acao, args) {
     [acao, args] = this.traduz(acao, args); if (!this.acoes.includes(acao)) return false;
-    const nova = acao === 'record' ? new Map([[acao, args], ...[...this.fila].filter(([k]) => k !== acao)]) : this.fila.set(acao, args);
+    const ch = this.chave(acao, args), item = [acao, args], nova = acao === 'record' ? new Map([[ch, item], ...[...this.fila].filter(([k]) => k !== ch)]) : this.fila.set(ch, item);
     this.fila = nova; this.anda(); return true;
   }
+  chave(acao) { return acao; }
   async anda() {
     if (this.andando) return; this.andando = true;
     while (this.fila.size && !this.fechada) {
-      const [a, args] = this.fila.entries().next().value; this.fila.delete(a);
-      try { await this.executar(a, args); } catch (e) { this.log('!', `${a}: ${e.message}`); }
+      const [ch, [a, args]] = this.fila.entries().next().value; this.fila.delete(ch);
+      try { await this.executar(a, args); } catch (e) { this.log('!', e.frase || `${a}: ${e.message}`); }
       await espera(this.intervalo);
     }
     this.andando = false;

@@ -553,6 +553,7 @@
     for (const [e, as] of CAPS) e.classList.toggle('semCtl', !algum(...as));
     const mov = soMarca('panTilt'), zv = soMarca('zoomVel'), fv = soMarca('focoVel');
     $('cPtz').hidden = !(mov || zv || fv); $('ptzMov').hidden = !mov; $('ptzZoom').hidden = !zv; $('ptzFoco').hidden = !fv; $('ptzHome').hidden = !soMarca('posInicial'); $('ptzAf').hidden = !(soMarca('autoFocus') && $('focus').closest('.card').classList.contains('semCtl')); $('ptzGrade').style.gridTemplateColumns = mov ? '' : 'minmax(0,1fr)';
+    const fm = soMarca('focoManual'); $('ptzAfModo').hidden = !fm; $('ptzAf1').hidden = !soMarca('focoUmaVez'); if (fm) { $('ptzAf').hidden = true; $('cPtz').hidden = false; } drawFocoModo(); drawAjustes();
     $('cPresets').hidden = !soMarca('presetIr'); $('ptzSalvar').hidden = !soMarca('presetSalvar');
     const aba = document.querySelector('main section.act'), ctl = ['t-lens', 't-zoom', 't-exp', 't-nd', 't-color', 't-mon', 't-rec', 't-audio'].includes(aba?.id), vazia = ctl && !aba.querySelector('.card:not(.semCtl):not([hidden]):not(.semCtl *)'), c = viewCam();
     $('semNota').hidden = !vazia; if (vazia) $('semNota').textContent = `${cams.length === 1 ? camLbl(c) + ' (' + c.kind + ')' : 'As câmeras escolhidas'} não ${cams.length === 1 ? 'tem' : 'têm'} esses controles pelo app. Use o menu da câmera.`;
@@ -577,7 +578,38 @@
     b.onkeydown = (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); e.stopPropagation(); ptzMandar(b.dataset.v, +b.dataset.s * ptzVel()); } }; b.onkeyup = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.stopPropagation(); ptzPara(); } }; b.oncontextmenu = (e) => e.preventDefault();
   });
   addEventListener('blur', ptzPara); document.addEventListener('visibilitychange', () => { if (document.hidden) ptzPara(); });
-  $('ptzHome').onclick = () => act('posInicial'); $('ptzAf').onclick = () => act('autoFocus');
+  $('ptzHome').onclick = () => act('posInicial'); $('ptzAf').onclick = () => act('autoFocus'); $('ptzAf1').onclick = () => act('focoUmaVez');
+  // Foco automático ou manual: o botão aceso é o que a câmera informou
+  document.querySelectorAll('[data-af]').forEach((b) => { b.onclick = () => act(b.dataset.af); });
+  function drawFocoModo() { const m = viewCam()?.state?.focoModo; document.querySelectorAll('[data-af]').forEach((b) => { const on = !!m && (b.dataset.af === 'focoManual') === (m === 'manual'); b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); }); }
+  // Ajustes próprios da câmera (Canon XC): ela diz o que tem e as opções de cada um, o app só desenha. Valem para a câmera que está na tela.
+  const ajMexe = {}; // barra que o dedo está mexendo: não volta para trás com a leitura da câmera
+  function drawAjustes() {
+    const c = viewCam(), todos = c?.caps?.includes('ajuste') && Array.isArray(c.state?.ajustes) ? c.state.ajustes : [];
+    const manda = (n, v) => { if (viewCam() === c) doOn(c, 'ajuste', [n, v]); };
+    document.querySelectorAll('.ajCam').forEach((card) => {
+      const l = todos.filter((a) => a.g === card.dataset.g), corpo = card.lastElementChild, sig = JSON.stringify([c?.name, l.map(({ v, ...r }) => r)]); card.hidden = !l.length;
+      if (corpo.dataset.sig !== sig) {
+        corpo.dataset.sig = sig; corpo.textContent = '';
+        for (const a of l) {
+          const d = document.createElement('div'); d.className = 'aj'; d.dataset.n = a.n; corpo.append(d);
+          if (!a.ops) {
+            d.className = 'aj knob'; d.innerHTML = '<div class="kh"><span></span><b></b></div><div class="kr"><button class="stp">−</button><input type="range" step="1"><button class="stp">+</button></div>'; d.querySelector('span').textContent = a.nome;
+            const r = d.querySelector('input'), [menos, mais] = d.querySelectorAll('button'); r.min = a.min; r.max = a.max; r.setAttribute('aria-label', a.nome); menos.setAttribute('aria-label', a.nome + ': menos'); mais.setAttribute('aria-label', a.nome + ': mais');
+            const vai = () => { ajMexe[a.n] = Date.now(); d.querySelector('b').textContent = r.value; clearTimeout(r.t); r.t = setTimeout(() => manda(a.n, +r.value), 90); clearTimeout(r.t2); r.t2 = setTimeout(drawAjustes, 1700); }; r.oninput = vai; menos.onclick = () => { r.value = +r.value - 1; vai(); }; mais.onclick = () => { r.value = +r.value + 1; vai(); }; continue;
+          }
+          const t = document.createElement('small'); t.textContent = a.nome; d.append(t);
+          if (a.ops.length > 3) { const s = document.createElement('select'); s.className = 'sel'; s.setAttribute('aria-label', a.nome); a.ops.forEach((o, i) => s.add(new Option(o, i))); s.onchange = () => { manda(a.n, +s.value); s.blur(); }; d.append(s); }
+          else { const g = document.createElement('div'); g.className = 'grid'; g.style.setProperty('--n', a.ops.length); a.ops.forEach((o, i) => { const b = document.createElement('button'); b.textContent = o; b.onclick = () => manda(a.n, i); g.append(b); }); d.append(g); }
+        }
+      }
+      for (const a of l) {
+        const d = corpo.querySelector(`[data-n="${a.n}"]`), s = d.querySelector('select'), r = d.querySelector('input');
+        if (s) { if (document.activeElement !== s) s.value = a.v < 0 ? '' : a.v; } else if (r) { if (a.v != null && Date.now() - (ajMexe[a.n] || 0) > 1500) { r.value = a.v; d.querySelector('b').textContent = a.v; } }
+        else d.querySelectorAll('button').forEach((b, i) => { b.classList.toggle('sel', i === a.v); b.setAttribute('aria-pressed', i === a.v); });
+      }
+    });
+  }
   let ptzGuardar = false;
   const ptzModo = (on) => { ptzGuardar = on; $('ptzSalvar').classList.toggle('sel', on); $('ptzSalvar').setAttribute('aria-pressed', on); $('ptzPreTxt').textContent = on ? 'Toque no número que vai guardar a posição de agora.' : ''; };
   $('ptzSalvar').onclick = () => ptzModo(!ptzGuardar);
@@ -589,6 +621,8 @@
     switch (k) {
       case 'focus': if (v != null) setFocus(v, false); break;
       case 'iris': break;
+      case 'focoModo': drawFocoModo(); break;
+      case 'ajustes': drawAjustes(); break;
       case 'fstop': if (v) showF(v); break;
       case 'zoom': if (v != null && !zoomRun.on) showZoom(v); break;
       case 'wb': $('wbK').value = v; $('vWbK').textContent = v + 'K'; $('wbRead').textContent = v + 'K'; $('sWb').textContent = v + 'K'; break;

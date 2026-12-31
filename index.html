@@ -407,6 +407,11 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   #ptzEixos{display:grid;gap:12px}
   .ptzEixo small{display:block;color:var(--mut);margin-bottom:6px}
   .ptzEixo button{touch-action:none;user-select:none;-webkit-user-select:none;min-height:48px}
+  #ptzAf1{margin-top:8px}
+  .ajCam>div{display:grid;gap:14px}
+  .ajCam .aj>small{display:block;color:var(--mut);margin-bottom:6px}
+  .ajCam .aj select{width:100%}
+  .ajCam .aj .grid{grid-template-columns:repeat(var(--n),minmax(0,1fr))}
   #ptzPre{grid-template-columns:repeat(4,minmax(0,1fr))}
   #outrasMarcas{margin:12px 0}
   #outrasMarcas summary{cursor:pointer;padding:6px 0}
@@ -936,7 +941,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   <button id="menuBtn" class="hbtn" aria-label="Menu" aria-expanded="false"></button>
   <div class="dot" id="dot"></div>
   <img src="icon.svg" alt="" class="hLogo">
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v108</small></h1>
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v109</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button id="healthBtn" class="hbtn ok" title="Verificação">✓ OK</button>
   <button id="muteBtn" class="hbtn" title="Silenciar alarmes sonoros e voz" aria-label="Silenciar"></button>
@@ -1094,6 +1099,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
           <div class="ptzEixo" id="ptzZoom"><small>Zoom</small><div class="grid g2"><button data-v="zoomVel" data-s="-1">Abrir</button><button data-v="zoomVel" data-s="1">Fechar</button></div></div>
           <div class="ptzEixo" id="ptzFoco"><small>Foco</small><div class="grid g2"><button data-v="focoVel" data-s="-1">Mais perto</button><button data-v="focoVel" data-s="1">Mais longe</button></div></div>
           <button id="ptzAf">Auto foco</button>
+          <div class="ptzEixo" id="ptzAfModo" hidden><small>Modo do foco</small><div class="grid g2"><button data-af="autoFocus" aria-pressed="false">Automático</button><button data-af="focoManual" aria-pressed="false">Manual</button></div><button class="wide" id="ptzAf1">Focar uma vez</button></div>
           <div class="knob"><div class="kh"><span>Velocidade</span><b id="vPtzVel">50%</b></div><div class="kr"><input type="range" id="ptzVel" min="5" max="100" step="5" value="50" aria-label="Velocidade do movimento"></div></div>
         </div>
       </div>
@@ -1104,6 +1110,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
       <div class="grid" id="ptzPre"></div>
       <div class="row"><button id="ptzSalvar" aria-pressed="false">Guardar posição</button><span class="hint" id="ptzPreTxt"></span></div>
     </div>
+    <div class="card ajCam" data-g="foco" hidden><h2>Foco automático da câmera</h2><div></div></div>
     <div class="card">
       <h2>Foco</h2>
       <div class="fstop"><button id="fcMinus" class="icobtn" title="Mais perto"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M12 17c-2.5 0-4.5-1.5-5-4 2.5 0 4.5 1.5 5 4zm0 0c2.5 0 4.5-1.5 5-4-2.5 0-4.5 1.5-5 4z" fill="currentColor" opacity=".7"/><circle cx="12" cy="7" r="2" fill="currentColor"/><circle cx="12" cy="3.6" r="1.8" fill="currentColor" opacity=".8"/><circle cx="15.2" cy="6" r="1.8" fill="currentColor" opacity=".8"/><circle cx="14" cy="9.6" r="1.8" fill="currentColor" opacity=".8"/><circle cx="10" cy="9.6" r="1.8" fill="currentColor" opacity=".8"/><circle cx="8.8" cy="6" r="1.8" fill="currentColor" opacity=".8"/></svg></button><div id="vFocus" class="bigval">50%</div><button id="fcPlus" class="icobtn" title="Mais longe"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19l6.5-9 4 5.5 2.5-3.5L22 19z" fill="currentColor" opacity=".85"/><path d="M8.5 10l1.6 2.2-1.6-.8-1.5.8z" fill="#fff" opacity=".7"/><circle cx="18" cy="6" r="2" fill="currentColor" opacity=".7"/></svg></button></div>
@@ -1140,6 +1147,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
       <div class="zbar"><div id="zPos"></div><span id="zMarkA">A</span><span id="zMarkB">B</span></div>
       <p class="hint">Marque A e B com o zoom na posição desejada. A rampa é a parte do movimento usada para acelerar e frear: 0% é velocidade constante, 50% é o mais suave. Só funciona com lentes com zoom eletrônico (servo).</p>
     </div>
+    <div class="card ajCam" data-g="lente" hidden><h2>Lente da câmera</h2><div></div></div>
   </section>
 
   <!-- EXPOSIÇÃO -->
@@ -1167,6 +1175,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
       <div class="grid" id="wbPresets"></div>
       <div class="row"><button id="awbBtn">Auto WB</button></div>
     </div>
+    <div class="card ajCam" data-g="expo" hidden><h2>Exposição da câmera</h2><div></div></div>
   </section>
 
   <!-- FILTRO ND -->
@@ -1209,6 +1218,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
       <div class="knob"><div class="kh"><span>Luma mix</span><b id="vLmix">1,00</b></div><div class="kr"><button class="stp" data-for="lmix" data-d="-1">−</button><input type="range" id="lmix" min="0" max="1" step="0.01" value="1"><button class="stp" data-for="lmix" data-d="1">+</button></div></div>
       <div class="row"><button id="ccReset">Zerar correção de cor</button></div>
     </div>
+    <div class="card ajCam" data-g="cor" hidden><h2>Imagem da câmera</h2><div></div></div>
   </section>
 
   <!-- MONITOR -->

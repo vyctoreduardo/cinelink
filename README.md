@@ -203,7 +203,7 @@ Em **+ Câmera → Outras marcas**. As de rede passam pela ponte (`ponte/marcas`
 | RED (KOMODO, V-RAPTOR) | RCP2, porta 9998 | sim | cor da mesa vira CDL |
 | Sony (FX3, FX30, Alpha) | PTP/IP, porta 15740 | sim | Autenticação de acesso desligada |
 | Canon EOS R | CCAPI, porta 8080 | sim | alguns modelos pedem ativação única por USB |
-| Canon XC (Cinema EOS, CR-N) | HTTP | não | REC pela câmera |
+| Canon XC (PTZ CR-N e CR-X, XF605, Cinema EOS) | HTTP | se gravar em cartão | foco automático ou manual, movimento, posições, exposição e imagem; a câmera lista o que tem |
 | Z CAM E2 | HTTP | sim | |
 | Nikon ZR, Z | PTP/IP | sim | |
 | Lumix | Wi-Fi | sim | sem WB |

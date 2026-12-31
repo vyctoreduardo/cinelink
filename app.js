@@ -252,6 +252,15 @@
     for (let i = 0; !id; i++) if (!tem.has(letraN(i))) id = letraN(i);
     camIds[c.name] = { id, auto: true }; localStorage.setItem('camIds', JSON.stringify(camIds));
   }
+  // Câmera sem letra própria (PTZ, câmeras de rede) segue o número dela na ATEM: ID 29 vira "CAM 29".
+  // Nome escrito à mão em "Organizar" e letra que vem da câmera (A:xxxx) ficam como estão.
+  function nomesPeloId() {
+    const antes = JSON.stringify(camIds), l = listaCams().filter((x) => !['ATEM', 'Remoto', 'Demo'].includes(x.kind) && !x.cam?.state?.recording), idA = (x) => +atem.map[x.name] || 0;
+    const solta = l.filter((x) => camIds[x.name]?.doId && +camIds[x.name].id !== idA(x)); for (const x of solta) delete camIds[x.name];
+    for (const x of l) { const m = camIds[x.name], id = String(idA(x) || ''); if (id && (!m || m.auto) && !nomeDela(x.c) && !usados(x.name).has(id)) camIds[x.name] = { id, doId: true }; }
+    for (const x of solta) if (!camIds[x.name]) garanteId(x.c);
+    if (JSON.stringify(camIds) !== antes) salvaIds();
+  }
   function poeId(c, id) {
     if (c.kind === 'Remoto') { c.label = 'CAM ' + id; c.do('camId', id); } // quem guarda o nome é o aparelho que tem a câmera
     else camIds[c.name] = { id };
@@ -369,7 +378,7 @@
     if (box.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return; // não atrapalha quem está escrevendo
     const est = (x) => (btEstado[x.c.id] || (!x.cam ? 'sem conexão' : x.cam.reconnecting ? 'reconectando…' : x.kind === 'Remoto' ? 'em outro aparelho' : x.kind === 'ATEM' ? (T.atemBus.ready() ? 'pelo cabo' : 'esperando a ATEM') : 'conectada')) + (x.cam?.state?.recording ? ' · gravando' : '');
     const usa = l.filter((x) => x.kind === 'ATEM').map((x) => String(x.c.dest || String(x.c.id).replace('atem', '')));
-    const sig = JSON.stringify([l.map((x) => [x.name, x.kind, idDe(x.c), est(x)]), canaisAtem()]); if (box.dataset.sig === sig) return; box.dataset.sig = sig;
+    const sig = JSON.stringify([l.map((x) => [x.name, x.kind, idDe(x.c), idAtem(x.c), est(x)]), canaisAtem()]); if (box.dataset.sig === sig) return; box.dataset.sig = sig;
     const foco = box.contains(document.activeElement) ? document.activeElement.closest('.orgR')?.dataset.nome : null;
     box.innerHTML = '';
     for (const x of l) {
@@ -388,6 +397,10 @@
         const meu = x.kind === 'ATEM' ? String(x.c.dest || String(x.c.id).replace('atem', '')) : '', cs = canaisAtem(); if (meu && !cs.some(([n]) => n === meu)) cs.push([meu, '']);
         for (const [n, t] of cs) { const o = new Option(`ATEM ${n}${t ? ' · ' + t : ''}`, n); o.disabled = n !== meu && usa.includes(n); s.add(o); }
         s.value = meu || 'bt'; s.onchange = () => { const v = s.value; s.blur(); trocaLigacao(x.c, v).finally(() => { box.dataset.sig = ''; drawOrg(); }); }; tira.before(s);
+        if (x.kind !== 'ATEM') {
+          const li = document.createElement('label'), si = document.createElement('select'); li.className = 'idA'; si.className = 'sel'; li.append('Número na ATEM', si); poeOpcoesId(si, x.c); si.disabled = rec;
+          si.onchange = () => { const v = si.value; si.blur(); setCamId(x.c, v); box.dataset.sig = ''; drawOrg(); }; r.append(li);
+        }
         if (!x.cam && !btEstado[x.c.id]) { const b = document.createElement('button'); b.className = 'vai'; b.textContent = 'Conectar'; b.onclick = () => religa(x.c); r.append(b); }
       }
       box.append(r);
@@ -477,7 +490,7 @@
       await cam.open();
       state.pending = state.pending.filter((p) => p !== opt.entry);
       nomeMudou(cam); if (opt.herda) herda(opt.herda, cam); if (cam.kind !== 'Remoto') garanteId(cam); entraNaOrdem(cam.name);
-      state.cams.push(cam); ordena(); remember(cam); if (cam.kind !== 'Demo' && typeof autoSync === 'function') autoSync(); if (cam.kind !== 'Remoto') setTimeout(shareCams, 300); cam.needRestore = !!camMem[cam.name] && cam.kind !== 'Demo'; if (cam.needRestore && localStorage.getItem('autoRestore') === '1') setTimeout(() => restoreCam(cam), 1500); drawCams(); fillSlate(); publishSoon(); log('✓', cam.name + ' conectada por ' + cam.kind);
+      state.cams.push(cam); ordena(); remember(cam); setTimeout(nomesPeloId, 0); if (cam.kind !== 'Demo' && typeof autoSync === 'function') autoSync(); if (cam.kind !== 'Remoto') setTimeout(shareCams, 300); cam.needRestore = !!camMem[cam.name] && cam.kind !== 'Demo'; if (cam.needRestore && localStorage.getItem('autoRestore') === '1') setTimeout(() => restoreCam(cam), 1500); drawCams(); fillSlate(); publishSoon(); log('✓', cam.name + ' conectada por ' + cam.kind);
       if ($('addDlg').open && !opt.fica) $('addDlg').close();
       return true;
     } catch (e) {
@@ -493,12 +506,12 @@
   function drawCams() { if (drawCams.p) return; drawCams.p = requestAnimationFrame(() => { drawCams.p = 0; drawCamsNow(); }); }
   function drawCamsNow() {
     const bar = $('camBar');
-    const sig = JSON.stringify([state.target === 'all' ? 'all' : state.cams.indexOf(state.target), state.pending.map((p) => [p.name || p.host, camLbl(p), btEstado[p.id]]), state.cams.map((c) => [camLbl(c), c.kind, !!c.state?.recording, !!c.reconnecting, !!c.recConfirming, typeof tallyOf === 'function' ? tallyOf(c) : ''])]);
+    const sig = JSON.stringify([state.target === 'all' ? 'all' : state.cams.indexOf(state.target), state.pending.map((p) => [p.name || p.host, camLbl(p), btEstado[p.id]]), state.cams.map((c) => [camLbl(c), c.kind, idAtem(c), !!c.state?.recording, !!c.reconnecting, !!c.recConfirming, typeof tallyOf === 'function' ? tallyOf(c) : ''])]);
     const rebuild = sig !== bar.dataset.sig;
     if (rebuild) { bar.dataset.sig = sig; bar.innerHTML = ''; drawNdCams(); if (typeof drawAtemMap === 'function') setTimeout(drawAtemMap, 0); }
     if (state.cams.length || !state.pending.some((p) => p.kind === 'Bluetooth')) $('btAuto').hidden = true; // some o aviso quando não há câmera BT esperando
     drawOrg(); window.VMSAchar.desenha();
-    if (rebuild && state.cams.length + state.pending.length > 1) {
+    if (rebuild && state.cams.length + state.pending.length) {
       const chip = (t, f) => { const b = document.createElement('button'); b.className = 'chip'; b.innerHTML = t; b.onclick = f; bar.appendChild(b); };
       if (state.pending.length > 1) chip(`${ICO.sync}Conectar todas <small style="opacity:.7">${state.pending.length}</small>`, conectarTodas);
       chip(`${LISTA}Organizar`, abreOrg);
@@ -522,7 +535,7 @@
     };
     if (state.cams.length > 1) mk(`Todas <small style="opacity:.7">${state.cams.length}</small>`, state.target === 'all', () => selectCam('all'));
     state.cams.forEach((c) => {
-      const b = mk(`${c.recConfirming ? '… ' : c.state?.recording ? '● ' : ''}${c.reconnecting ? '↻ ' : ''}${camLbl(c)} <small style="opacity:.6">${c.kind}</small><span class="x">✕</span>`, state.target === c || state.cams.length === 1, (e) => {
+      const b = mk(`${c.recConfirming ? '… ' : c.state?.recording ? '● ' : ''}${c.reconnecting ? '↻ ' : ''}${camLbl(c)} <small style="opacity:.6">${idAtem(c) && idAtem(c) !== idDe(c) ? `ID ${idAtem(c)} · ` : ''}${c.kind}</small><span class="x">✕</span>`, state.target === c || state.cams.length === 1, (e) => {
         if (e.target.classList.contains('x')) { if (confirm('Desconectar ' + c.name + '?')) { forget(c); c.close(); } } else selectCam(c);
       }, c);
     });
@@ -751,6 +764,7 @@
     return 'CAM ' + String.fromCharCode(65 + (i >= 0 ? i : 0));
   }
   // Para a voz: "CAM C" vira "Câmera C"
+  const idAtem = (c) => (c.kind === 'ATEM' ? String(c.dest || String(c.id).replace('atem', '')) : String(atem.map[c.name] || ''));
   const camSay = (c) => camLbl(c).replace(/^c[aâ]m(era)?\s*/i, 'Câmera ');
   function watchRec(c, t0) {
     c.alarm = ''; c.alarmRepeat = false; c.recFail = false; if (!podeRec(c)) return; c.recPress = t0; if (c.kind === 'ATEM' || c.kind === 'Remoto') return;
@@ -1535,11 +1549,14 @@
   }
   function setCamId(c, id) {
     const outro = id ? Object.keys(atem.map).find((n) => n !== c.name && +atem.map[n] === +id) : null;
-    if (outro) atem.map[outro] = '';
+    // o ID já era de outra câmera da lista: as duas trocam de número
+    const velho = String(c.kind !== 'ATEM' && atem.map[c.name] || ''), troca = velho && outro && listaCams().some((x) => x.name === outro && x.kind !== 'ATEM') ? velho : '';
+    if (outro) atem.map[outro] = troca;
     atem.map[c.name] = String(id || '');
     if (id && atem.seg[c.name] == null) atem.seg[c.name] = true;
-    saveIds([...(outro ? [outro] : []), c.name]);
-    toast(!id ? `${camLbl(c)} ficou sem ID` : `ID ${id} agora é da ${camLbl(c)}` + (outro ? ` (era da ${camLbl({ name: outro })})` : ''));
+    const lblOutro = outro ? camLbl(listaCams().find((x) => x.name === outro)?.c || { name: outro }) : '';
+    saveIds([...(outro ? [outro] : []), c.name]); nomesPeloId();
+    toast(!id ? `${camLbl(c)} ficou sem ID` : `ID ${id} agora é da ${camLbl(c)}` + (troca ? `. A outra ficou com o ID ${troca}` : outro ? ` (era da ${lblOutro})` : ''));
   }
   function onIds(d) {
     const br = d.ids || {}, faltam = {};
@@ -1550,7 +1567,7 @@
     for (const n of Object.keys(atem.map)) if (+atem.map[n] && !br[n] && !/^Demo \d+$/.test(n)) faltam[n] = { id: +atem.map[n], seguir: !!atem.seg[n] };
     localStorage.setItem('atemMap', JSON.stringify(atem.map)); localStorage.setItem('atemSeg', JSON.stringify(atem.seg));
     if (Object.keys(faltam).length) bridgeSend({ type: 'ids', ids: faltam, novos: true });
-    drawAtemMap(); drawCams();
+    nomesPeloId(); drawAtemMap(); drawCams();
   }
   // Mesa de cor: aplica na câmera daquele ID o que alguém mexeu na mesa (ou no ATEM Software Control)
   const MESA_NOME = { focus: 'foco', fstop: 'íris', iris: 'íris', zoom: 'zoom', iso: 'ISO', gainDb: 'ganho', wb: 'WB', shutterAngle: 'obturador', shutterSpeed: 'obturador', sharpening: 'nitidez', nd: 'ND', lift: 'preto (lift)', gamma: 'gama', gain: 'branco (gain)', offset: 'offset', contrast: 'contraste', hueSat: 'saturação e matiz', lumaMix: 'mistura de luma' };
@@ -1583,6 +1600,17 @@
     });
   }
   setInterval(drawMesa, 5000);
+  function poeOpcoesId(sel, c) {
+    const inputs = atem.data?.inputs || {}, meu = idAtem(c), l = listaCams().filter((x) => x.c !== c), fixos = l.filter((x) => x.kind === 'ATEM').map((x) => idAtem(x.c));
+    // sempre de 1 a 40 (a maior ATEM tem 40 entradas), mais o que a ATEM informar: dá para escolher o ID antes de ela conectar
+    const ids = new Set([...Array.from({ length: 40 }, (_, i) => String(i + 1)), ...Object.keys(inputs), ...(meu ? [meu] : [])]);
+    sel.add(new Option('Sem ID', ''));
+    for (const id of ids) {
+      const dono = l.find((x) => idAtem(x.c) === id);
+      const o = new Option(`ID ${id}${inputs[id] ? ' · ' + inputs[id] : ''}${dono ? ` (em uso: ${camLbl(dono.c)})` : ''}`, id); o.disabled = fixos.includes(id); sel.add(o);
+    }
+    sel.value = meu; sel.disabled = c.kind === 'ATEM'; return meu;
+  }
   function drawAtemMap() {
     const box = $('atemMap'), inputs = atem.data?.inputs || {};
     // só refaz quando algo muda, para não fechar a lista enquanto a pessoa escolhe
@@ -1590,21 +1618,12 @@
     if (box.dataset.sig === sig) return; box.dataset.sig = sig;
     if (!state.cams.length) { box.innerHTML = '<p class="hint">Conecte uma câmera para escolher o ID dela.</p>'; return; }
     box.innerHTML = '';
-    // sempre de 1 a 40 (a maior ATEM tem 40 entradas), mais o que a ATEM informar: dá para escolher o ID antes de ela conectar
-    const ids = [...new Set([...Array.from({ length: 40 }, (_, i) => String(i + 1)), ...Object.keys(inputs)])];
     state.cams.forEach((c) => {
       const cx = document.createElement('div'); cx.className = 'idCam'; box.appendChild(cx);
       const row = document.createElement('div'); row.className = 'row';
       const lab = document.createElement('span'); lab.className = 'idNome'; const b = document.createElement('b'), sm = document.createElement('small'); b.textContent = camLbl(c); sm.textContent = c.name === camLbl(c) ? c.kind : c.name; lab.append(b, sm);
       const sel = document.createElement('select'); sel.className = 'sel'; sel.setAttribute('aria-label', 'ID de ' + c.name);
-      const meu = c.kind === 'ATEM' ? String(c.dest) : atem.map[c.name] || '';
-      const fixos = state.cams.filter((x) => x !== c && x.kind === 'ATEM').map((x) => String(x.dest));
-      sel.add(new Option('Sem ID', ''));
-      for (const id of meu && !ids.includes(meu) ? [...ids, meu] : ids) {
-        const dono = Object.keys(atem.map).find((n) => n !== c.name && atem.map[n] === id);
-        const o = new Option(`ID ${id}${inputs[id] ? ' · ' + inputs[id] : ''}${dono ? ` (em uso: ${camLbl({ name: dono })})` : ''}`, id); o.disabled = fixos.includes(id); sel.add(o);
-      }
-      sel.value = meu; sel.disabled = c.kind === 'ATEM';
+      const meu = poeOpcoesId(sel, c);
       sel.onchange = () => setCamId(c, sel.value);
       row.append(lab, sel);
       if (c.kind !== 'ATEM' && c.kind !== 'Remoto') {

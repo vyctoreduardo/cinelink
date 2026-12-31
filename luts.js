@@ -83,6 +83,9 @@
       $('lutArq').onchange = async () => { const l = [...$('lutArq').files]; $('lutArq').value = ''; for (const f of l) { const nome = semCube(f.name); if (est?.arquivos.includes(nome) && !confirm(`Já existe uma LUT "${nome}" na ponte. Trocar?`)) continue; await manda('guardar', { nome, texto: await f.text() }); } };
       desenha(true);
     },
+    temCaixa: (host) => !!est?.caixas.some((c) => c.host === host),
+    // vindo da lista de achados: com senha, deixa o IP pronto e pede só o acesso
+    async adicionar(host) { const r = await pedir('adicionar', { host }); if (r.ok) toast(r.msg); else { $('lutIp').value = host; toast(r.msg, true); if (/senha/.test(r.msg)) { document.querySelector('#tabs [data-t="luts"]').click(); $('lutUser').focus(); } } },
     receber(d) { if (d.type === 'lutOk') { const p = pedidos.get(d.rid); pedidos.delete(d.rid); p?.(d); } else if (d.type === 'luts') { est = d; desenha(); } },
     caiu() { est = null; for (const [, p] of pedidos) p({ ok: false, msg: 'ponte desconectada' }); pedidos.clear(); desenha(); },
   };

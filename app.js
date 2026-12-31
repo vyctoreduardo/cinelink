@@ -1646,6 +1646,24 @@
     });
     drawMesa();
   }
+  // Celulares servindo de tally nas câmeras: quem escolhe a câmera de cada um é o computador
+  let tallyL = [];
+  function drawTallys() {
+    const box = $('tallyL'), inputs = atem.data?.inputs || {}, sig = JSON.stringify([tallyL, inputs]);
+    if (box.dataset.sig === sig || box.contains(document.activeElement) && document.activeElement.matches('input')) return; box.dataset.sig = sig;
+    box.replaceChildren(...tallyL.map((t) => {
+      const manda = (o) => bridgeSend({ id: t.id, ...o }), r = document.createElement('div'); r.className = 'tlR';
+      const dot = document.createElement('span'); dot.className = 'dot' + (t.on ? ' on' : '');
+      const nm = document.createElement('input'); nm.className = 'txt'; nm.value = t.nome; nm.maxLength = 40; nm.setAttribute('aria-label', 'Nome do aparelho');
+      nm.onchange = () => { if (nm.value.trim()) manda({ type: 'tallySet', nome: nm.value.trim() }); }; nm.onkeydown = (e) => { if (e.key === 'Enter') nm.blur(); }; nm.onblur = () => setTimeout(drawTallys, 0);
+      const s = document.createElement('select'); s.className = 'sel'; s.setAttribute('aria-label', 'Câmera de ' + t.nome); s.add(new Option('Sem câmera', '0'));
+      for (const id of new Set([...Array.from({ length: 40 }, (_, i) => i + 1), ...Object.keys(inputs).map(Number), ...(t.cam ? [t.cam] : [])])) s.add(new Option(`Câmera ${id}${inputs[id] ? ' · ' + inputs[id] : ''}`, id));
+      s.value = t.cam; s.onchange = () => manda({ type: 'tallySet', cam: +s.value });
+      const ac = document.createElement('div'), h = document.createElement('span'), b = document.createElement('button'); ac.className = 'ac'; h.className = 'hint'; h.textContent = t.on ? 'Ligado' : 'Desligado ou sem rede';
+      b.textContent = t.on ? 'Identificar' : 'Remover'; b.onclick = () => manda({ type: t.on ? 'tallyPisca' : 'tallyDel' });
+      ac.append(h, b); r.append(dot, nm, s, ac); return r;
+    }));
+  }
   let lastTally = {};
   function onAtem(d) {
     atem.data = d;
@@ -1653,7 +1671,7 @@
     $('atemStatus').textContent = d.connected ? `${d.model || 'ATEM'} conectada (${d.atemIp}) · PGM ${d.program.join(', ') || '—'} · PVW ${d.preview.join(', ') || '—'}`
       : d.atemIp ? `ligado à ponte, procurando ATEM em ${d.atemIp}…` : 'ligado à ponte. Para usar a ATEM, informe o IP dela';
     if (d.atemIp && !$('atemIp').value) $('atemIp').value = d.atemIp;
-    drawAtemAdd(); drawAtemMap();
+    drawAtemAdd(); drawAtemMap(); drawTallys();
     // avisa quando uma câmera entra no ar
     for (const c of state.cams) { const t = tallyOf(c); if (t === 'pgm' && lastTally[c.name] !== 'pgm') { log('●', c.name + ' no ar'); navigator.vibrate?.(80); } lastTally[c.name] = t; }
     publishSoon();
@@ -1680,10 +1698,11 @@
     atem.ws = ws;
     ws.onopen = () => { window.VMSAchar.entrou(); T.marcaBus.voltou(); shareCams(); bridgeSend({ type: 'ctxAsk' }); publishSoon(0); if (localStorage.getItem('gsKeyUser') === '1') setTimeout(() => bridgeSend({ type: 'ctx', sheetUrl: localStorage.getItem('sheetUrl') || '', gsKey: localStorage.getItem('gsKey') || '' }), 1500); };
     $('atemStatus').textContent = 'conectando à ponte…';
-    ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (/^lut/.test(d.type)) { window.VMSLuts.receber(d); window.VMSAchar.desenha(); return; } if (d.type === 'achados') { window.VMSAchar.receber(d); return; } if (/^marca/.test(d.type)) { T.marcaBus.receber(d); return; } if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') { T.atemBus.deliver(d); onMesa(d); } if (d.type === 'ids') onIds(d); if (d.type === 'remote') onRemoteList(d.cams || []); if (d.type === 'rupd') { const c = state.cams.find((x) => x.kind === 'Remoto' && x.rid === d.id); if (c) c.onUpdate(d.k, d.v); } if (d.type === 'rcmd') onRemoteCmd(d); if (d.type === 'companion') onCompanion(d); if (d.type === 'ctx') applyCtx(d); if (d.type === 'aviso') onAviso(d); if (/^marks?$|^markUpd$|^markDel$/.test(d.type)) onMarkMsg(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };
-    ws.onclose = () => { if (atem.ws !== ws) return; T.marcaBus.caiu(); window.VMSLuts.caiu(); window.VMSAchar.caiu(); onRemoteList([]); atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
+    ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (/^lut/.test(d.type)) { window.VMSLuts.receber(d); window.VMSAchar.desenha(); return; } if (d.type === 'achados') { window.VMSAchar.receber(d); return; } if (/^marca/.test(d.type)) { T.marcaBus.receber(d); return; } if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') { T.atemBus.deliver(d); onMesa(d); } if (d.type === 'ids') onIds(d); if (d.type === 'tallys') { tallyL = d.l; drawTallys(); } if (d.type === 'remote') onRemoteList(d.cams || []); if (d.type === 'rupd') { const c = state.cams.find((x) => x.kind === 'Remoto' && x.rid === d.id); if (c) c.onUpdate(d.k, d.v); } if (d.type === 'rcmd') onRemoteCmd(d); if (d.type === 'companion') onCompanion(d); if (d.type === 'ctx') applyCtx(d); if (d.type === 'aviso') onAviso(d); if (/^marks?$|^markUpd$|^markDel$/.test(d.type)) onMarkMsg(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };
+    ws.onclose = () => { if (atem.ws !== ws) return; T.marcaBus.caiu(); window.VMSLuts.caiu(); window.VMSAchar.caiu(); onRemoteList([]); tallyL = []; drawTallys(); atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
   }
   $('bridgeBtn').onclick = connectBridge;
+  $('tallyBtn').onclick = () => { if (window.AndroidSys?.tally) window.AndroidSys.tally(); else window.open('tally.html', '_blank'); };
   // Ligação pela internet
   {
     const N = window.VMSInternet;

@@ -881,6 +881,8 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   .achBt{display:flex;gap:8px;margin-left:auto} .achIco{width:24px;height:24px;flex:none} .achIco svg{width:100%;height:100%;display:block} .achLin button{min-height:44px;padding:8px 16px}
 </style>
 <style id="v98Css">
+  /* celulares presos nas câmeras como luz de tally */
+  .tlR{display:grid;grid-template-columns:auto 1fr minmax(0,1fr);gap:8px 10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)} .tlR input,.tlR select{min-width:0;width:100%;margin:0} .tlR .ac{grid-column:2/-1;display:flex;gap:10px;align-items:center;justify-content:space-between}
   /* ID de cada câmera (tally e mesa de cor) */
   .idCam { border: 1px solid color-mix(in srgb, currentColor 14%, transparent); border-radius: 20px; padding: 12px 14px; margin-top: 10px; display: grid; gap: 8px; }
   .idCam .row { margin: 0; } .idCam > .row:first-child { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; }
@@ -1577,6 +1579,12 @@ function gravar(d) {
       <div class="row"><label>Ponte</label><input id="bridgeIn" class="txt" placeholder="192.168.0.10" autocapitalize="off" autocorrect="off"><button id="bridgeBtn">Conectar</button></div>
       <div class="row"><label>IP da ATEM</label><input id="atemIp" class="txt" placeholder="192.168.10.240"><button id="atemBtn">Usar</button></div>
       <div class="row"><span class="dot" id="atemDot"></span><span id="atemStatus" class="hint">ponte desconectada</span></div>
+    </div>
+    <div class="card">
+      <h2>Tally nas câmeras</h2>
+      <p class="hint">A tela inteira fica vermelha quando a câmera está no ar e verde no preview. Prenda o celular na câmera e escolha aqui, pelo computador, qual câmera cada um mostra. No Galaxy Z Flip funciona também com ele fechado, na tela de fora. Outros aparelhos abrem <code>/tally.html</code> no endereço da ponte.</p>
+      <div id="tallyL"></div>
+      <div class="row"><button class="pri" id="tallyBtn">Usar este aparelho como tally</button></div>
     </div>
     <div class="card">
       <h2>Aparelhos na rede</h2>

@@ -8,7 +8,7 @@
     red: { nome: 'RED', ex: '192.168.0.20', dica: 'KOMODO, KOMODO-X, V-RAPTOR. Na câmera, ligue o Wi-Fi ou a rede e o controle externo (RCP2).' },
     sony: { nome: 'Sony', ex: '192.168.0.20', dica: 'FX3, FX30, FX2, a7 IV, a7S III, a1… Na câmera, ligue Controle pelo PC (PC Remote) por Wi-Fi ou LAN e desligue a Autenticação de acesso.' },
     canon: { nome: 'Canon', ex: '192.168.0.20:8080', senha: true, dica: 'EOS R1, R5, R5 II, R6, R6 II, R6 III, R8, R50 V… Usa a CCAPI. Em parte dos modelos a Canon pede uma ativação única por USB.' },
-    canonxc: { nome: 'Canon XC', ex: '192.168.0.20', senha: true, dica: 'Cinema EOS (C50, C80, C300 III, C400, C500 II) e PTZ CR-N. Ligue o protocolo XC na câmera. O REC fica na câmera.' },
+    canonxc: { nome: 'Canon XC', ex: '192.168.0.20', senha: true, dica: 'PTZ CR-N e CR-X, XF605 e Cinema EOS (C50, C80, C300 III, C400, C500 II). Ligue o protocolo XC na câmera. O REC aparece só nas que gravam em cartão.' },
     zcam: { nome: 'Z CAM', ex: '10.98.32.1', dica: 'Linha E2 e E2-F. Na câmera, ligue a rede ou o Wi-Fi.' },
     nikon: { nome: 'Nikon', ex: '192.168.0.20', dica: 'ZR, Z6III, Z8, Z9. Na câmera, use Conectar ao PC e aceite o pareamento.' },
     lumix: { nome: 'Lumix', ex: '192.168.54.1', dica: 'S5, S5 II, GH5, GH6, GH7. Na câmera: Wi-Fi, Nova conexão, Controle remoto. Aceite VMSLink na tela dela.' },

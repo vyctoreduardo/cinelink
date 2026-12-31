@@ -1,8 +1,8 @@
 # VMSLink no Orange Pi Zero 3 (teste)
 
-O Orange Pi vira um controle do Mac: empresta o Wi-Fi e o Bluetooth dele, e só faz o que a tela aberta no Mac manda. Ligado na tomada sem a tela aberta, não procura, não conecta e não segura câmera nenhuma.
+O Orange Pi vira um controle do Mac: empresta o Wi-Fi e o Bluetooth dele, e só faz o que a tela aberta no Mac manda. Ligado sem a tela aberta, ele só volta para o Wi-Fi escolhido; não procura, não conecta e não segura câmera nenhuma.
 
-Este é o primeiro teste: cabo USB no Mac, tela para escolher o Wi-Fi e uma câmera Blackmagic por Bluetooth. Só foi testado com aparelhos simulados.
+A versão 0.1.0 funcionou numa placa de verdade, com uma URSA Mini. O controle pela rede, o ganho em dB e a atualização pela tela (0.2.0) só foram testados com aparelhos simulados.
 
 ## O que precisa
 
@@ -17,9 +17,20 @@ Este é o primeiro teste: cabo USB no Mac, tela para escolher o Wi-Fi e uma câm
 3. Espere uns 2 minutos na primeira vez e abra **http://10.55.0.1** no Chrome. Se o Mac perguntar se o Chrome pode achar aparelhos na rede local, permita.
 4. **Wi-Fi:** toque em Procurar redes, escolha uma e digite a senha.
 5. **Câmera:** ligue o Bluetooth nela (Setup) e solte ela de qualquer outro aparelho. Na tela, toque em Procurar câmera, escolha e digite os 6 números que ela mostra.
-6. Mude o ISO e veja se muda na câmera.
+6. Mude o ISO (ou o ganho em dB, na URSA) e veja se muda na câmera. Se a tela mostrar o errado, toque em Trocar, logo abaixo.
 
-A placa não volta sozinha para o Wi-Fi nem para a câmera depois de desligada: um toque na tela conecta de novo.
+## Controlar pela rede, sem o cabo USB
+
+1. Com a placa no USB e já no Wi-Fi (ou com o cabo de rede ligado), toque em **Liberar pela rede**.
+2. Toque em **Abrir pela rede** e salve a página que abrir (`http://vmslink.local`) nos favoritos.
+3. Deixe a placa perto da câmera, numa fonte USB-C de 5 V e 3 A. Ela volta sozinha para o Wi-Fi.
+4. No Mac, na mesma rede, abra o favorito. Uma câmera já usada conecta com um toque, sem código.
+
+Só comanda quem tem a chave, que fica salva no Mac. Bloquear e liberar de novo, pelo USB, troca a chave. O Wi-Fi e a chave passam pela rede sem criptografia própria: use só em rede com senha. Com mais de uma placa na mesma rede, use o endereço de cada uma em vez de `vmslink.local`.
+
+## Atualizar
+
+Toque em **Atualizar a placa** e escolha o arquivo `vmslink-placa-X.Y.Z.json`. Se a versão nova não abrir, a placa volta para a anterior. Para gerar o arquivo: `node orangepi/pacote.js`.
 
 ## Se não funcionar
 
@@ -32,6 +43,7 @@ O diagnóstico não tem senhas, mas mostra nomes de redes e endereços dos apare
 
 - `placa.js` serve a tela e repassa os pedidos; `bluez.js` fala com o Bluetooth do Linux e `wifi.js` com o NetworkManager.
 - `tela.html` e `tela.js` rodam no Mac e usam os mesmos `protocol.js`, `transports.js` e `ble-android.js` do VMSLink.
-- A tela só responde no cabo USB. A placa não tem SSH nem senha padrão.
+- A tela só responde no cabo USB até a pessoa liberar a rede. A placa não tem SSH nem senha padrão.
+- `sistema/instala.sh` ajusta o Linux da placa e roda de novo a cada versão; `sistema/liga.sh` volta à anterior se a nova falhar.
 - `sistema/imagem.sh` monta o cartão a partir do Armbian oficial. O GitHub Actions roda isso em "Cartão do Orange Pi".
 - Teste: `cd orangepi && npm install && node teste/placa.js` (precisa de `dbus-daemon` e Playwright).

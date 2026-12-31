@@ -21,10 +21,11 @@ button:hover{background:var(--blkOn)}button:active{transform:scale(.97)}button:d
 .ls{display:grid;gap:8px}.it{display:flex;align-items:center;gap:13px;width:100%;padding:12px 14px;border-radius:20px;background:var(--blk);text-align:left;font-size:15px}.it b{display:block;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.it>span{flex:1;min-width:0}.it small{font-weight:500;font-size:12.5px;color:var(--mut)}.it.on:disabled{opacity:1}.it.on{box-shadow:inset 0 0 0 1.5px var(--acc)}
 svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}.vaz{padding:26px 16px;text-align:center;color:var(--mut);font-size:14px}
 .fim{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.fim .mut{margin-left:auto;align-self:center}
+.rd{margin-top:18px;padding:18px;border-radius:26px;background:var(--blk)}.rd .fim{margin:14px 0 0}.rd a{color:inherit}#rdIp:not(:empty){margin-top:12px}
 .erro{margin-top:14px;padding:13px 16px;border-radius:18px;background:color-mix(in srgb,var(--rec) 15%,transparent);font-size:14px;overflow-wrap:anywhere}
 .tc{padding:20px;border-radius:26px;background:var(--blk);transition:background .25s;margin-bottom:14px}.tc.rec{background:var(--rec);color:#fff}.tc.rec .mut{color:#fff}.tc output{display:block;font-size:clamp(34px,5vw,50px);font-weight:700;letter-spacing:-.035em;line-height:1.1;font-variant-numeric:tabular-nums}.tc div{display:flex;justify-content:space-between;gap:10px}
 .aj{display:grid;grid-template-columns:1fr 1fr;gap:10px}.aj>div{display:flex;align-items:center;gap:6px;padding:10px;border-radius:24px;background:var(--blk)}.aj span{flex:1;text-align:center;font-size:12px;color:var(--mut);white-space:nowrap}.aj b{display:block;font-size:17px;color:var(--fg);font-variant-numeric:tabular-nums}.aj button{width:40px;height:40px;padding:0;display:grid;place-items:center}
-.gv{display:flex;gap:10px;margin-top:14px}.gv button{flex:1;padding:15px}#rec{background:var(--rec);color:#fff}
+.lk{padding:10px 6px 0;background:none!important;color:var(--mut);font-size:12.5px;font-weight:600}.lk:hover{color:var(--fg)}.gv{display:flex;gap:10px;margin-top:14px}.gv button{flex:1;padding:15px}#rec{background:var(--rec);color:#fff}
 dialog{border:0;padding:26px;width:min(92vw,400px);border-radius:32px;background:var(--gloss);color:var(--fg);box-shadow:var(--glossHi),0 30px 80px rgba(0,0,0,.5)}dialog:not(.blePick)::backdrop{background:rgba(0,0,0,.6)}dialog p{margin:8px 0 18px}
 dialog input{width:100%;padding:15px 18px;border:0;border-radius:20px;background:var(--blkHi);font-size:17px}#cod input{text-align:center;font-size:30px;font-weight:800;letter-spacing:.28em;padding-left:calc(18px + .28em)}dialog .fim button{flex:1}
 @media(max-width:800px){main{padding:22px 14px}.gr{grid-template-columns:1fr}.lig{padding:10px 13px}}
@@ -37,14 +38,16 @@ dialog input{width:100%;padding:15px 18px;border:0;border-radius:20px;background
 <div class="gr">
 <section aria-labelledby="hw"><div class="tp"><div><h2 id="hw">Wi-Fi</h2><p class="mut" id="wSt">Nenhuma rede</p></div><button id="wBusca">Procurar redes</button></div>
 <div class="ls" id="wLs"><div class="vaz">Toque em Procurar redes para ver as que a placa alcança.</div></div><p class="erro" id="wErro" role="alert" hidden></p>
-<div class="fim"><button id="wSai" hidden>Desconectar</button></div></section>
+<div class="fim"><button id="wSai" hidden>Sair do Wi-Fi</button></div>
+<div class="rd" id="rd" hidden><b id="rdT"></b><p class="mut" id="rdP"></p><div class="fim"><button class="pri" id="rdAbre">Abrir pela rede</button><button id="rdMuda"></button></div><p class="mut" id="rdIp"></p></div></section>
 <section aria-labelledby="hc"><div class="tp"><div><h2 id="hc">Câmera</h2><p class="mut" id="cSt">Nenhuma conectada</p></div><button class="pri" id="cBusca">Procurar câmera</button><button id="cSai" hidden>Desconectar</button></div>
 <div id="cVaz"><div class="ls" id="cLs"></div><p class="vaz" id="cDica">Na câmera, ligue o Bluetooth em Setup. Deixe a placa a poucos metros dela.</p></div>
 <div id="cam" hidden><div class="tc" id="tc"><div class="mut"><span id="tcSt">Parada</span><span id="bat"></span></div><output id="tcv">--:--:--:--</output></div>
-<div class="aj" id="aj"></div><div class="gv"><button id="af">Foco automático</button><button id="rec">Gravar</button></div></div>
+<div class="aj" id="aj"></div><button class="lk" id="troca"></button><div class="gv"><button id="af">Foco automático</button><button id="rec">Gravar</button></div></div>
 <p class="erro" id="cErro" role="alert" hidden></p></section>
 </div>
-<div class="fim"><button id="dg">Salvar diagnóstico</button><button id="rei">Reiniciar a placa</button><button id="apa">Desligar a placa</button><span class="mut">Ao fechar esta tela, a placa solta a câmera.</span></div>
+<div class="fim"><button id="dg">Salvar diagnóstico</button><button id="rei">Reiniciar a placa</button><button id="apa">Desligar a placa</button><button id="atu">Atualizar a placa</button><input type="file" id="arq" accept=".json" hidden><span class="mut">Ao fechar esta tela, a placa solta a câmera.</span></div>
+<p class="erro" id="gErro" role="alert" hidden></p>
 </main>
 <dialog id="sen"><form method="dialog"><h2 id="senT"></h2><p class="mut">Digite a senha desta rede.</p><input id="senV" type="password" aria-label="Senha do Wi-Fi" autocomplete="off" minlength="8" maxlength="63" required><div class="fim"><button type="button" data-x>Cancelar</button><button class="pri">Conectar</button></div></form></dialog>
 <dialog id="cod"><form method="dialog"><h2>Código da câmera</h2><p class="mut" id="codP"></p><input id="codV" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" aria-label="Código de 6 números" autocomplete="off" required><div class="fim"><button type="button" data-x>Cancelar</button><button class="pri">Confirmar</button></div></form></dialog>

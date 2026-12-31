@@ -7,10 +7,11 @@ const ate = async (f, m) => { for (let i = 0; i < 60; i++) { if (await f()) retu
 (async () => {
   fs.writeFileSync(path.join(dir, 'bus.conf'), `<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd"><busconfig><type>session</type><listen>unix:path=${dir}/bus</listen><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>`);
   fs.writeFileSync(nm, '{"on":"","salvas":[]}'); fs.mkdirSync(dir + '/bin'); fs.symlinkSync(path.join(__dirname, 'nmcli-falso.js'), dir + '/bin/nmcli');
-  const env = { DBUS_SYSTEM_BUS_ADDRESS: `unix:path=${dir}/bus`, NMCLI_FALSO: nm, PATH: `${dir}/bin:${process.env.PATH}`, VMSLINK_IP: '127.0.0.1', PORT: '9955' };
+  const pasta = dir + '/vmslink'; execFileSync(process.execPath, [path.join(__dirname, '..', 'pacote.js'), '--pasta', pasta]); fs.cpSync(path.join(__dirname, '..', 'node_modules'), pasta + '/node_modules', { recursive: true });
+  const env = { VMSLINK_DADOS: dir + '/dados', DBUS_SYSTEM_BUS_ADDRESS: `unix:path=${dir}/bus`, NMCLI_FALSO: nm, PATH: `${dir}/bin:${process.env.PATH}`, VMSLINK_IP: '127.0.0.1', PORT: '9955' };
   abre('dbus-daemon', ['--config-file=' + dir + '/bus.conf', '--nofork']); await ate(() => fs.existsSync(dir + '/bus'), 'D-Bus');
   const cam = abre(process.execPath, [path.join(__dirname, 'bluez-falso.js')], env); await ate(() => cam.tudo.includes('pronto'), 'BlueZ falso ' + cam.tudo);
-  const placa = abre(process.execPath, [path.join(__dirname, '..', 'placa.js')], env); await ate(() => placa.tudo.includes('http://'), 'placa ' + placa.tudo);
+  let placa; const liga = async () => { placa = abre(process.execPath, [pasta + '/placa.js'], env); await ate(() => placa.tudo.includes('http://'), 'placa ' + placa.tudo); }; await liga();
   await espera(800); assert(!cam.tudo.includes('chamou'), 'sem o Mac, a placa não mexe no Bluetooth');
 
   // quem não é a tela do Mac fica de fora
@@ -26,7 +27,7 @@ const ate = async (f, m) => { for (let i = 0; i < 60; i++) { if (await f()) retu
   await pg.click('#wBusca'); await tem('Igreja: Produção'); assert.equal(await pg.locator('#wLs .it').count(), 2, 'rede repetida e rede sem nome não aparecem');
   const entra = async (s) => { await pg.locator('#wLs .it').first().click(); await pg.fill('#senV', s); await pg.click('#sen .pri'); };
   await entra('errada12'); await tem('a senha não foi aceita'); assert.equal(JSON.parse(fs.readFileSync(nm)).salvas.length, 0);
-  await entra('camera123'); await tem('Igreja: Produção, endereço 192.168.10.77'); assert.equal(JSON.parse(fs.readFileSync(nm)).salvas[0].auto, 'no'); assert(!placa.tudo.includes('camera123'), 'senha não vai para o registro');
+  await entra('camera123'); await tem('Igreja: Produção, endereço 192.168.10.77'); assert.equal(JSON.parse(fs.readFileSync(nm)).salvas[0].auto, 'yes'); assert(!placa.tudo.includes('camera123'), 'senha não vai para o registro');
 
   // câmera: código errado, depois o certo
   const acha = async (n) => { await pg.click('#cBusca'); await pg.locator('.blePick .it', { hasText: 'Câmera A' }).click(); await pg.locator('#cod[open]').waitFor(); if (n === '123456') await foto('2-codigo'); await pg.fill('#codV', n); await pg.click('#cod .pri'); };
@@ -46,5 +47,28 @@ const ate = async (f, m) => { for (let i = 0; i < 60; i++) { if (await f()) retu
   assert(await p2.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'cabe na tela estreita');
   const p3 = await nav.newPage(); await p3.goto('http://127.0.0.1:9955/'); await p2.getByText('Aberta em outra janela').waitFor(); await p3.getByText('Já usada nesta placa').waitFor(); assert(await p3.locator('#cam').isHidden());
   await p3.getByText('Esquecer', { exact: true }).click(); await p3.click('#cfmS'); await ate(() => cam.tudo.includes('Adapter1.RemoveDevice'), 'esquecer'); await ate(async () => (await p3.locator('#cLs .it').count()) === 0, 'sumir da lista');
+
+  // pela rede (aqui, 127.0.0.2): fechada até liberar pelo cabo; sem a chave certa não comanda nem tira quem está no comando
+  assert.equal(await new Promise((ok) => http.get({ host: '127.0.0.2', port: 9955, path: '/' }, (r) => ok(r.statusCode))), 403, 'rede fechada de fábrica');
+  await p3.click('#rdMuda'); await p3.getByText('Controle pela rede liberado').waitFor(); const chave = JSON.parse(fs.readFileSync(dir + '/dados/rede.json')).chave; assert.equal(chave.length, 48);
+  if (fotos) { await p3.setViewportSize({ width: 1180, height: 900 }); await p3.screenshot({ path: path.join(fotos, '4-rede.png') }); }
+  const pr = await nav.newPage(); pr.on('pageerror', (e) => erros.push(e.message)); await pr.goto('http://127.0.0.2:9955/'); await pr.getByText('Este Mac não está liberado').waitFor(); assert(await p3.getByText('Ligada ao Mac pelo USB').isVisible(), 'quem não tem a chave não derruba a tela');
+  await pr.goto('about:blank'); await pr.goto('http://127.0.0.2:9955/#chave=' + chave); await pr.getByText('Ligada ao Mac pela rede').waitFor(); assert.equal(new URL(pr.url()).hash, '', 'a chave sai do endereço'); assert(await pr.locator('#rd').isHidden());
+  const cru = new WebSocket('ws://127.0.0.2:9955/mac', { origin: 'http://127.0.0.2:9955' }); const m1 = new Promise((ok) => cru.on('message', (d) => { const m = JSON.parse(d); if (m.ev === 'chave') cru.send('{"id":1,"fn":"info","a":[]}'); else ok(m); })); assert.equal((await m1).ev, 'negado');
+
+  // URSA em dB pela rede: a tela segue o ganho que a câmera informa; caiu a ligação, a câmera volta sem código
+  cam.kill('SIGUSR1'); await espera(100); await pr.click('#cBusca'); await pr.locator('.blePick .it', { hasText: 'Câmera A' }).click(); await pr.fill('#codV', '123456'); await pr.click('#cod .pri'); await pr.getByText('URSA Mini Pro').waitFor();
+  await ate(async () => (await pr.textContent('#v-gainDb')) === '0 dB', 'ganho'); assert(await pr.locator('#v-iso').isHidden()); await pr.getByLabel('Aumentar Ganho').click(); await ate(() => cam.tudo.includes('câmera recebeu 1.13 2'), 'ganho na câmera'); if (fotos) await pr.screenshot({ path: path.join(fotos, '5-ganho.png') });
+  await pr.click('#troca'); assert(await pr.locator('#v-iso').isVisible());
+
+  // atualização: pacote ruim é recusado; o bom troca a versão, e a tela volta sozinha à câmera
+  const pac = JSON.parse(fs.readFileSync(execFileSync(process.execPath, [path.join(__dirname, '..', 'pacote.js'), dir + '/p.json']).toString().trim())), manda = async (o) => { fs.writeFileSync(dir + '/p.json', JSON.stringify(o)); await pr.setInputFiles('#arq', dir + '/p.json'); await pr.click('#cfmS'); };
+  await manda({ ...pac, arquivos: { ...pac.arquivos, 'placa.js': Buffer.from('isto não é (').toString('base64') } }); await pr.getByText('não passou na conferência').waitFor();
+  await manda({ ...pac, arquivos: { ...pac.arquivos, '../fora.js': '' } }); await pr.getByText('nome inválido').waitFor(); assert(!fs.existsSync(dir + '/fora.js'));
+  const pj = Buffer.from(pac.arquivos['package.json'], 'base64').toString().replace(pac.versao, '9.9.9'); await manda({ ...pac, versao: '9.9.9', arquivos: { ...pac.arquivos, 'package.json': Buffer.from(pj).toString('base64') } });
+  await ate(() => placa.exitCode === 0, 'fechar para trocar'); assert(fs.existsSync(pasta + '/.em-prova')); await liga(); await pr.getByText('versão 9.9.9').waitFor({ timeout: 15000 }); await pr.getByText('Câmera A, URSA').waitFor({ timeout: 15000 });
+
+  // bloquear pelo cabo derruba a rede na hora
+  const p4 = await nav.newPage(); await p4.goto('http://127.0.0.1:9955/'); await p4.click('#rdMuda'); await p4.getByText('Controlar sem o cabo USB').waitFor(); assert.equal(await new Promise((ok) => http.get({ host: '127.0.0.2', port: 9955, path: '/' }, (r) => ok(r.statusCode))), 403);
   assert.deepEqual(erros, []); await nav.close(); console.log('Tudo certo.');
 })().catch((e) => { console.error(e); for (const f of filhos) console.error('---', f.tudo.slice(-1500)); process.exitCode = 1; }).finally(() => { for (const f of filhos) f.kill(); setTimeout(() => process.exit(), 300); });

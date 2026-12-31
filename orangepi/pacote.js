@@ -1,0 +1,6 @@
+// Junta os arquivos da placa num pacote para a tela ("Atualizar"): node pacote.js [saída.json]. Com --pasta X, copia para a pasta X (usado no cartão).
+const fs = require('fs'), path = require('path'), A = __dirname, R = path.join(A, '..');
+const lista = { ...Object.fromEntries(['placa.js', 'bluez.js', 'wifi.js', 'atualiza.js', 'tela.html', 'tela.js', 'package.json', ...fs.readdirSync(path.join(A, 'sistema')).filter((f) => f !== 'imagem.sh').map((f) => 'sistema/' + f)].map((f) => [f, path.join(A, f)])), ...Object.fromEntries(['protocol.js', 'outputs.js', 'transports.js', 'ble-android.js', 'icon-192.png', 'fonts/manrope-latin.woff2'].map((f) => ['app/' + f, path.join(R, f)])) };
+const versao = require('./package.json').version, i = process.argv.indexOf('--pasta');
+if (i > 0) for (const [f, de] of Object.entries(lista)) { const d = path.join(process.argv[i + 1], f); fs.mkdirSync(path.dirname(d), { recursive: true }); fs.copyFileSync(de, d); }
+else { const s = process.argv[2] || `vmslink-placa-${versao}.json`; fs.writeFileSync(s, JSON.stringify({ tipo: 'vmslink-placa', versao, arquivos: Object.fromEntries(Object.entries(lista).map(([f, de]) => [f, fs.readFileSync(de).toString('base64')])) })); console.log(s); }

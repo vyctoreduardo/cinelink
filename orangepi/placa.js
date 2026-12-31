@@ -1,19 +1,28 @@
-// VMSLink na placa (Orange Pi). Ela não decide nada: só faz o que a tela aberta no Mac manda, pelo cabo USB.
+// VMSLink na placa (Orange Pi). Ela não decide nada: só faz o que a tela aberta no Mac manda, pelo cabo USB ou,
+// se a pessoa liberar pelo cabo, pela rede com a chave daquele Mac.
 // Sem a tela aberta, não procura, não conecta e não segura câmera nenhuma.
-const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), { execFile } = require('child_process'), { WebSocketServer } = require('ws');
-const { Bluez } = require('./bluez'), wifi = require('./wifi'), versao = require('./package.json').version;
-const IP = process.env.VMSLINK_IP || '10.55.0.1', PORT = +process.env.PORT || 80, HOST = PORT === 80 ? IP : `${IP}:${PORT}`, REDE = IP.replace(/\d+$/, '');
+const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto'), { execFile } = require('child_process'), { WebSocketServer } = require('ws');
+const { Bluez } = require('./bluez'), wifi = require('./wifi'), atualiza = require('./atualiza'), versao = require('./package.json').version;
+const IP = process.env.VMSLINK_IP || '10.55.0.1', PORT = +process.env.PORT || 80, PT = PORT === 80 ? '' : ':' + PORT, CABO = IP.replace(/\d+$/, ''), NOME = 'vmslink.local';
+const DADOS = process.env.VMSLINK_DADOS || '/var/lib/vmslink', ARQ = path.join(DADOS, 'rede.json');
 const APP = fs.existsSync(path.join(__dirname, 'app')) ? path.join(__dirname, 'app') : path.join(__dirname, '..'); // na placa, os arquivos do VMSLink ficam em app/
 const TELA = { '/': [__dirname, 'tela.html', 'text/html; charset=utf-8'], '/tela.js': [__dirname, 'tela.js', 'text/javascript'], ...Object.fromEntries(['protocol.js', 'outputs.js', 'transports.js', 'ble-android.js'].map((f) => ['/' + f, [APP, f, 'text/javascript']])), '/icon-192.png': [APP, 'icon-192.png', 'image/png'], '/fonts/manrope-latin.woff2': [APP, 'fonts/manrope-latin.woff2', 'font/woff2'] };
 const roda = (c, a = [], t = 20000) => new Promise((ok, no) => execFile(c, a, { timeout: t, maxBuffer: 8e6 }, (e, o) => (e ? no(e) : ok(o))));
 const bt = new Bluez(); let mac = null, fila = Promise.resolve();
 
-// Só o Mac no cabo USB: endereço da rede do cabo, e página aberta daqui (outro site no navegador não consegue mandar)
-const doCabo = (req) => String(req.socket.remoteAddress).replace('::ffff:', '').startsWith(REDE) && req.headers.host === HOST;
+// Quem pode mandar: o Mac no cabo USB, sempre; pela rede, só com a chave, e só se a pessoa ligou isso pelo cabo.
+let rede = { on: false, chave: '' }; try { rede = { ...rede, ...JSON.parse(fs.readFileSync(ARQ, 'utf8')) }; } catch { /* ainda não liberou */ }
+function salvaRede(on) { rede = on ? { on: true, chave: crypto.randomBytes(24).toString('hex') } : { on: false, chave: '' }; fs.mkdirSync(DADOS, { recursive: true }); fs.writeFileSync(ARQ, JSON.stringify(rede), { mode: 0o600 }); }
+const limpa = (ip) => String(ip).replace('::ffff:', '');
+function origem(req) { // 'cabo', 'rede' ou '' (o Host confere que não é outro site no navegador fingindo ser a placa)
+  const eu = limpa(req.socket.localAddress), h = req.headers.host;
+  if (eu === IP && limpa(req.socket.remoteAddress).startsWith(CABO)) return h === IP + PT ? 'cabo' : '';
+  return rede.on && eu !== IP && (h === eu + PT || h === NOME + PT) ? 'rede' : '';
+}
+const confere = (k) => { const a = Buffer.from(String(k || '')), b = Buffer.from(rede.chave); return rede.on && b.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b); };
 const server = http.createServer((req, res) => {
-  if (!doCabo(req)) { res.writeHead(403); return res.end(); }
+  if (!origem(req)) { res.writeHead(403); return res.end(); }
   const u = req.url.split('?')[0];
-  if (u === '/diagnostico.txt') return roda(path.join(__dirname, 'sistema', 'diagnostico.sh')).then((t) => { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': 'attachment; filename="diagnostico-vmslink.txt"' }); res.end(t); }, (e) => { res.writeHead(500); res.end(e.message); });
   const f = TELA[u]; if (!f || req.method !== 'GET') { res.writeHead(404); return res.end(); }
   fs.readFile(path.join(f[0], f[1]), (e, d) => { res.writeHead(e ? 404 : 200, { 'Content-Type': f[2], 'Cache-Control': 'no-store' }); res.end(e ? '' : d); });
 });
@@ -26,7 +35,13 @@ const FAZ = {
   connect: (d) => bt.conecta(d), disconnect: (d) => bt.solta(d), esquece: (d) => bt.esquece(d),
   hasSvc: async (d, s) => bt.temServico(d, s), hasChr: async (d, s, c) => !!bt.carac(d, c),
   read: async (d, s, c) => (await bt.le(d, c)).toString('base64'), write: (d, s, c, v, r) => bt.grava(d, c, b64(v), r), notify: (d, s, c) => bt.ouve(d, c),
+  diagnostico: () => roda(path.join(__dirname, 'sistema', 'diagnostico.sh'), [], 60000), atualiza: (p) => atualiza(p),
   reinicia: () => roda('systemctl', ['reboot']), apaga: () => roda('systemctl', ['poweroff']),
+};
+// Só pelo cabo: liberar ou fechar o controle pela rede. Cada liberação troca a chave, e a anterior para de valer.
+const SO_CABO = {
+  rede: async () => ({ on: rede.on, chave: rede.chave, nome: NOME + PT, ips: Object.entries(os.networkInterfaces()).filter(([n]) => n !== 'usb0' && n !== 'lo').flatMap(([, l]) => l).filter((x) => x.family === 'IPv4').map((x) => x.address + PT) }),
+  redeMuda: async (on) => { salvaRede(!!on); for (const w of wss.clients) if (w.via === 'rede') w.terminate(); return SO_CABO.rede(); },
 };
 const avisa = (o) => { if (mac?.readyState === 1) mac.send(JSON.stringify(o)); };
 bt.on('visto', (id, nome, cam) => avisa({ ev: 'scan', a: [id, nome, cam ? 'cam' : 'outro'] }));
@@ -34,21 +49,25 @@ bt.on('valor', (id, c, v) => avisa({ ev: 'val', a: [id, c, v.toString('base64')]
 bt.on('caiu', (id) => avisa({ ev: 'disc', a: [id] }));
 bt.on('codigo', (id, nome) => avisa({ ev: 'codigo', nome })); bt.on('codigoFim', () => avisa({ ev: 'codigoFim' }));
 
-const wss = new WebSocketServer({ server, path: '/mac', maxPayload: 65536, verifyClient: ({ req }) => doCabo(req) && req.headers.origin === 'http://' + HOST });
+const wss = new WebSocketServer({ server, path: '/mac', maxPayload: 8e6, verifyClient: ({ req }) => !!origem(req) && req.headers.origin === 'http://' + req.headers.host });
 const larga = () => (fila = fila.then(() => bt.larga()).catch((e) => console.error('[BT]', e.message)));
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  ws.via = origem(req); ws.falhas = 0; ws.on('pong', () => { ws.falhas = 0; }); ws.on('error', () => {}); let pronta;
   // uma tela só no comando: a última que abriu
-  const outra = mac; mac = ws; if (outra) { outra.send('{"ev":"outra"}'); outra.close(); larga(); }
-  const pronta = fila; ws.vivo = true; ws.on('pong', () => { ws.vivo = true; }); ws.on('error', () => {});
+  const assume = () => { const outra = mac; mac = ws; if (outra) { outra.send('{"ev":"outra"}'); outra.close(); larga(); } pronta = fila; ws.send(JSON.stringify({ ev: 'pode', via: ws.via })); };
+  if (ws.via === 'cabo') assume(); else { ws.send('{"ev":"chave"}'); setTimeout(() => { if (!pronta) ws.terminate(); }, 5000); }
   ws.on('close', () => { if (mac === ws) { mac = null; larga(); } });
   ws.on('message', async (raw) => {
-    let m; try { m = JSON.parse(raw); } catch { return; } if (!Object.hasOwn(FAZ, m?.fn)) return;
+    if (!pronta && raw.length > 500) return ws.terminate(); // antes da chave, ninguém manda nada grande
+    let m; try { m = JSON.parse(raw); } catch { return; }
+    if (!pronta) { if (m?.chave && confere(m.chave)) assume(); else { ws.send('{"ev":"negado"}'); ws.close(); } return; }
+    const f = Object.hasOwn(FAZ, m?.fn) ? FAZ[m.fn] : ws.via === 'cabo' && Object.hasOwn(SO_CABO, m?.fn) ? SO_CABO[m.fn] : null; if (!f) return;
     await pronta; if (mac !== ws) return;
     const volta = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify({ id: m.id, ...o })); };
-    try { volta({ ok: true, v: await FAZ[m.fn](...(Array.isArray(m.a) ? m.a : [])) }); } catch (e) { console.error(`[${m.fn}]`, e.message); volta({ ok: false, v: e.message }); }
+    try { volta({ ok: true, v: await f(...(Array.isArray(m.a) ? m.a : [])) }); } catch (e) { console.error(`[${m.fn}]`, e.message); volta({ ok: false, v: e.message }); }
   });
 });
-// Cabo puxado não avisa que saiu
-setInterval(() => { if (!mac) return; if (!mac.vivo) return mac.terminate(); mac.vivo = false; mac.ping(); }, 4000).unref();
+// Cabo puxado ou Wi-Fi que caiu não avisa: sem resposta em uns 12 s, a placa solta tudo
+setInterval(() => { for (const w of wss.clients) { if (w.falhas >= 3) { w.terminate(); continue; } w.falhas++; w.ping(); } }, 4000).unref();
 server.on('error', (e) => { console.error(e.message); process.exit(1); });
-server.listen(PORT, IP, () => console.log(`VMSLink na placa, versão ${versao}: http://${HOST}`));
+server.listen(PORT, '0.0.0.0', () => { console.log(`VMSLink na placa, versão ${versao}: http://${IP}${PT}`); setTimeout(() => atualiza.deuCerto(), 15000).unref(); });

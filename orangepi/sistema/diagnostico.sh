@@ -7,6 +7,7 @@ t falhas systemctl --failed --no-pager
 t usb bash -c 'grep -H . /sys/class/udc/*/state /sys/kernel/config/usb_gadget/*/UDC'
 t rede ip addr
 t wifi nmcli device status
+t nome bash -c 'resolvectl mdns; resolvectl status | head -40'
 t bluetooth bash -c 'ls -l /sys/class/bluetooth; bluetoothctl show; rfkill list || grep -H . /sys/class/rfkill/*/{name,soft,hard}'
 t modulos bash -c 'lsmod | grep -iE "sprd|uwe|wcn|musb|sunxi|libcomposite|usb_f|btusb|hci|bluetooth"'
 N=150 t servicos journalctl -b --no-pager -u 'vmslink*' -u bluetooth -u NetworkManager -u '*sprd*' -u '*aw859*' -u '*uwe*'

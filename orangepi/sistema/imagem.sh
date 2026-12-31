@@ -21,26 +21,14 @@ mv "$R/etc/resolv.conf" "$R/etc/resolv.conf.antes"; cp -L /etc/resolv.conf "$R/e
 c apt-get update; c apt-get install -y --no-install-recommends network-manager wpasupplicant bluez rfkill iw wireless-regdb nodejs dnsmasq-base; c apt-get clean
 rm "$R/usr/sbin/policy-rc.d" "$R/etc/resolv.conf"; mv "$R/etc/resolv.conf.antes" "$R/etc/resolv.conf"
 
-V=$R/opt/vmslink; mkdir -p "$V/app/fonts"
-cp -r "$AQUI"/{placa.js,bluez.js,wifi.js,tela.html,tela.js,package.json,node_modules,sistema} "$V/"; rm "$V/sistema/imagem.sh"
-cp "$AQUI"/../{protocol,outputs,transports,ble-android}.js "$AQUI/../icon-192.png" "$V/app/"; cp "$AQUI/../fonts/manrope-latin.woff2" "$V/app/fonts/"
-chown -R 0:0 "$V"; chmod +x "$V"/sistema/*.sh; mv "$V"/sistema/*.service "$R/etc/systemd/system/"
+V=$R/opt/vmslink; mkdir -p "$V"; node "$AQUI/pacote.js" --pasta "$V"; cp -r "$AQUI/node_modules" "$V/"; chown -R 0:0 "$V"; chmod +x "$V"/sistema/*.sh
 
-# Rede: só o NetworkManager, e ele não conecta em nada por conta própria. O cabo USB fica fora dele.
+# Rede: só o NetworkManager cuida dela
 rm -f "$R"/etc/netplan/*.yaml "$R"/etc/systemd/network/*.network
-cat > "$R/etc/NetworkManager/conf.d/vmslink.conf" <<'F'
-[main]
-no-auto-default=*
-[keyfile]
-unmanaged-devices=interface-name:usb0
-[connection]
-wifi.powersave=2
-[device]
-wifi.scan-rand-mac-address=no
-F
+c /opt/vmslink/sistema/instala.sh
 echo 'options cfg80211 ieee80211_regdom=BR' > "$R/etc/modprobe.d/vmslink.conf"
 for s in systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service NetworkManager-wait-online.service apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service armbian-resize-filesystem.service ssh.service ssh.socket; do c systemctl disable "$s" 2>/dev/null || true; c systemctl mask "$s"; done
-c systemctl enable NetworkManager bluetooth vmslink-usb vmslink-dhcp vmslink-placa vmslink-diagnostico
+c systemctl enable NetworkManager bluetooth systemd-resolved
 # Ninguém entra na placa por fora: sem SSH, sem senha padrão e sem a configuração inicial do Armbian
 rm -f "$R/root/.not_logged_in_yet" "$R"/etc/systemd/system/*getty@*.service.d/override.conf; c passwd -l root
 echo vmslink > "$R/etc/hostname"; sed -i 's/^127\.0\.1\.1.*/127.0.1.1 vmslink/' "$R/etc/hosts"
@@ -51,8 +39,9 @@ for m in libcomposite usb_f_ecm sunxi; do c modinfo -k "$K" -n "$m"; done
 find "$R/lib/modules/$K" -name '*.ko*' | grep -iE 'uwe|sprd' ; find "$R/lib/firmware" "$R/usr/lib/firmware" -iname '*wcn*' -o -iname '*uwe*' -o -iname 'bt_configure*' | sort -u
 grep -rlisE 'hciattach|ttyBT|sprd' "$R/etc/systemd/system" "$R/usr/lib/systemd/system" "$R/etc/modules" "$R/etc/modules-load.d" "$R/etc/modprobe.d" | sort -u | while read -r f; do echo "--- ${f#"$R"}"; cat "$f"; done
 c systemctl list-unit-files --state=enabled --no-pager
-c node --version; c node -e 'process.chdir("/opt/vmslink");require("/opt/vmslink/bluez.js");require("/opt/vmslink/wifi.js");require("/opt/vmslink/node_modules/ws");console.log("programas ok")'
+c node --version; c node -e 'process.chdir("/opt/vmslink");require("/opt/vmslink/bluez.js");require("/opt/vmslink/wifi.js");require("/opt/vmslink/atualiza.js");require("/opt/vmslink/node_modules/ws");console.log("programas ok")'
 c systemd-analyze verify /etc/systemd/system/vmslink-{usb,dhcp,placa,diagnostico}.service
+c NetworkManager --print-config | grep -A3 -E '^.(connection|keyfile)'; ls -l "$R/etc/resolv.conf"
 c dnsmasq --test --conf-file=/dev/null; c nmcli --version; cat "$R/boot/armbianEnv.txt"; sfdisk -d "$IMG"; df -h "$R"
 mkdir "$R/mnt/v"; mount "${D}p2" "$R/mnt/v"; printf 'Cartão do VMSLink para o Orange Pi Zero 3.\r\nUm minuto depois de ligar, a placa grava aqui o arquivo diagnostico.txt.\r\n' > "$R/mnt/v/LEIA.txt"; umount "$R/mnt/v"; rmdir "$R/mnt/v"
 dd if=/dev/zero of="$R/zero" bs=1M 2>/dev/null || true; rm "$R/zero"; sync

@@ -1,4 +1,5 @@
-// Wi-Fi da placa, pelo NetworkManager. Nada conecta sozinho: toda rede fica com autoconnect desligado.
+// Wi-Fi da placa, pelo NetworkManager. A placa fica presa na câmera, longe da pessoa:
+// ela volta sozinha para o Wi-Fi que a tela escolheu, sem desistir. Fora ele, não entra em rede nenhuma.
 const { execFile } = require('child_process');
 const nm = (a, t = 45000) => new Promise((ok, no) => execFile('nmcli', a, { timeout: t, env: { ...process.env, LC_ALL: 'C' } }, (e, o, err) => (e ? no(new Error(String(err || o || (e.code === 'ENOENT' ? 'nmcli não instalado' : 'tempo esgotado')).trim())) : ok(o))));
 const campos = (t, n) => t.split('\n').filter(Boolean).map((l) => { const c = ['']; for (let i = 0; i < l.length; i++) if (l[i] === '\\') c[c.length - 1] += l[++i] ?? ''; else if (l[i] === ':' && c.length < n) c.push(''); else c[c.length - 1] += l[i]; return c; });
@@ -30,7 +31,7 @@ module.exports = {
       if (antes.length && !senha) await nm(['--wait', '40', 'connection', 'up', 'uuid', antes[0].uuid]);
       else await nm(['--wait', '40', 'device', 'wifi', 'connect', ssid, ...(senha ? ['password', String(senha)] : [])]);
     } catch (e) { if (senha || !antes.length) for (const x of await salvas().catch(() => [])) if (x.nome === ssid) await nm(['connection', 'delete', 'uuid', x.uuid]).catch(() => {}); throw traduz(e); } // senha errada não fica guardada
-    for (const x of await salvas()) if (x.nome === ssid) await nm(['connection', 'modify', 'uuid', x.uuid, 'connection.autoconnect', 'no']);
+    for (const x of await salvas()) if (x.nome === ssid) await nm(['connection', 'modify', 'uuid', x.uuid, 'connection.autoconnect', 'yes', 'connection.autoconnect-retries', '0']);
     return this.estado();
   },
   async desliga() { const w = campos(await nm(['-t', '-f', 'DEVICE,TYPE', 'device', 'status']), 2).find((c) => c[1] === 'wifi'); if (w) await nm(['device', 'disconnect', w[0]]); },

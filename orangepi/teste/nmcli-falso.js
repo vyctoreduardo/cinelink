@@ -9,6 +9,6 @@ if (k.includes('connection show')) sai(s.salvas.map((x) => `${x.id}:802-11-wirel
 if (k.includes('wifi connect')) { const n = a[a.indexOf('connect') + 1], p = a[a.indexOf('password') + 1]; s.salvas.push({ id: 'u' + Date.now(), nome: n, auto: 'yes' }); if (n !== 'Visitantes' && (p !== 'camera123' || !a.includes('password'))) falha('Connection activation failed: (7) Secrets were required, but not provided.'); s.on = n; sai('ok\n'); }
 if (k.includes('connection up')) { s.on = s.salvas.find((x) => x.id === a.at(-1)).nome; sai(); }
 if (k.includes('connection delete')) { s.salvas = s.salvas.filter((x) => x.id !== a.at(-1)); sai(); }
-if (k.includes('autoconnect')) { s.salvas.find((x) => x.id === a[3]).auto = a.at(-1); sai(); }
+if (k.includes('autoconnect')) { s.salvas.find((x) => x.id === a[3]).auto = a[a.indexOf('connection.autoconnect') + 1]; sai(); }
 if (k.includes('disconnect')) { s.on = ''; sai(); }
 falha('não simulado: ' + k);

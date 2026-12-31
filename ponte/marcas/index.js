@@ -46,6 +46,7 @@ module.exports = function gerente({ cfg, salvar }) {
     },
     saiu(ws) { for (const c of cams.values()) if (c.quem.delete(ws)) { if (!c.quem.size) for (const a of ['panTilt', 'zoomVel', 'focoVel']) c.d.pedir(a, [0, 0]); larga(c); } }, // ninguém no controle: a PTZ para
     tally(pgm, pvw, ids) { tally = { pgm, pvw, ids }; luz(); },
+    conectadas: () => [...cams.values()].filter((c) => c.d?.acoes.length).map((c) => ({ marca: c.marca, host: c.host, nome: c.nome, ptz: c.d.acoes.includes('panTilt') })),
   };
 };
 module.exports.hostOk = hostOk;

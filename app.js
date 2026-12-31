@@ -478,7 +478,7 @@
       state.pending = state.pending.filter((p) => p !== opt.entry);
       nomeMudou(cam); if (opt.herda) herda(opt.herda, cam); if (cam.kind !== 'Remoto') garanteId(cam); entraNaOrdem(cam.name);
       state.cams.push(cam); ordena(); remember(cam); if (cam.kind !== 'Demo' && typeof autoSync === 'function') autoSync(); if (cam.kind !== 'Remoto') setTimeout(shareCams, 300); cam.needRestore = !!camMem[cam.name] && cam.kind !== 'Demo'; if (cam.needRestore && localStorage.getItem('autoRestore') === '1') setTimeout(() => restoreCam(cam), 1500); drawCams(); fillSlate(); publishSoon(); log('✓', cam.name + ' conectada por ' + cam.kind);
-      if ($('addDlg').open) $('addDlg').close();
+      if ($('addDlg').open && !opt.fica) $('addDlg').close();
       return true;
     } catch (e) {
       log('!', (cam.name || '') + ' ' + e.message);
@@ -497,7 +497,7 @@
     const rebuild = sig !== bar.dataset.sig;
     if (rebuild) { bar.dataset.sig = sig; bar.innerHTML = ''; drawNdCams(); if (typeof drawAtemMap === 'function') setTimeout(drawAtemMap, 0); }
     if (state.cams.length || !state.pending.some((p) => p.kind === 'Bluetooth')) $('btAuto').hidden = true; // some o aviso quando não há câmera BT esperando
-    drawOrg();
+    drawOrg(); window.VMSAchar.desenha();
     if (rebuild && state.cams.length + state.pending.length > 1) {
       const chip = (t, f) => { const b = document.createElement('button'); b.className = 'chip'; b.innerHTML = t; b.onclick = f; bar.appendChild(b); };
       if (state.pending.length > 1) chip(`${ICO.sync}Conectar todas <small style="opacity:.7">${state.pending.length}</small>`, conectarTodas);
@@ -1624,10 +1624,10 @@
       return;
     }
     atem.ws = ws;
-    ws.onopen = () => { T.marcaBus.voltou(); shareCams(); bridgeSend({ type: 'ctxAsk' }); publishSoon(0); if (localStorage.getItem('gsKeyUser') === '1') setTimeout(() => bridgeSend({ type: 'ctx', sheetUrl: localStorage.getItem('sheetUrl') || '', gsKey: localStorage.getItem('gsKey') || '' }), 1500); };
+    ws.onopen = () => { window.VMSAchar.entrou(); T.marcaBus.voltou(); shareCams(); bridgeSend({ type: 'ctxAsk' }); publishSoon(0); if (localStorage.getItem('gsKeyUser') === '1') setTimeout(() => bridgeSend({ type: 'ctx', sheetUrl: localStorage.getItem('sheetUrl') || '', gsKey: localStorage.getItem('gsKey') || '' }), 1500); };
     $('atemStatus').textContent = 'conectando à ponte…';
-    ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (/^lut/.test(d.type)) { window.VMSLuts.receber(d); return; } if (/^marca/.test(d.type)) { T.marcaBus.receber(d); return; } if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') { T.atemBus.deliver(d); onMesa(d); } if (d.type === 'ids') onIds(d); if (d.type === 'remote') onRemoteList(d.cams || []); if (d.type === 'rupd') { const c = state.cams.find((x) => x.kind === 'Remoto' && x.rid === d.id); if (c) c.onUpdate(d.k, d.v); } if (d.type === 'rcmd') onRemoteCmd(d); if (d.type === 'companion') onCompanion(d); if (d.type === 'ctx') applyCtx(d); if (d.type === 'aviso') onAviso(d); if (/^marks?$|^markUpd$|^markDel$/.test(d.type)) onMarkMsg(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };
-    ws.onclose = () => { if (atem.ws !== ws) return; T.marcaBus.caiu(); window.VMSLuts.caiu(); onRemoteList([]); atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
+    ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (/^lut/.test(d.type)) { window.VMSLuts.receber(d); window.VMSAchar.desenha(); return; } if (d.type === 'achados') { window.VMSAchar.receber(d); return; } if (/^marca/.test(d.type)) { T.marcaBus.receber(d); return; } if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') { T.atemBus.deliver(d); onMesa(d); } if (d.type === 'ids') onIds(d); if (d.type === 'remote') onRemoteList(d.cams || []); if (d.type === 'rupd') { const c = state.cams.find((x) => x.kind === 'Remoto' && x.rid === d.id); if (c) c.onUpdate(d.k, d.v); } if (d.type === 'rcmd') onRemoteCmd(d); if (d.type === 'companion') onCompanion(d); if (d.type === 'ctx') applyCtx(d); if (d.type === 'aviso') onAviso(d); if (/^marks?$|^markUpd$|^markDel$/.test(d.type)) onMarkMsg(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };
+    ws.onclose = () => { if (atem.ws !== ws) return; T.marcaBus.caiu(); window.VMSLuts.caiu(); window.VMSAchar.caiu(); onRemoteList([]); atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
   }
   $('bridgeBtn').onclick = connectBridge;
   // Ligação pela internet
@@ -2416,7 +2416,7 @@
   }
   setInterval(publishState, 2000);
   let demoN = 0;
-  $('connect').onclick = () => { $('mixWarn').hidden = location.protocol !== 'https:'; $('addBt').disabled = !navigator.bluetooth; $('addDlg').showModal(); };
+  $('connect').onclick = () => { $('mixWarn').hidden = location.protocol !== 'https:'; $('addBt').disabled = !navigator.bluetooth; $('addDlg').showModal(); window.VMSAchar.pede(); };
   $('dlgClose').onclick = () => $('addDlg').close();
   $('addBt').onclick = escolheBt;
   $('addNet').onclick = () => { const h = $('hostIn').value.trim(); if (!h) return; localStorage.setItem('lastHost', h); for (const x of h.split(/[\s,;]+/)) if (x) addCam(new T.RestCam(x, log)); };
@@ -2441,6 +2441,20 @@
     await addCam(cam, { erro: (e) => { if (e.name !== 'NotFoundError') erro('Não conectou: ' + e.message); } });
     $('mkAdd').disabled = false; $('mkAdd').textContent = 'Conectar'; $('mkPass').value = '';
   };
+  // Aparelhos que a ponte achou na rede: um toque conecta. A janela fica aberta para conectar vários seguidos.
+  window.VMSAchar.liga({
+    send: (m) => ponteSend(m), marca: (k) => T.MARCAS[k]?.nome || k,
+    usado: (x) => (x.grupo === 'cor' ? window.VMSLuts.temCaixa(x.host) : x.grupo === 'atem' ? !!atem.data?.connected && atem.data.atemIp === x.host : state.cams.some((c) => c.host === x.host && (x.marca === 'blackmagic' ? c.kind === 'Rede' : (x.marcas || [x.marca]).includes(c.marca)))),
+    async conecta(x) {
+      if (x.grupo === 'cor') return window.VMSLuts.adicionar(x.host);
+      if (x.grupo === 'atem') { $('atemIp').value = x.host; ponteSend({ type: 'connect', ip: x.host }); return; }
+      const pede = (msg) => { // falta usuário e senha: abre Outras marcas já com a marca e o IP
+        mkIps[x.marca] = x.host; $('mkSel').value = x.marca; drawMk(); $('outrasMarcas').open = true; if (!$('addDlg').open) $('addDlg').showModal(); $('mkErro').textContent = msg; $('mkErro').hidden = false; $('mkUser').focus();
+      };
+      const cam = x.marca === 'blackmagic' ? new T.RestCam(x.host, log) : T.criarMarca(log, x.marca, { host: x.host });
+      if (await addCam(cam, { fica: true, erro: (e) => (/senha/.test(e.message) && T.MARCAS[x.marca]?.senha ? pede(`${x.nome}: ${e.message}`) : toast(`${x.nome} não conectou: ${e.message}`, true)) })) toast(`${cam.name} conectada`);
+    },
+  });
   T.atemBus.ready = () => atem.ws?.readyState === 1 && !!atem.data?.connected;
   T.atemBus.send = (m) => { if (!T.atemBus.ready()) return false; atem.ws.send(JSON.stringify(m)); return true; };
   $('addAtem').onclick = () => {

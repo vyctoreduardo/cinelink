@@ -7,7 +7,7 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'ponte-')), dir = path.join(raiz, 'ponte'); fs.mkdirSync(dir);
   fs.copyFileSync(path.join(__dirname, '..', 'ponte.js'), path.join(dir, 'ponte.js')); fs.cpSync(path.join(__dirname, '..', 'marcas'), path.join(dir, 'marcas'), { recursive: true }); fs.cpSync(path.join(__dirname, '..', 'luts'), path.join(dir, 'luts'), { recursive: true }); fs.symlinkSync(path.join(__dirname, '..', 'node_modules'), path.join(dir, 'node_modules'), 'junction');
   const atem = await criar({ inicial: [[2, 8, 2, 128, [1, 1, 1, 1]], [2, 1, 2, 2, [5600, 0]]] });
-  const liga = () => spawn(process.execPath, ['--preserve-symlinks', 'ponte.js', '127.0.0.1'], { cwd: dir, env: { ...process.env, PORT: '9931' }, stdio: 'ignore' });
+  const liga = () => spawn(process.execPath, ['--preserve-symlinks', 'ponte.js', '127.0.0.1'], { cwd: dir, env: { ...process.env, VMSLINK_REDES: '', PORT: '9931' }, stdio: 'ignore' });
   let p = liga();
   const abre = async () => { for (let i = 0; i < 50; i++) { try { return await new Promise((ok, no) => { const w = new WebSocket('ws://127.0.0.1:9931/atem'); w.msgs = []; w.on('message', (d) => w.msgs.push(JSON.parse(d))); w.on('open', () => ok(w)); w.on('error', no); }); } catch { await espera(200); } } throw new Error('a ponte não abriu'); };
   try {

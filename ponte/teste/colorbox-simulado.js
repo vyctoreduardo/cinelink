@@ -1,7 +1,9 @@
 // ColorBox de mentira, com os mesmos caminhos e nomes da API publicada pela AJA (openapi.yaml do colorbox-demos).
-const http = require('http');
-module.exports = function colorbox({ porta = 0, senha = '' } = {}) {
-  const e = { modo: 'ORION', routing: { mode: 'Input', previewTap: 'OUTPUT', pipelineBypassButton: false, pipelineBypassUser: false }, stages: { lut1d_1: { enabled: true, dynamic: false, libraryEntry: 2 }, lut3d_1: { enabled: false, dynamic: false, libraryEntry: 0 } }, luts: Array.from({ length: 16 }, () => ({})), presets: Array.from({ length: 10 }, () => ({})), controle: {}, enviados: [] };
+const http = require('http'), { WebSocketServer } = require('ws');
+module.exports = function colorbox({ porta = 0, senha = '', portaVivo = 0 } = {}) {
+  const e = { modo: 'ORION', routing: { mode: 'Input', previewTap: 'OUTPUT', pipelineBypassButton: false, pipelineBypassUser: false }, stages: { lut1d_1: { enabled: true, dynamic: false, libraryEntry: 2 }, lut3d_1: { enabled: false, dynamic: false, libraryEntry: 0 } }, luts: Array.from({ length: 16 }, () => ({})), presets: Array.from({ length: 10 }, () => ({})), controle: {}, enviados: [], vivos: [] };
+  // LUT dinâmica: só entra se o estágio já estiver ligado como dinâmico
+  const wss = portaVivo ? new WebSocketServer({ port: portaVivo, host: '127.0.0.1' }) : null; wss?.on('connection', (w) => w.on('message', (d) => { if (e.stages.lut3d_1.dynamic && e.stages.lut3d_1.enabled) e.vivos.push(d); }));
   e.luts[0] = { userName: '', fileName: 'Rec709.cube' }; e.presets[1] = { userName: 'Palco', fileName: 'p2' };
   const srv = http.createServer((q, r) => {
     const p = []; q.on('data', (d) => p.push(d)); q.on('end', () => {
@@ -19,6 +21,6 @@ module.exports = function colorbox({ porta = 0, senha = '' } = {}) {
       } nada(404);
     });
   });
-  return new Promise((ok) => srv.listen(porta, '127.0.0.1', () => ok({ e, porta: srv.address().port, fechar: () => { srv.closeAllConnections(); srv.close(); } })));
+  return new Promise((ok) => srv.listen(porta, '127.0.0.1', () => ok({ e, porta: srv.address().port, fechar: () => { wss?.clients.forEach((w) => w.terminate()); wss?.close(); srv.closeAllConnections(); srv.close(); } })));
 };
 if (require.main === module) module.exports({ porta: +process.argv[2] || 9950 }).then((c) => console.log(`ColorBox simulado em 127.0.0.1:${c.porta}`));

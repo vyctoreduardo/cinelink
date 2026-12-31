@@ -359,7 +359,7 @@
   const ALCA = svgI('<path d="M5 9h14M5 15h14"/>');
   let orgPega = null; const orgCanais = new Set();
   function abreOrg() { if ($('addDlg').open) $('addDlg').close(); $('orgAtemBox').hidden = true; $('orgAtem').setAttribute('aria-expanded', 'false'); $('orgList').dataset.sig = ''; if (!$('orgDlg').open) $('orgDlg').showModal(); drawOrg(); }
-  const canaisAtem = () => { const i = atem.data?.inputs || {}; return Object.keys(i).length ? Object.entries(i) : Array.from({ length: 20 }, (_, n) => [String(n + 1), '']); };
+  const canaisAtem = () => { const i = atem.data?.inputs || {}; return Object.keys(i).length ? Object.entries(i) : Array.from({ length: 40 }, (_, n) => [String(n + 1), '']); };
   function drawOrg() {
     if (!$('orgDlg').open || orgPega) return;
     const l = listaCams(), box = $('orgList'), falta = l.filter((x) => !x.cam && !btEstado[x.c.id]).length, nA = l.filter((x) => x.kind === 'ATEM').length;
@@ -1590,7 +1590,8 @@
     if (box.dataset.sig === sig) return; box.dataset.sig = sig;
     if (!state.cams.length) { box.innerHTML = '<p class="hint">Conecte uma câmera para escolher o ID dela.</p>'; return; }
     box.innerHTML = '';
-    const ids = Object.keys(inputs).length ? Object.keys(inputs) : Array.from({ length: 20 }, (_, i) => String(i + 1));
+    // sempre de 1 a 40 (a maior ATEM tem 40 entradas), mais o que a ATEM informar: dá para escolher o ID antes de ela conectar
+    const ids = [...new Set([...Array.from({ length: 40 }, (_, i) => String(i + 1)), ...Object.keys(inputs)])];
     state.cams.forEach((c) => {
       const cx = document.createElement('div'); cx.className = 'idCam'; box.appendChild(cx);
       const row = document.createElement('div'); row.className = 'row';
@@ -2502,7 +2503,7 @@
   function drawAtemAdd() {
     const d = atem.data, on = !!d?.connected, ins = on ? Object.entries(d.inputs || {}) : [];
     const keep = $('atemCamN').value;
-    $('atemCamN').innerHTML = (ins.length ? ins : Array.from({ length: 20 }, (_, i) => [String(i + 1), ''])).map(([id, nm]) => `<option value="${id}">Canal ${id}${nm ? ' · ' + nm : ''}</option>`).join('');
+    $('atemCamN').innerHTML = (ins.length ? ins : Array.from({ length: 40 }, (_, i) => [String(i + 1), ''])).map(([id, nm]) => `<option value="${id}">Canal ${id}${nm ? ' · ' + nm : ''}</option>`).join('');
     if (keep) $('atemCamN').value = keep;
     $('atemCamN').disabled = $('addAtem').disabled = !on;
     $('atemAddInfo').textContent = on ? `${d.model || 'ATEM'} conectada: escolha o canal da câmera.` : 'Conecte a ponte e a ATEM na aba ATEM para liberar.';

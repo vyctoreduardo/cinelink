@@ -185,7 +185,14 @@ Aba **LUTs**, sempre pela ponte (`ponte/luts`). Os arquivos `.cube` ficam guarda
 
 O conversor não tem rede e a Blackmagic não publica o protocolo dele. As informações vêm do PyATEM e do Blackmagic LUT Manager. Feche o Blackmagic Converters Setup antes de usar. No Windows, o driver da Blackmagic não deixa a ponte abrir o conversor: use um Mac. O BiDirectional 3G não recebe LUT.
 
-Teste com aparelhos simulados: `node ponte/teste/luts.js`.
+### Cor do DaVinci ao vivo
+
+Com a ponte no mesmo Mac do DaVinci Resolve Studio, o botão **DaVinci ao vivo** de cada caixa manda a cor do clip sob a agulha enquanto ela muda. A ponte roda `ponte/luts/davinci.lua` pelo `fuscript` que vem com o DaVinci, que exporta a LUT em laço (`TimelineItem:ExportLUT`) e só avisa quando ela muda. Nunca liga sozinho.
+
+- **ColorBox:** LUT dinâmica pelo WebSocket da porta 5000 (formato do exemplo `dynamic_lut_load` da AJA). Não grava na memória da caixa e some se ela for desligada: use **Guardar a cor do DaVinci** e **Mandar** para ela ficar.
+- **Conversor 12G:** a LUT inteira é regravada nele, por isso só vai quando a cor fica 0,8 s sem mudar.
+
+Teste com aparelhos simulados: `node ponte/teste/luts.js` (a parte do DaVinci usa o `luajit`).
 
 ## Outras marcas
 

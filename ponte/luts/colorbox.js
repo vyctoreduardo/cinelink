@@ -1,6 +1,6 @@
 // AJA ColorBox pela rede: API REST aberta da AJA (http://IP-DO-COLORBOX/api mostra a lista completa; exemplos em github.com/aja-video/colorbox-demos).
 // Só manda os campos que mudam, para não mexer no resto da configuração da caixa.
-const crypto = require('crypto'), { Marca, espera } = require('../marcas/base'), cube = require('./cube');
+const crypto = require('crypto'), { WebSocket } = require('ws'), { Marca, espera } = require('../marcas/base'), cube = require('./cube');
 const nomes = (l) => (Array.isArray(l) ? l : []).map((x) => (x && (x.userName || x.fileName)) || '');
 
 class ColorBox extends Marca {
@@ -16,7 +16,7 @@ class ColorBox extends Marca {
     const [r, p, c] = [await this.pede('GET', '/routing'), await this.pede('GET', '/pipelineStages'), await this.pede('GET', '/system/config')];
     if (tudo || Date.now() - this.listasEm > 15000) { this.posicoes = nomes(await this.pede('GET', '/3dLutLibrary')); this.presets = nomes(await this.pede('GET', '/systemPresetLibrary')); this.listasEm = Date.now(); }
     const l = p?.lut3d_1 || {};
-    return { versao: this.versao, modo: c?.transformMode || '', bypass: !!r?.pipelineBypassUser, bypassBotao: !!r?.pipelineBypassButton, ligada: !!l.enabled && (!!l.dynamic || l.libraryEntry > 0), entrada: l.dynamic ? 0 : l.libraryEntry || 0, posicoes: this.posicoes, presets: this.presets };
+    return { versao: this.versao, modo: c?.transformMode || '', bypass: !!r?.pipelineBypassUser, bypassBotao: !!r?.pipelineBypassButton, dinamica: !!l.enabled && !!l.dynamic, ligada: !!l.enabled && (!!l.dynamic || l.libraryEntry > 0), entrada: l.dynamic ? 0 : l.libraryEntry || 0, posicoes: this.posicoes, presets: this.presets };
   }
   bypass(on) { return this.pede('PUT', '/routing', { pipelineBypassUser: !!on }); }
   async escolher(n) {
@@ -37,6 +37,22 @@ class ColorBox extends Marca {
     for (let i = 0; ; i++) { if ((await this.pede('GET', '/3dLutLibrary'))?.[n - 1]?.fileName === arq) break; if (i > 9) throw new Error('o ColorBox recebeu o arquivo, mas a LUT não apareceu na lista dele'); await espera(500); }
     await this.escolher(n); return n;
   }
+  // Cor ao vivo: LUT dinâmica pelo WebSocket da porta 5000. Entra na hora e não grava na memória da caixa, que tem número limitado de gravações.
+  async abreVivo() {
+    this.fechaVivo(); this.modoLut((await this.pede('GET', '/system/config'))?.transformMode);
+    const ws = new WebSocket(`ws://${this.ip}:${process.env.VMSLINK_COLORBOX_WS || 5000}`, { handshakeTimeout: 4000, perMessageDeflate: false });
+    await new Promise((ok, no) => { ws.once('open', ok); ws.once('error', () => no(new Error('o ColorBox não abriu a conexão da cor ao vivo (porta 5000)'))); }); ws.on('error', () => {});
+    try {
+      await this.pede('PUT', '/pipelineStages', { lut3d_1: { enabled: true, dynamic: true } }); await espera(500); // a AJA pede essa pausa antes da primeira LUT
+      const l = (await this.pede('GET', '/pipelineStages'))?.lut3d_1; if (!l?.dynamic || !l.enabled) throw new Error('o ColorBox não confirmou o modo de LUT dinâmica');
+    } catch (e) { ws.terminate(); throw e; }
+    this.ws = ws;
+  }
+  async mandaVivo(lut) {
+    if (this.ws?.readyState !== WebSocket.OPEN) await this.abreVivo(); const ws = this.ws;
+    await new Promise((ok, no) => { const t = setTimeout(() => { ws.terminate(); no(new Error('o ColorBox parou de receber a cor')); }, 4000); ws.send(cube.dinamica(cube.para33(lut)), (e) => { clearTimeout(t); e ? no(new Error('a conexão com o ColorBox caiu')) : ok(); }); });
+  }
+  fechaVivo() { this.ws?.terminate(); this.ws = null; }
   paraModoLut() { return this.pede('PUT', '/system/config', { transformMode: 'LUT' }); }
   async preset(n) {
     if (!nomes(await this.pede('GET', '/systemPresetLibrary'))[n - 1]) throw new Error('esse preset está vazio');

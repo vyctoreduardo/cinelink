@@ -1548,6 +1548,11 @@ function gravar(d) {
       <div class="row"><input id="lutUser" class="txt" placeholder="Usuário (se pedir)" autocapitalize="off" autocorrect="off" autocomplete="off"><input id="lutPass" class="txt" type="password" placeholder="Senha" autocomplete="new-password"></div>
       <p class="hint"><b>Conversor da Blackmagic (BiDirectional 12G):</b> ele não tem rede. Ligue o USB dele no Mac onde a ponte está rodando e ele aparece sozinho. Deixe o Blackmagic Converters Setup fechado.</p>
     </div>
+    <div class="card">
+      <h2>Cor do DaVinci ao vivo</h2>
+      <p class="hint">Rode a ponte no mesmo Mac do DaVinci Studio e deixe <b>Preferences, System, General, External scripting using</b> em <b>Local</b>. Abra o projeto, pare a agulha no clip e ligue <b>DaVinci ao vivo</b> na caixa. O ColorBox acompanha enquanto você mexe. O conversor da Blackmagic recebe quando a cor para de mudar.</p>
+      <p class="hint">Uma LUT leva só a cor da imagem inteira: janelas, desfoque, redução de ruído e efeitos não vão.</p>
+    </div>
   </section>
 
   <section id="t-atem">
@@ -1616,15 +1621,15 @@ function gravar(d) {
 </main>
 
 <div id="dock"><div class="dtcRow"><small id="dTcLbl">TIMECODE</small><b id="dTc">--:--:--:--</b><button id="mkBtn" aria-label="Marcar este momento (DaVinci)" title="Marcar (tecla F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>Marcar</button></div><nav id="bnav" aria-label="Abas principais"></nav><button id="rec">● REC</button></div>
-<script src="ble-android.js?v=107"></script>
-<script src="protocol.js?v=107"></script>
-<script src="outputs.js?v=107"></script>
-<script src="transports.js?v=107"></script>
-<script src="marcas.js?v=107"></script>
-<script src="internet.js?v=107"></script>
-<script src="luts.js?v=107"></script>
-<script src="achar.js?v=107"></script>
-<script src="app.js?v=107"></script>
-<script src="ui.js?v=107"></script>
+<script src="ble-android.js?v=108"></script>
+<script src="protocol.js?v=108"></script>
+<script src="outputs.js?v=108"></script>
+<script src="transports.js?v=108"></script>
+<script src="marcas.js?v=108"></script>
+<script src="internet.js?v=108"></script>
+<script src="luts.js?v=108"></script>
+<script src="achar.js?v=108"></script>
+<script src="app.js?v=108"></script>
+<script src="ui.js?v=108"></script>
 </body>
 </html>

@@ -25,11 +25,12 @@ import java.util.Map;
 public class WebActivity extends Activity {
     static final String HOST = "vmslink.app";
     private WebView web; private BleBridge ble; private SysBridge sys; private long lastBack = 0;
-    private ValueCallback<Uri[]> fileCb;
+    private ValueCallback<Uri[]> fileCb; private int dpi;
+    static boolean aberta = false;
 
     @Override
     protected void onCreate(Bundle b) {
-        super.onCreate(b);
+        super.onCreate(b); aberta = true; dpi = getResources().getConfiguration().densityDpi;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         // sem a permissão de Bluetooth o Android não acha as câmeras: pede de novo aqui se faltar
         String[] perms = android.os.Build.VERSION.SDK_INT >= 31
@@ -52,14 +53,7 @@ public class WebActivity extends Activity {
                 return true;
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-                Uri u = r.getUrl(); if (!HOST.equals(u.getHost())) return null;
-                String p = u.getPath(); if (p == null || p.equals("/")) p = "/index.html";
-                File f = new File(base, p.substring(1));
-                Map<String, String> h = new HashMap<>(); h.put("Cache-Control", "no-store"); h.put("Access-Control-Allow-Origin", "*");
-                try {
-                    if (!f.getCanonicalPath().startsWith(base.getCanonicalPath()) || !f.isFile()) return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", h, null);
-                    return new WebResourceResponse(mime(p), "utf-8", 200, "OK", h, new FileInputStream(f));
-                } catch (Exception e) { return null; }
+                return arquivo(base, r.getUrl());
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -84,6 +78,18 @@ public class WebActivity extends Activity {
         }).start();
     }
 
+    // entrega um arquivo guardado no celular como se fosse https://vmslink.app/…
+    static WebResourceResponse arquivo(File base, Uri u) {
+        if (!HOST.equals(u.getHost())) return null;
+        String p = u.getPath(); if (p == null || p.equals("/")) p = "/index.html";
+        File f = new File(base, p.substring(1));
+        Map<String, String> h = new HashMap<>(); h.put("Cache-Control", "no-store"); h.put("Access-Control-Allow-Origin", "*");
+        try {
+            if (!f.getCanonicalPath().startsWith(base.getCanonicalPath()) || !f.isFile()) return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", h, null);
+            return new WebResourceResponse(mime(p), "utf-8", 200, "OK", h, new FileInputStream(f));
+        } catch (Exception e) { return null; }
+    }
+
     static String mime(String p) {
         if (p.endsWith(".html")) return "text/html"; if (p.endsWith(".js")) return "text/javascript"; if (p.endsWith(".css")) return "text/css";
         if (p.endsWith(".svg")) return "image/svg+xml"; if (p.endsWith(".png")) return "image/png"; if (p.endsWith(".json")) return "application/json";
@@ -101,7 +107,16 @@ public class WebActivity extends Activity {
         Toast.makeText(this, "Toque voltar de novo para sair (as câmeras desconectam)", Toast.LENGTH_SHORT).show();
     }
 
+    // Celular dobrável: ao mudar de tela, a página e o Bluetooth continuam. O WebView só acerta a escala se for recolocado.
+    @Override public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        if (c.densityDpi == dpi) return;
+        dpi = c.densityDpi; android.view.ViewGroup p = (android.view.ViewGroup) web.getParent();
+        if (p != null) { p.removeView(web); p.addView(web); }
+    }
+
     @Override protected void onDestroy() {
+        aberta = false;
         ble.closeAll(); sys.close(); stopService(new Intent(this, KeepService.class)); web.destroy(); super.onDestroy();
     }
 }

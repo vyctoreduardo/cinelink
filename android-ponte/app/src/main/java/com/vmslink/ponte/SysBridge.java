@@ -16,6 +16,7 @@ public class SysBridge {
         tts = new TextToSpeech(c, (st) -> { if (st == TextToSpeech.SUCCESS) { tts.setLanguage(new Locale("pt", "BR")); ready = true; } });
     }
     @JavascriptInterface public void speak(String t) { if (ready) tts.speak(t, TextToSpeech.QUEUE_ADD, null, "vms" + System.nanoTime()); }
+    @JavascriptInterface public void tally() { ctx.startActivity(new android.content.Intent(ctx, TallyActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); }
     @JavascriptInterface public void stopSpeak() { if (ready) tts.stop(); }
     @JavascriptInterface public void vibrate(String pattern) {
         try {

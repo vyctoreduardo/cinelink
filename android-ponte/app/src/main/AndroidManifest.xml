@@ -27,7 +27,15 @@
             </intent-filter>
         </activity>
         <activity android:name=".WebActivity" android:exported="false" android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode" />
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode|smallestScreenSize|density" />
+        <!-- Tally de tela cheia: funciona também na tela de fora do Galaxy Z Flip, com o celular bloqueado -->
+        <activity android:name=".TallyActivity" android:exported="false" android:label="VMSLink Tally" android:launchMode="singleTask"
+            android:taskAffinity="com.vmslink.tally" android:resizeableActivity="true" android:showWhenLocked="true" android:turnScreenOn="true" />
+        <receiver android:name=".TallyWidget" android:exported="true" android:label="Tally">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/tally_widget" />
+            <meta-data android:name="com.samsung.android.appwidget.provider" android:resource="@xml/tally_widget_samsung" />
+        </receiver>
         <service android:name=".KeepService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Mantém a conexão Bluetooth com as câmeras durante a gravação" />
         </service>

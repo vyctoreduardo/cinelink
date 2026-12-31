@@ -18,6 +18,9 @@ const outras = require('./marcas')({ cfg, salvar: () => fs.writeFileSync(CFG, JS
 // Caixas de LUT: AJA ColorBox pela rede e conversor da Blackmagic pelo USB deste computador
 const luts = require('./luts')({ cfg, dir: path.join(__dirname, 'luts-guardadas'), salvar: () => fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2)), clientes: () => wss.clients });
 
+// Aparelhos achados sozinhos na rede (câmeras, PTZ, ColorBox, ATEM), para o app mostrar antes de alguém digitar IP
+const achar = require('./marcas/achar')({ clientes: () => wss.clients, hostOk: require('./marcas').hostOk, conectadas: () => outras.conectadas() });
+
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.json': 'application/json' };
 const server = http.createServer((req, res) => {
   if (req.url.startsWith('/api/')) return api(req, res);
@@ -248,6 +251,7 @@ wss.on('connection', (ws, req) => {
   if (lastCtx) ws.send(JSON.stringify(lastCtx));
   ws.send(JSON.stringify({ type: 'ids', ids }));
   luts.entrou(ws);
+  achar.entrou(ws);
   if (marcas.size) ws.send(JSON.stringify({ type: 'marks', list: [...marcas.values()] }));
   ws.on('close', () => { outras.saiu(ws); if (shares.delete(ws)) broadcastRemote(); if (appMain === ws) appMain = null; });
   ws.on('message', (raw) => {
@@ -257,6 +261,7 @@ wss.on('connection', (ws, req) => {
       if (m.type === 'companionResult' && m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
       if (/^marca(Abrir|Cmd|Fechar)$/.test(m.type)) outras.msg(ws, m);
       if (m.type === 'lut') luts.msg(ws, m);
+      if (m.type === 'achar') achar.msg(ws, m);
       if (m.type === 'connect') connectAtem(String(m.ip || '').trim());
       if (m.type === 'recLog' && typeof m.csv === 'string') saveRecLog(m.csv, m.count);
       if (m.type === 'ccmd') sendCameraControl(m, ws);

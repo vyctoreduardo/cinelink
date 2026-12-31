@@ -870,6 +870,13 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   .lutCx select{flex:1;min-width:0} .lutCx label.lin{display:grid;gap:4px;font:600 12px var(--ui);color:var(--mut)}
   .lutLin{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:14px;background:var(--blk);margin-top:8px} .lutLin b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
+<style id="acharCss">
+  [data-achar]{margin:0 0 14px} .achCab{display:flex;align-items:center;justify-content:space-between;gap:10px} .achCab button{min-height:40px;padding:6px 14px;font-size:13px} [data-achar] .hint{margin:6px 0 0}
+  .achGr h4{margin:12px 2px 0;font:700 12px var(--ui);color:var(--mut)}
+  .achLin{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;border-radius:18px;background:var(--blk);margin-top:8px}
+  .achLin>div{flex:1 1 130px;min-width:0;display:grid} .achLin b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .achLin small{color:var(--mut)} .achLin .achOk{padding:0 8px;color:var(--fg);font-weight:700}
+  .achBt{display:flex;gap:8px;margin-left:auto} .achIco{width:24px;height:24px;flex:none} .achIco svg{width:100%;height:100%;display:block} .achLin button{min-height:44px;padding:8px 16px}
+</style>
 <style id="v98Css">
   /* ID de cada câmera (tally e mesa de cor) */
   .idCam { border: 1px solid color-mix(in srgb, currentColor 14%, transparent); border-radius: 20px; padding: 12px 14px; margin-top: 10px; display: grid; gap: 8px; }
@@ -934,7 +941,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   <button id="menuBtn" class="hbtn" aria-label="Menu" aria-expanded="false"></button>
   <div class="dot" id="dot"></div>
   <img src="icon.svg" alt="" class="hLogo">
-  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v106</small></h1>
+  <h1>VMS<span>Link</span> <small id="ver" style="font-size:10px;color:var(--mut);font-weight:400">v109</small></h1>
   <div id="camName">nenhuma câmera</div>
   <button id="healthBtn" class="hbtn ok" title="Verificação">✓ OK</button>
   <button id="muteBtn" class="hbtn" title="Silenciar alarmes sonoros e voz" aria-label="Silenciar"></button>
@@ -989,6 +996,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
 </dialog>
 <dialog id="addDlg">
   <h3 style="margin:0 0 10px">Adicionar câmera</h3>
+  <div data-achar="camera ptz" data-vazio="Nenhuma câmera nem PTZ respondeu na rede da ponte. Confira se ela está na mesma rede e com o controle pela rede ligado no menu, ou digite o IP abaixo."></div>
   <button class="pri wide" id="addBt">Bluetooth</button>
   <p class="hint">Pocket 4K/6K, Cinema Camera, URSA. Na câmera: Setup → Bluetooth ligado. Digite o PIN que aparecer na tela dela. No app Android dá para marcar várias de uma vez.</p>
   <div class="row"><input id="hostIn" placeholder="IP (vários: separe com espaço)" autocapitalize="off" autocorrect="off"><button id="addNet">Rede</button></div>
@@ -1534,7 +1542,8 @@ function gravar(d) {
     </div>
     <div class="card">
       <h2>Adicionar</h2>
-      <p class="hint"><b>AJA ColorBox:</b> ligue na mesma rede da ponte e digite o IP dele.</p>
+      <div data-achar="cor" data-vazio="Nenhum ColorBox respondeu. De fábrica ele pega o IP do roteador (DHCP): ligue o cabo de rede dele no mesmo roteador da ponte e procure de novo."></div>
+      <p class="hint"><b>AJA ColorBox:</b> se ele não aparecer acima, digite o IP dele.</p>
       <div class="row"><input id="lutIp" class="txt" placeholder="192.168.0.30" aria-label="IP do ColorBox" autocapitalize="off" autocorrect="off" spellcheck="false"><button id="lutAdd">Conectar</button></div>
       <div class="row"><input id="lutUser" class="txt" placeholder="Usuário (se pedir)" autocapitalize="off" autocorrect="off" autocomplete="off"><input id="lutPass" class="txt" type="password" placeholder="Senha" autocomplete="new-password"></div>
       <p class="hint"><b>Conversor da Blackmagic (BiDirectional 12G):</b> ele não tem rede. Ligue o USB dele no Mac onde a ponte está rodando e ele aparece sozinho. Deixe o Blackmagic Converters Setup fechado.</p>
@@ -1559,6 +1568,10 @@ function gravar(d) {
       <div class="row"><label>Ponte</label><input id="bridgeIn" class="txt" placeholder="192.168.0.10" autocapitalize="off" autocorrect="off"><button id="bridgeBtn">Conectar</button></div>
       <div class="row"><label>IP da ATEM</label><input id="atemIp" class="txt" placeholder="192.168.10.240"><button id="atemBtn">Usar</button></div>
       <div class="row"><span class="dot" id="atemDot"></span><span id="atemStatus" class="hint">ponte desconectada</span></div>
+    </div>
+    <div class="card">
+      <h2>Aparelhos na rede</h2>
+      <div data-achar="cor camera ptz atem" data-vazio="Nada respondeu na rede da ponte. Confira se os aparelhos estão na mesma rede e com o controle pela rede ligado no menu deles."></div>
     </div>
     <div class="card">
       <h2>Controlar por qualquer internet (teste)</h2>
@@ -1603,14 +1616,15 @@ function gravar(d) {
 </main>
 
 <div id="dock"><div class="dtcRow"><small id="dTcLbl">TIMECODE</small><b id="dTc">--:--:--:--</b><button id="mkBtn" aria-label="Marcar este momento (DaVinci)" title="Marcar (tecla F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>Marcar</button></div><nav id="bnav" aria-label="Abas principais"></nav><button id="rec">● REC</button></div>
-<script src="ble-android.js?v=105"></script>
-<script src="protocol.js?v=105"></script>
-<script src="outputs.js?v=105"></script>
-<script src="transports.js?v=105"></script>
-<script src="marcas.js?v=105"></script>
-<script src="internet.js?v=105"></script>
-<script src="luts.js?v=105"></script>
-<script src="app.js?v=105"></script>
-<script src="ui.js?v=105"></script>
+<script src="ble-android.js?v=107"></script>
+<script src="protocol.js?v=107"></script>
+<script src="outputs.js?v=107"></script>
+<script src="transports.js?v=107"></script>
+<script src="marcas.js?v=107"></script>
+<script src="internet.js?v=107"></script>
+<script src="luts.js?v=107"></script>
+<script src="achar.js?v=107"></script>
+<script src="app.js?v=107"></script>
+<script src="ui.js?v=107"></script>
 </body>
 </html>

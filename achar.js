@@ -12,8 +12,8 @@
   function linha(x) {
     const usa = o.usado(x), vai = indo.has(x.id), d = el('div', { className: 'achLin' }), i = el('span', { className: 'achIco', innerHTML: ICO[x.grupo] });
     d.append(i, el('div', {}, el('b', { textContent: x.nome }), el('small', { textContent: x.fora ? `${x.host} · em outra faixa de IP: acerte o IP dela para conectar` : x.host + (x.senha ? ' · pede senha' : '') })));
-    if (usa) { d.append(el('small', { className: 'achOk', textContent: 'Conectado' })); return d; } if (x.fora) return d;
-    for (const m of x.marcas || [x.marca]) { const b = el('button', { textContent: vai ? 'Conectando…' : x.marcas ? o.marca(m) : 'Conectar', disabled: vai }); b.setAttribute('aria-label', `Conectar ${x.nome}${x.marcas ? ' como ' + o.marca(m) : ''} em ${x.host}`); b.onclick = async () => { indo.add(x.id); desenha(); try { await o.conecta({ ...x, marca: m }); } finally { indo.delete(x.id); desenha(); } }; d.append(b); if (vai) break; }
+    if (usa) { d.append(el('small', { className: 'achOk', textContent: 'Conectado' })); return d; } if (x.fora) return d; const bs = el('span', { className: 'achBt' }); d.append(bs);
+    for (const m of x.marcas || [x.marca]) { const b = el('button', { textContent: vai ? 'Conectando…' : x.marcas ? o.marca(m) : 'Conectar', disabled: vai }); b.setAttribute('aria-label', `Conectar ${x.nome}${x.marcas ? ' como ' + o.marca(m) : ''} em ${x.host}`); b.onclick = async () => { indo.add(x.id); desenha(); try { await o.conecta({ ...x, marca: m }); } finally { indo.delete(x.id); desenha(); } }; bs.append(b); if (vai) break; }
     return d;
   }
   function desenha() {

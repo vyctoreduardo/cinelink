@@ -933,7 +933,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   html.pro .orgR .alca,html.pro .orgR .tira{padding:0;width:100%;height:44px;background:none;box-shadow:none;color:var(--mut);display:grid;place-items:center} .orgR .alca{touch-action:none;cursor:grab}
   html.pro .orgR input{width:100%;height:44px;box-sizing:border-box;padding:0 4px;text-align:center;border:0;border-radius:12px;background:var(--blkOn)!important;color:var(--fg);font:800 17px var(--ui);text-transform:uppercase}
   .orgR .nm{min-width:0;font:700 13.5px var(--ui)} .orgR .nm>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .orgR .nm small{display:block;margin-top:2px;color:var(--mut);font:600 12px var(--ui)} .orgR.on .nm small{color:var(--ok)}
-  html.pro .orgR select{width:112px;height:44px;margin:0;padding:0 10px;font:700 13.5px var(--ui)} html.pro .orgR .vai{grid-column:2/-1;height:42px;padding:0;font:700 13.5px var(--ui)} .orgR .tira{grid-column:5}
+  html.pro .orgR select{width:112px;height:44px;margin:0;padding:0 10px;font:700 13.5px var(--ui)} html.pro .orgR .vai{grid-column:2/-1;height:42px;padding:0;font:700 13.5px var(--ui)} .orgR .tira{grid-column:5} .orgR .idA{grid-column:2/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--mut);font:600 13px var(--ui)} html.pro .orgR .idA select{width:auto;min-width:112px;max-width:60%}
   #orgAtemBox{display:grid;gap:8px;padding:12px;border-radius:18px;background:var(--blk)} #orgAtemBox[hidden]{display:none} #orgAtemBox p{margin:0}
   #orgCh{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:6px;max-height:190px;overflow:auto} #orgCh button{min-height:46px;padding:4px;font:800 15px var(--ui)} #orgCh button[aria-pressed=true]{background:var(--acc)!important;color:var(--accTx)!important} #orgCh small{display:block;font:600 10px var(--ui);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
@@ -1612,7 +1612,7 @@ function gravar(d) {
     </div>
     <div class="card">
       <h2>ID de cada câmera</h2>
-      <p class="hint">O ID é o número da câmera na ATEM. Ele define o tally e qual câmera a mesa de cor controla. Cada ID fica com uma câmera só.</p>
+      <p class="hint">O ID é o número da câmera na ATEM. Ele define o tally e qual câmera a mesa de cor controla. Cada ID fica com uma câmera só: se ele já estiver em uso, as duas trocam. A PTZ e as câmeras de rede passam a se chamar pelo número (ID 29 vira CAM 29), a não ser que você tenha escrito outro nome em Organizar.</p>
       <p class="hint">Com "Seguir a mesa de cor" ligado, o que você mexe na mesa (íris, ganho, obturador, WB e cor) vai para a câmera daquele ID, também por Bluetooth ou Rede. REC não passa pela mesa.</p>
       <div id="atemMap"><p class="hint">Conecte uma câmera para escolher o ID dela.</p></div>
     </div>

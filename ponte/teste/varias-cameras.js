@@ -47,7 +47,7 @@ function bleFalso() { // Bluetooth do Android: H falha na 1ª tentativa; duas c�
     console.log('✓ arrastar, setas e nome escrito à mão');
 
     // A8 (sem fio) passa para o canal 5 da ATEM e fica no mesmo lugar, com o mesmo nome; depois volta
-    const sel = () => pg.locator('#orgList .orgR').nth(7).locator('select'); await sel().selectOption('5'); await ate(async () => (await lista())[7][1] === 'ATEM câm 5', 'não foi para a ATEM'); assert.equal((await lista())[7][0], 'A8');
+    const sel = () => pg.locator('#orgList .orgR').nth(7).locator('select').first(); await sel().selectOption('5'); await ate(async () => (await lista())[7][1] === 'ATEM câm 5', 'não foi para a ATEM'); assert.equal((await lista())[7][0], 'A8');
     assert.equal((await lista()).length, 13); await sel().selectOption('bt'); await pg.click('.blePick .it:has-text("H:8888")'); await ate(async () => (await lista())[7][1] === 'H:8888', 'não voltou para sem fio'); assert.equal((await lista())[7][0], 'A8'); assert.equal((await lista()).length, 13);
     console.log('✓ troca entre sem fio e ATEM mantém nome e lugar');
 

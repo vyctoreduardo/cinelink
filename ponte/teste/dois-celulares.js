@@ -35,7 +35,7 @@ function bleFalso(nome) {
     await ctx.route('https://vmslink.app/**', (r) => { const f = path.join(raiz, new URL(r.request().url()).pathname); return fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), contentType: TIPOS[path.extname(f)] }) : r.fulfill({ status: 404 }); });
     await ctx.addInitScript(bleFalso, nome); await pg.goto('https://vmslink.app/index.html');
     await pg.evaluate((h) => { document.getElementById('bridgeIn').value = h; document.getElementById('bridgeBtn').click(); }, endereco);
-    await pg.evaluate(() => document.getElementById('addBt').click()); await pg.click('.blePick .it');
+    await pg.evaluate(() => document.getElementById('addBt').click()); await pg.click('.blePick .it'); await pg.click('.blePick .go');
     return pg;
   };
   const vigia = async () => { const w = new WebSocket(`ws://${IP}:${P}/atem`); w.on('message', (d) => { const m = JSON.parse(d); if (m.type === 'remote') w.cams = m.cams; }); await new Promise((ok, no) => { w.on('open', ok); w.on('error', no); }); return w; };
@@ -45,7 +45,7 @@ function bleFalso(nome) {
     await ate(() => fetch(`http://${IP}:${P}/ping`).then(() => true, () => false), 'a ponte não abriu');
     const a = await celular('A:CAM', `${IP}:${P}`), b = await celular('B:CAM', `http://${IP}:${P}/`);
     const nb = await (await nav.newContext()).newPage(); await nb.goto(`http://${IP}:${P}/`); await nb.evaluate((h) => { document.getElementById('bridgeIn').value = h; document.getElementById('bridgeBtn').click(); }, `${IP}:${P}`); // na porta 9911 liga sozinho
-    const chips = () => nb.evaluate(() => [...document.querySelectorAll('#camBar > *')].map((x) => x.textContent).filter((t) => /CAM [AB]/.test(t)).length);
+    const chips = () => nb.evaluate(() => [...document.querySelectorAll('#camBar > *')].map((x) => x.textContent).filter((t) => /CAM [AB]\d?/.test(t)).length);
     let v = await vigia();
     await ate(() => v.cams?.length === 2, 'as duas câmeras não chegaram à ponte');
     await ate(async () => await chips() === 2, 'as duas câmeras não apareceram no notebook');
@@ -58,6 +58,12 @@ function bleFalso(nome) {
     await nb.evaluate(() => document.getElementById('rec').click());
     await ate(async () => (await rec(a)).includes(2) && (await rec(b)).includes(2), 'o REC do notebook não chegou às duas');
     console.log('✓ REC em "Todas" no notebook grava nas duas');
+    // o número dado no notebook vale também no celular que tem a câmera
+    await nb.evaluate(() => document.getElementById('rec').click()); await ate(async () => (await rec(a)).includes(0) && (await rec(b)).includes(0), 'o REC não parou'); await espera(500); // gravando, o nome fica travado
+    await nb.evaluate(() => [...document.querySelectorAll('#camBar .chip')].find((x) => /Organizar/.test(x.textContent)).click());
+    await nb.fill('.orgR[data-nome="A:CAM"] input', 'A7'); await nb.press('.orgR[data-nome="A:CAM"] input', 'Enter');
+    await ate(async () => /CAM A7/.test(await a.textContent('#camBar')) && v.cams.find((c) => c.name === 'A:CAM').label === 'CAM A7' && /CAM A7/.test(await nb.textContent('#camBar')), 'o nome novo não chegou ao celular');
+    await nb.click('#orgX'); console.log('✓ o nome dado no notebook vale no celular');
     // Wi-Fi de um celular some sem avisar e ele volta por outra ligação: a câmera não pode aparecer duas vezes
     const velho = new WebSocket(`ws://${IP}:${P}/atem`), novo = new WebSocket(`ws://${IP}:${P}/atem`); await espera(300);
     const cam = { type: 'share', cams: [{ id: 'z:1', name: 'C:CAM', kind: 'Bluetooth' }] }; velho.send(JSON.stringify(cam)); await espera(200); novo.send(JSON.stringify(cam)); await espera(400);

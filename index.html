@@ -870,6 +870,7 @@ window.__glass=function(){var d=document.documentElement,t=d.dataset.theme,m=win
   .lutCx select{flex:1;min-width:0} .lutCx label.lin{display:grid;gap:4px;font:600 12px var(--ui);color:var(--mut)}
   .lutOn{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;background:var(--blk)} .lutOn>div{flex:1;min-width:0;display:grid;gap:2px} .lutOn b{font-size:16px;color:var(--mut)} .lutOn.on b{color:var(--fg)}
   .lutOn small{color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .lutOn button{flex:none;min-height:46px;min-width:112px}
+  html .lutCx .grid button[aria-pressed="true"]{background:var(--acc)!important;color:#0c0c0c!important} html:not(.pro) .lutCx .grid button[aria-pressed="true"]{color:#fff!important}
   .lutLin{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:14px;background:var(--blk);margin-top:8px} .lutLin b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 <style id="acharCss">
@@ -1546,11 +1547,12 @@ function gravar(d) {
     </div>
     <div class="card">
       <h2>Adicionar</h2>
-      <div data-achar="cor" data-vazio="Nenhum ColorBox respondeu. De fábrica ele pega o IP do roteador (DHCP): ligue o cabo de rede dele no mesmo roteador da ponte e procure de novo."></div>
-      <p class="hint"><b>AJA ColorBox:</b> se ele não aparecer acima, digite o IP dele.</p>
-      <div class="row"><input id="lutIp" class="txt" placeholder="192.168.0.30" aria-label="IP do ColorBox" autocapitalize="off" autocorrect="off" spellcheck="false"><button id="lutAdd">Conectar</button></div>
+      <div data-achar="cor" data-vazio="Nenhum ColorBox ou SmartView respondeu. Ligue o cabo de rede deles no mesmo roteador da ponte e procure de novo."></div>
+      <p class="hint"><b>AJA ColorBox e Blackmagic SmartView:</b> se não aparecerem acima, digite o IP, um de cada vez.</p>
+      <div class="row"><input id="lutIp" class="txt" placeholder="192.168.0.30" aria-label="IP do ColorBox ou SmartView" autocapitalize="off" autocorrect="off" spellcheck="false"><button id="lutAdd">Conectar</button></div>
       <div class="row"><input id="lutUser" class="txt" placeholder="Usuário (se pedir)" autocapitalize="off" autocorrect="off" autocomplete="off"><input id="lutPass" class="txt" type="password" placeholder="Senha" autocomplete="new-password"></div>
       <p class="hint"><b>Conversor da Blackmagic (BiDirectional 12G):</b> ele não tem rede. Ligue o USB dele no Mac onde a ponte está rodando e ele aparece sozinho. Deixe o Blackmagic Converters Setup fechado.</p>
+      <p class="hint"><b>LUTs do SmartView:</b> ele guarda duas. Carregue os arquivos .cube pelo programa Blackmagic SmartView Setup e troque entre elas por aqui.</p>
     </div>
     <div class="card">
       <h2>Cor do DaVinci ao vivo</h2>

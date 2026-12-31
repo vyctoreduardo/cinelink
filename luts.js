@@ -1,4 +1,4 @@
-// Aba LUTs: ColorBox (rede) e conversor da Blackmagic (USB), sempre pela ponte. A ponte manda o estado inteiro em {type:'luts'}.
+// Aba LUTs: ColorBox e SmartView (rede) e conversor da Blackmagic (USB), sempre pela ponte. A ponte manda o estado inteiro em {type:'luts'}.
 (() => {
   const $ = (id) => document.getElementById(id), pedidos = new Map(); let est = null, n = 0, send = () => false, toast = () => {}, desenhado = '';
   const el = (tag, props = {}, ...f) => { const e = Object.assign(document.createElement(tag), props); e.append(...f.filter((x) => x != null)); return e; };
@@ -8,7 +8,10 @@
       pedidos.set(rid, (r) => { clearTimeout(t); ok(r); }); if (!send({ type: 'lut', rid, op, ...x })) { clearTimeout(t); pedidos.delete(rid); ok({ ok: false, msg: 'Conecte a ponte na aba Setup primeiro.' }); }
     });
   }
-  async function manda(op, x) { const r = await pedir(op, x); if (!r.ok && !r.cheio) toast(r.msg, true); else if (r.msg && r.ok) toast(r.msg); desenha(true); return r; }
+  async function manda(op, x) {
+    let r = await pedir(op, x); if (r.noAr) { const c = est?.caixas.find((y) => y.id === x.id); if (!confirm(`O ${c?.nome || 'ColorBox'} está no ar. Essa troca muda a imagem do ao vivo agora. Continuar?`)) { desenha(true); return r; } r = await pedir(op, { ...x, confirmado: true }); }
+    if (!r.ok && !r.cheio) toast(r.msg, true); else if (r.msg && r.ok) toast(r.msg); desenha(true); return r;
+  }
 
   const opcoes = (sel, lista, atual) => { for (const [v, t] of lista) sel.append(el('option', { value: v, textContent: t, selected: String(v) === String(atual) })); return sel; };
   const chave = (txt, on, fn, trava) => { const i = el('input', { type: 'checkbox', checked: on, disabled: trava }); i.onchange = () => fn(i.checked); return el('label', { className: 'sw' }, el('small', { textContent: txt }), i, el('i')); };
@@ -21,7 +24,7 @@
     b.onclick = async () => {
       const nome = s.value, r = await manda('aplicar', { id: c.id, nome }); if (!r.cheio) return;
       const p = prompt(`As ${c.posicoes.length} posições do ColorBox estão cheias. Qual número trocar por "${nome}"?\n\n${c.posicoes.map((x, i) => `${i + 1}. ${semCube(x)}`).join('\n')}`); if (p == null) return;
-      const k = Math.trunc(+p); if (!(k >= 1 && k <= c.posicoes.length)) return toast('Número inválido: nada foi trocado.', true); manda('aplicar', { id: c.id, nome, entrada: k });
+      const k = Math.trunc(+p); if (!(k >= 1 && k <= c.posicoes.length)) return toast('Número inválido: nada foi trocado.', true); manda('aplicar', { id: c.id, nome, entrada: k, confirmado: true });
     };
     return el('div', { className: 'row' }, s, b);
   }
@@ -30,7 +33,7 @@
   // Cor do DaVinci ao vivo: um interruptor por caixa. A ponte precisa estar no Mac do DaVinci.
   function vivo(c) {
     if (!est.davinci) return []; const dv = est.davinci; // ponte antiga não tem
-    const liga = (on) => { if (on && !confirm(`Mandar a cor do DaVinci para o ${c.nome} enquanto você mexe?\n\nVai a cor do clip que está sob a agulha, e ela troca a LUT que está na imagem agora.`)) return desenha(true); manda('vivo', { id: c.id, on }); };
+    const liga = (on) => { if (on && !confirm(`Mandar a cor do DaVinci para o ${c.nome} enquanto você mexe?\n\n${c.noAr ? 'Ele está no ar: cada mexida na cor aparece no ao vivo.\n\n' : ''}Vai a cor do clip que está sob a agulha, e ela troca a LUT que está na imagem agora.`)) return desenha(true); manda('vivo', { id: c.id, on, confirmado: true }); };
     const l = [el('div', { className: 'swgrid' }, chave('DaVinci ao vivo', c.vivo, liga))]; if (!c.vivo) return l;
     const s = c.vivoErro || dv.aviso; if (s) l.push(el('p', { className: 'hint warn', textContent: s }));
     else l.push(el('p', { className: 'hint', textContent: c.vivoMs ? `Clip: ${dv.clip || 'sem nome'} · última cor enviada em ${(c.vivoMs / 1000).toFixed(1).replace('.', ',')} s` : 'Esperando a cor do DaVinci…' }));
@@ -54,20 +57,28 @@
     return el('div', { className: 'lutOn' + (on ? ' on' : '') }, el('div', {}, el('b', { textContent: on ? 'LUT ativada' : 'LUT desativada' }), el('small', { textContent: nome ? nome + extra : c.posicoes.some(Boolean) ? 'Escolha uma LUT na lista abaixo' : 'Nenhuma LUT guardada na caixa' })), b);
   }
 
+  // Monitor SmartView: guarda duas LUTs, e pela rede só dá para escolher qual vale.
+  function monitor(c) {
+    const trava = !!c.ocupado, bt = (txt, fn, on) => { const b = el('button', { textContent: txt, disabled: trava, className: on ? 'pri' : '' }); if (on !== undefined) b.setAttribute('aria-pressed', on); b.onclick = fn; return b; };
+    return [el('div', { className: 'grid g3' }, ...['Sem LUT', 'LUT 1', 'LUT 2'].map((t, i) => bt(t, () => manda('escolher', { id: c.id, entrada: i }), c.entrada === i))),
+      el('div', { className: 'grid g2' }, bt('Identificar', () => manda('identificar', { id: c.id })), bt('Renomear', () => renomeia(c)))];
+  }
+  const renomeia = (c) => { const nome = prompt(`Nome deste ${c.tipo === 'smartview' ? 'monitor' : 'conversor'} (até 32 letras):`, c.nome); if (nome?.trim()) manda('renomear', { id: c.id, nome }); };
+
   function caixa(c) {
     const ok = c.link === 'ok', trava = !!c.ocupado, d = el('div', { className: 'lutCx' }), rede = c.tipo === 'colorbox';
-    const sub = !ok ? (c.link === 'erro' ? c.erro : 'conectando…') : c.semLut ? 'Este modelo não recebe LUT pelo app' : rede ? `AJA ColorBox · ${c.host}` : `BiDirectional 12G · ${c.serie ? 'série ' + c.serie : 'USB da ponte'}`;
+    const sub = !ok ? (c.link === 'erro' ? c.erro : 'conectando…') : c.semLut ? (c.tipo === 'smartview' ? `${c.modelo} · ${c.host} · não tem LUT` : 'Este modelo não recebe LUT pelo app') : c.tipo === 'smartview' ? `${c.modelo} · ${c.host}` : rede ? `AJA ColorBox · ${c.host}` : `BiDirectional 12G · ${c.serie ? 'série ' + c.serie : 'USB da ponte'}`;
     const cab = el('div', { className: 'cab' }, el('span', { className: 'dot' + (ok ? ' on' : '') }), el('div', {}, el('b', { textContent: c.nome || 'Caixa de LUT' }), el('small', { textContent: sub })));
-    if (rede) { const x = el('button', { textContent: 'Remover' }); x.onclick = () => manda('remover', { id: c.id }); cab.append(x); } else if (ok && !c.semLut) { const x = el('button', { textContent: 'Renomear', disabled: trava }); x.onclick = () => { const nome = prompt('Nome deste conversor (até 32 letras):', c.nome); if (nome?.trim()) manda('renomear', { id: c.id, nome }); }; cab.append(x); } d.append(cab); if (!ok || c.semLut) return d;
+    if (rede || c.tipo === 'smartview') { const x = el('button', { textContent: 'Remover' }); x.onclick = () => manda('remover', { id: c.id }); cab.append(x); } else if (ok && !c.semLut) { const x = el('button', { textContent: 'Renomear', disabled: trava }); x.onclick = () => renomeia(c); cab.append(x); } d.append(cab); if (!ok || c.semLut) return d; if (c.tipo === 'smartview') { d.append(...monitor(c)); return d; }
     if (rede) {
-      if (c.modo !== 'LUT') { const b = el('button', { textContent: 'Passar para o modo LUT', disabled: trava }); b.onclick = () => { if (confirm(`O ColorBox está no modo ${c.modo}. Mudar de modo troca a imagem que está saindo dele agora. Mudar?`)) manda('modoLut', { id: c.id }); }; d.append(el('p', { className: 'hint warn', textContent: `A caixa está no modo ${c.modo}. As LUTs só entram no modo LUT.` }), b); }
+      if (c.modo !== 'LUT') { const b = el('button', { textContent: 'Passar para o modo LUT', disabled: trava }); b.onclick = () => { if (confirm(`O ColorBox está no modo ${c.modo}. Mudar de modo troca a imagem que está saindo dele agora. Mudar?`)) manda('modoLut', { id: c.id, confirmado: true }); }; d.append(el('p', { className: 'hint warn', textContent: `A caixa está no modo ${c.modo}. As LUTs só entram no modo LUT.` }), b); }
       else {
         const l = c.posicoes.map((x, i) => [i + 1, `${i + 1}. ${semCube(x)}`]).filter((x, i) => c.posicoes[i]), s = opcoes(el('select', { className: 'sel', disabled: trava }), [[0, 'Sem LUT'], ...l], c.ligada ? c.entrada : 0); s.onchange = () => manda('escolher', { id: c.id, entrada: +s.value });
         if (c.dinamica) s.prepend(el('option', { value: -1, textContent: 'Cor do DaVinci', selected: true, disabled: true }));
         d.append(ativa(c, trava), el('label', { className: 'lin' }, 'LUT em uso', s), enviar(c, trava), ...vivo(c));
       }
       const ps = c.presets.map((x, i) => [i + 1, `${i + 1}. ${x}`]).filter((x, i) => c.presets[i]); if (ps.length) { const s = opcoes(el('select', { className: 'sel', disabled: trava }), [[0, 'Chamar preset…'], ...ps], 0); s.setAttribute('aria-label', 'Preset do ColorBox'); s.onchange = () => { if (+s.value) manda('preset', { id: c.id, entrada: +s.value }); }; d.append(el('div', { className: 'row' }, s)); }
-      d.append(el('div', { className: 'swgrid' }, chave('Bypass (sem nada)', c.bypass, (on) => manda('bypass', { id: c.id, on }), trava))); if (c.bypassBotao) d.append(el('p', { className: 'hint warn', textContent: 'O bypass está ligado no botão da própria caixa.' }));
+      d.append(el('div', { className: 'swgrid' }, chave('Bypass (sem nada)', c.bypass, (on) => manda('bypass', { id: c.id, on }), trava), chave('Trava No ar', c.noAr, (on) => manda('noAr', { id: c.id, on }), trava))); if (c.noAr) d.append(el('p', { className: 'hint', textContent: 'Trava No ar ligada: o app pede confirmação antes de mudar a imagem desta caixa.' })); if (c.bypassBotao) d.append(el('p', { className: 'hint warn', textContent: 'O bypass está ligado no botão da própria caixa.' }));
     } else {
       d.append(ativa(c, trava), enviar(c, trava), ...vivo(c), el('div', { className: 'swgrid' }, chave('LUT na saída SDI', c.sdi, (on) => manda('saida', { id: c.id, saida: 'sdi', on }), trava), chave('LUT na saída HDMI', c.hdmi, (on) => manda('saida', { id: c.id, saida: 'hdmi', on }), trava)));
       d.append(el('p', { className: 'hint', textContent: 'O conversor guarda uma LUT só: mandar outra troca a que está nele.' }));
@@ -79,7 +90,7 @@
     if (!$('lutCaixas')) return; const s = JSON.stringify(est); if (!forca && s === desenhado) return;
     if (!forca && $('t-luts').contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return void document.activeElement.addEventListener('blur', () => desenha(), { once: true }); // lista aberta não some da mão
     desenhado = s; const av = $('lutPonte'); $('lutImp').disabled = $('lutAdd').disabled = !est;
-    av.hidden = !!est?.caixas.length; av.textContent = !est ? 'Para usar as caixas de LUT, ligue a ponte no notebook e conecte na aba Setup.' : est.usb ? 'Nenhuma caixa ainda. Ligue o conversor no USB do computador da ponte ou adicione o ColorBox abaixo.' : 'Nenhuma caixa ainda. Adicione o ColorBox abaixo. O conversor da Blackmagic só funciona com a ponte num computador e com a biblioteca USB instalada: feche a ponte e abra de novo com internet.';
+    av.hidden = !!est?.caixas.length; av.textContent = !est ? 'Para usar as caixas de LUT, ligue a ponte no notebook e conecte na aba Setup.' : est.usb ? 'Nenhuma caixa ainda. Ligue o conversor no USB do computador da ponte ou adicione o ColorBox ou o SmartView abaixo.' : 'Nenhuma caixa ainda. Adicione o ColorBox ou o SmartView abaixo. O conversor da Blackmagic só funciona com a ponte num computador e com a biblioteca USB instalada: feche a ponte e abra de novo com internet.';
     const conv = (est?.caixas || []).filter((c) => c.tipo === 'conversor' && !c.semLut && c.link === 'ok'), iguais = conv.length > 1 && new Set(conv.map((c) => c.nome)).size < conv.length;
     $('lutCaixas').replaceChildren(...(iguais ? [el('p', { className: 'hint', textContent: 'Há conversores com o mesmo nome. Para saber qual é qual, toque em Ativar ou Desativar, veja em qual saída a imagem muda e toque em Renomear.' })] : []), ...(est?.caixas || []).map(caixa), ...corVivo());
     $('lutLista').replaceChildren(...(est?.arquivos || []).map((a) => { const x = el('button', { textContent: 'Apagar' }); x.onclick = () => { if (confirm(`Apagar "${a}" da ponte? As caixas continuam com a LUT que já têm.`)) manda('apagar', { nome: a }); }; return el('div', { className: 'lutLin' }, el('b', { textContent: a }), x); }));

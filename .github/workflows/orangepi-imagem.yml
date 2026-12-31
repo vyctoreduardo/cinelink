@@ -21,7 +21,8 @@ jobs:
           curl -fL --retry 3 -o a.sha https://dl.armbian.com/orangepizero3/Trixie_current_minimal.sha
           cat a.sha; echo "$(cut -d' ' -f1 a.sha)  a.img.xz" | sha256sum -c
           xz -dc a.img.xz > VMSLink-OrangePi-Zero3.img; rm a.img.xz
+      - run: sudo apt-get install -y device-tree-compiler
       - run: sudo orangepi/sistema/imagem.sh VMSLink-OrangePi-Zero3.img
-      - run: xz -T0 -6 VMSLink-OrangePi-Zero3.img && sha256sum VMSLink-OrangePi-Zero3.img.xz && ls -l *.xz
+      # O zip do GitHub já comprime, e o balenaEtcher abre esse zip direto
       - uses: actions/upload-artifact@v4
-        with: { name: VMSLink-OrangePi-Zero3, path: VMSLink-OrangePi-Zero3.img.xz, compression-level: 0, retention-days: 30 }
+        with: { name: VMSLink-OrangePi-Zero3, path: VMSLink-OrangePi-Zero3.img, compression-level: 6, retention-days: 30 }

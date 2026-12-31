@@ -2,7 +2,7 @@
 # Faz a porta USB-C da placa aparecer no Mac como uma placa de rede (10.55.0.1). O mesmo cabo dá energia.
 set -e
 G=/sys/kernel/config/usb_gadget/vmslink; F=$G/functions/ecm.usb0
-modprobe libcomposite; mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config
+modprobe -a phy-sun4i-usb sunxi 2>/dev/null || true; modprobe libcomposite; mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config
 for _ in $(seq 60); do UDC=$(ls /sys/class/udc 2>/dev/null | head -1); [ -n "$UDC" ] && break; sleep 1; done
 [ -n "$UDC" ] || { echo "A porta USB-C não apareceu como aparelho USB."; exit 1; }
 if [ ! -d $G ]; then

@@ -2,6 +2,8 @@
 # Monta o arquivo do cartão: pega o Armbian oficial do Orange Pi Zero 3 e coloca o VMSLink dentro.
 # Uso (Linux arm64, como root, com npm install já feito em orangepi/): sistema/imagem.sh armbian.img
 set -euo pipefail
+# Montagens só daqui: se outro programa do sistema segurasse uma cópia, o cartão sairia com o disco ainda aberto
+[ -n "${ISOLADO:-}" ] || exec env ISOLADO=1 unshare -m --propagation private "$0" "$@"
 IMG=$1; AQUI=$(cd "$(dirname "$0")/.." && pwd); R=$(mktemp -d)
 truncate -s +1200M "$IMG"
 L=$(sfdisk -d "$IMG" | sed -n 's/^label: //p'); [ "$L" = gpt ] && sfdisk --relocate gpt-bak-std "$IMG"
@@ -44,6 +46,7 @@ rm -f "$R/root/.not_logged_in_yet" "$R"/etc/systemd/system/*getty@*.service.d/ov
 echo vmslink > "$R/etc/hostname"; sed -i 's/^127\.0\.1\.1.*/127.0.1.1 vmslink/' "$R/etc/hosts"
 
 echo "=== conferindo"; K=$(ls "$R/lib/modules" | head -1); echo "kernel $K"
+[ "$(fdtget "$R/boot/dtb/allwinner/sun50i-h618-orangepi-zero3.dtb" /soc/usb@5100000 dr_mode)" = peripheral ] && echo 'USB-C como aparelho: ok'
 for m in libcomposite usb_f_ecm sunxi; do c modinfo -k "$K" -n "$m"; done
 find "$R/lib/modules/$K" -name '*.ko*' | grep -iE 'uwe|sprd' ; find "$R/lib/firmware" "$R/usr/lib/firmware" -iname '*wcn*' -o -iname '*uwe*' -o -iname 'bt_configure*' | sort -u
 grep -rlisE 'hciattach|ttyBT|sprd' "$R/etc/systemd/system" "$R/usr/lib/systemd/system" "$R/etc/modules" "$R/etc/modules-load.d" "$R/etc/modprobe.d" | sort -u | while read -r f; do echo "--- ${f#"$R"}"; cat "$f"; done

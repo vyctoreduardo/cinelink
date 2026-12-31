@@ -1,0 +1,27 @@
+name: Cartão do Orange Pi
+on:
+  pull_request:
+    paths: ['orangepi/**', '.github/workflows/orangepi-imagem.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  imagem:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - run: npm ci --omit=dev --omit=optional --no-audit --no-fund
+        working-directory: orangepi
+      - name: Baixar o Armbian oficial
+        run: |
+          curl -fL --retry 3 -o a.img.xz https://dl.armbian.com/orangepizero3/Trixie_current_minimal
+          curl -fL --retry 3 -o a.sha https://dl.armbian.com/orangepizero3/Trixie_current_minimal.sha
+          cat a.sha; echo "$(cut -d' ' -f1 a.sha)  a.img.xz" | sha256sum -c
+          xz -dc a.img.xz > VMSLink-OrangePi-Zero3.img; rm a.img.xz
+      - run: sudo orangepi/sistema/imagem.sh VMSLink-OrangePi-Zero3.img
+      - run: xz -T0 -6 VMSLink-OrangePi-Zero3.img && sha256sum VMSLink-OrangePi-Zero3.img.xz && ls -l *.xz
+      - uses: actions/upload-artifact@v4
+        with: { name: VMSLink-OrangePi-Zero3, path: VMSLink-OrangePi-Zero3.img.xz, compression-level: 0, retention-days: 30 }

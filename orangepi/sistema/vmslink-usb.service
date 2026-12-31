@@ -1,0 +1,10 @@
+[Unit]
+Description=VMSLink: rede pelo cabo USB
+After=systemd-modules-load.service systemd-udevd.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=90
+ExecStart=/opt/vmslink/sistema/usb.sh
+[Install]
+WantedBy=multi-user.target

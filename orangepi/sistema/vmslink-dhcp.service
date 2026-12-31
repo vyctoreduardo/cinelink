@@ -1,0 +1,11 @@
+[Unit]
+Description=VMSLink: endereço para o Mac no cabo USB
+Requires=vmslink-usb.service
+After=vmslink-usb.service
+[Service]
+# Opções 3 e 6 vazias: o Mac continua usando a internet dele, e não a placa
+ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/dev/null --port=0 --interface=usb0 --except-interface=lo --bind-interfaces --dhcp-authoritative --dhcp-range=10.55.0.2,10.55.0.20,255.255.255.0,12h --dhcp-option=3 --dhcp-option=6 --leasefile-ro
+Restart=always
+RestartSec=2
+[Install]
+WantedBy=multi-user.target

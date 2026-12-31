@@ -1,0 +1,11 @@
+[Unit]
+Description=VMSLink: tela da placa
+Requires=vmslink-usb.service
+After=vmslink-usb.service dbus.service
+StartLimitIntervalSec=0
+[Service]
+ExecStart=/usr/bin/node /opt/vmslink/placa.js
+Restart=always
+RestartSec=2
+[Install]
+WantedBy=multi-user.target

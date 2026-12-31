@@ -1,0 +1,100 @@
+// Tela da placa, aberta no Mac. A lógica da câmera roda aqui (transports.js, a mesma do VMSLink);
+// a placa só empresta o Bluetooth e o Wi-Fi. O ble-android.js entra sem mudança: aqui, quem faz o papel do "Android" é a placa.
+(function () {
+  const $ = (id) => document.getElementById(id), espera = {}; let ws = null, seq = 0, parou = false, salvas = [], cam = null, ocupada = false;
+  const pede = (fn, ...a) => new Promise((ok, no) => { if (ws?.readyState !== 1) return no(new Error('a placa não está ligada ao Mac')); const id = ++seq; espera[id] = { ok, no }; ws.send(JSON.stringify({ id, fn, a })); });
+  const ble = (fn) => (id, ...a) => pede(fn, ...a).then((v) => window.__bleCb(id, true, v), (e) => window.__bleCb(id, false, e.message));
+  const erro = (el, e) => { el.textContent = e ? 'Não deu certo: ' + e.message : ''; el.hidden = !e; };
+  window.AndroidBLE = { ...Object.fromEntries(['connect', 'hasSvc', 'hasChr', 'read', 'write', 'notify'].map((f) => [f, ble(f)])), known: () => JSON.stringify(salvas),
+    scan: () => pede('scan').catch((e) => { document.getElementById('__bx')?.click(); setTimeout(() => erro($('cErro'), e), 50); }), stopScan: () => pede('stopScan').catch(() => {}), disconnect: (d) => pede('disconnect', d).catch(() => {}) };
+
+  // ---- ligação com a placa ----
+  function liga() {
+    ws = new WebSocket(`ws://${location.host}/mac`);
+    ws.onopen = async () => { $('ptLig').className = 'pt on'; $('lig').textContent = 'Ligada ao Mac'; trava(false); info(); conhecidas(); };
+    ws.onclose = () => { for (const k in espera) { espera[k].no(new Error('a placa se desligou do Mac')); delete espera[k]; } for (const d of ['cod', 'sen']) $(d).close(); if (cam) solta(); trava(true); $('ptLig').className = 'pt off'; $('lig').textContent = parou ? 'Aberta em outra janela' : 'Procurando a placa'; if (!parou) setTimeout(liga, 2000); };
+    ws.onmessage = ({ data }) => {
+      const m = JSON.parse(data);
+      if (m.id) { const e = espera[m.id]; delete espera[m.id]; if (e) m.ok ? e.ok(m.v) : e.no(new Error(m.v)); return; }
+      if (['scan', 'val', 'disc'].includes(m.ev)) window.__bleEvt(m.ev, ...m.a);
+      if (m.ev === 'outra') parou = true;
+      if (m.ev === 'codigo') { $('codP').textContent = `Digite os 6 números que aparecem na tela da ${nome(m.nome).replace(/^(?!Câmera )/, 'câmera ')}.`; $('codV').value = ''; if (!$('cod').open) $('cod').showModal(); }
+      if (m.ev === 'codigoFim') $('cod').close();
+    };
+  }
+  const trava = (v) => { for (const b of document.querySelectorAll('main button')) b.disabled = v; };
+  for (const d of document.querySelectorAll('dialog')) d.querySelector('[data-x]').onclick = () => d.close();
+  $('cod').addEventListener('submit', () => { $('cod').returnValue = $('codV').value; });
+  $('cod').addEventListener('close', () => { pede('codigo', $('cod').returnValue).catch(() => {}); $('cod').returnValue = ''; });
+  const confirma = (t, p, s) => new Promise((ok) => { $('cfmT').textContent = t; $('cfmP').textContent = p; $('cfmS').textContent = s; const d = $('cfm'); d.returnValue = ''; d.onsubmit = () => { d.returnValue = 'sim'; }; d.onclose = () => ok(d.returnValue === 'sim'); $('cfmS').value = 'sim'; d.showModal(); });
+
+  // ---- placa e Wi-Fi ----
+  async function info() {
+    try {
+      const i = await pede('info'), w = i.wifi; $('info').textContent = `Orange Pi, versão ${i.versao}` + (i.temp ? `, ${i.temp} °C` : '');
+      $('wSt').textContent = w.rede ? `${w.rede}, endereço ${w.ip || 'ainda não recebido'}` : w.tem ? 'Nenhuma rede' : 'Wi-Fi da placa não encontrado'; $('wSai').hidden = !w.rede;
+    } catch (e) { /* a ligação caiu: a tela já avisa */ }
+  }
+  const SV = { wifi: '<path d="M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0M12 19.5h.01"/>', cam: '<path d="M15 10l5-3v10l-5-3"/><rect x="3" y="6" width="12" height="12" rx="3"/>' };
+  function item(icone, titulo, sub, fn) {
+    const b = document.createElement('button'); b.className = 'it'; b.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24">${SV[icone]}</svg><span><b></b><small></small></span>`;
+    b.querySelector('b').textContent = titulo; b.querySelector('small').textContent = sub; b.onclick = fn; return b;
+  }
+  async function redes() {
+    const b = $('wBusca'); b.disabled = true; b.textContent = 'Procurando…'; erro($('wErro'));
+    try {
+      const l = await pede('wifiLista'), el = $('wLs'); el.innerHTML = l.length ? '' : '<div class="vaz">Nenhuma rede por perto.</div>';
+      for (const r of l) { const f = r.sinal > 66 ? 'Sinal forte' : r.sinal > 33 ? 'Sinal médio' : 'Sinal fraco', i = item('wifi', r.ssid, r.uso ? 'Conectada' : r.corp ? 'Rede com usuário e senha: ainda não funciona aqui' : [f, r.salva ? 'já usada' : r.senha ? 'com senha' : 'aberta'].join(', '), () => entra(r)); i.classList.toggle('on', r.uso); i.disabled = r.corp || r.uso; el.append(i); }
+    } catch (e) { erro($('wErro'), e); } b.disabled = false; b.textContent = 'Procurar redes'; info();
+  }
+  async function entra(r, pedirSenha = r.senha && !r.salva) {
+    let senha = '';
+    if (pedirSenha) { const d = $('sen'); $('senT').textContent = r.ssid; $('senV').value = ''; d.returnValue = ''; senha = await new Promise((ok) => { d.onsubmit = () => { d.returnValue = 'sim'; }; d.onclose = () => ok(d.returnValue === 'sim' ? $('senV').value : ''); d.querySelector('.pri').value = 'sim'; d.showModal(); }); $('senV').value = ''; if (!senha) return; }
+    erro($('wErro')); $('wSt').textContent = `Entrando em ${r.ssid}…`; for (const b of $('wLs').children) b.disabled = true; $('wBusca').disabled = true;
+    try { await pede('wifiConecta', r.ssid, senha); await redes(); } catch (e) { await redes(); erro($('wErro'), e); if (r.salva && !senha && r.senha) entra(r, true); }
+  }
+  $('wBusca').onclick = redes; $('wSai').onclick = async () => { try { await pede('wifiDesliga'); await redes(); } catch (e) { erro($('wErro'), e); } };
+
+  // ---- câmera ----
+  async function conhecidas() {
+    try { salvas = await pede('conhecidas'); erro($('cErro')); } catch (e) { salvas = []; erro($('cErro'), e); }
+    const el = $('cLs'); el.innerHTML = '';
+    for (const d of salvas) {
+      const l = document.createElement('div'); l.style.cssText = 'display:flex;gap:8px;align-items:center'; const x = document.createElement('button'); x.textContent = 'Esquecer';
+      x.onclick = async () => { if (await confirma('Esquecer esta câmera?', `Para usar ${nome(d.name)} de novo, vai ser preciso digitar um código novo.`, 'Esquecer')) { await pede('esquece', d.id).catch((e) => erro($('cErro'), e)); conhecidas(); } };
+      l.append(item('cam', nome(d.name), 'Já usada nesta placa. Toque para conectar.', async () => conecta((await navigator.bluetooth.getDevices()).find((y) => y.id === d.id))), x); el.append(l);
+    }
+  }
+  const nome = (n) => { const l = String(n).match(/^([A-Z]\d{0,2}):/); return l ? 'Câmera ' + l[1] : String(n); };
+  const AJ = {
+    iso: { t: 'ISO', v: [100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 12800, 16000, 20000, 25600], m: (x) => x, faz: (x) => cam.do('iso', x) },
+    wb: { t: 'Balanço', v: Array.from({ length: 151 }, (_, i) => 2500 + i * 50), m: (x) => x + ' K', faz: (x) => cam.do('wb', x, est.tint || 0) },
+  }; let est = {};
+  for (const [k, a] of Object.entries(AJ)) {
+    const d = document.createElement('div'), b = (s, p) => { const x = document.createElement('button'); x.setAttribute('aria-label', `${p} ${a.t}`); x.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24"><path d="${s}"/></svg>`; return x; }, me = b('M5 12h14', 'Diminuir'), ma = b('M12 5v14M5 12h14', 'Aumentar');
+    d.innerHTML = `<span>${a.t}<b id="v-${k}">--</b></span>`; d.prepend(me); d.append(ma); $('aj').append(d);
+    const vai = (s) => { if (est[k] == null) return; const n = s > 0 ? a.v.find((x) => x > est[k]) : a.v.findLast((x) => x < est[k]); if (n != null) { est[k] = n; pinta(); a.faz(n); } }; me.onclick = () => vai(-1); ma.onclick = () => vai(1);
+  }
+  function pinta() {
+    for (const k in AJ) $('v-' + k).textContent = est[k] == null ? '--' : AJ[k].m(est[k]);
+    $('tcv').textContent = est.timecode || '--:--:--:--'; $('tc').classList.toggle('rec', !!est.recording); $('tcSt').textContent = est.link === 'reconectando' ? 'Reconectando…' : est.recording ? 'Gravando' : 'Parada';
+    $('rec').textContent = est.recording ? 'Parar' : 'Gravar'; $('bat').textContent = est.battery?.pct ? `Bateria ${est.battery.pct}%` : '';
+  }
+  function solta() { const c = cam; cam = null; est = {}; if (c && !c.closed) c.close(); $('cam').hidden = $('cSai').hidden = true; $('cVaz').hidden = $('cBusca').hidden = false; $('cSt').textContent = 'Nenhuma conectada'; pinta(); if (ws?.readyState === 1) conhecidas(); }
+  async function conecta(dev) {
+    if (ocupada || cam) return; ocupada = true; erro($('cErro')); $('cBusca').disabled = true; for (const b of $('cLs').querySelectorAll('button')) b.disabled = true; let c, ruim = '';
+    try {
+      dev ||= await navigator.bluetooth.requestDevice({ filters: [{ services: [BMProto.UUID.service] }] }); $('cSt').textContent = `Conectando a ${nome(dev.name)}…`;
+      c = new CamTransports.BleCam((t, m) => { console.log(t, m); if (t === '!') ruim = m; }, dev); est = {};
+      c.onUpdate = (k, v) => { est[k] = v; if (cam === c) pinta(); }; c.onClose = () => { if (cam === c) { solta(); setTimeout(() => erro($('cErro'), new Error('a câmera se desconectou')), 300); } };
+      await c.open(); cam = c; $('cam').hidden = $('cSai').hidden = false; $('cVaz').hidden = $('cBusca').hidden = true; $('cSt').textContent = nome(c.name) + (c.model ? `, ${c.model}` : ''); pinta(); if (/^notificações/.test(ruim)) erro($('cErro'), new Error('a câmera conectou, mas não manda o estado dela. Desconecte e tente de novo.'));
+    } catch (e) { if (c) c.closed = true; $('cSt').textContent = 'Nenhuma conectada'; await conhecidas(); if (e.name !== 'NotFoundError') erro($('cErro'), e); }
+    ocupada = false; $('cBusca').disabled = false;
+  }
+  $('cBusca').onclick = () => conecta(); $('cSai').onclick = () => solta(); $('af').onclick = () => cam?.do('autoFocus'); $('rec').onclick = () => cam?.do('record', !est.recording);
+
+  $('dg').onclick = () => { const a = document.createElement('a'); a.href = '/diagnostico.txt'; a.download = 'diagnostico-vmslink.txt'; a.click(); };
+  $('rei').onclick = async () => { if (await confirma('Reiniciar a placa?', 'A câmera é solta e a tela volta sozinha em cerca de um minuto.', 'Reiniciar')) pede('reinicia').catch(() => {}); };
+  $('apa').onclick = async () => { if (await confirma('Desligar a placa?', 'Espere uns 10 segundos antes de tirar o cabo. Para ligar de novo, tire e ponha o cabo.', 'Desligar')) pede('apaga').catch(() => {}); };
+  trava(true); const s = document.createElement('script'); s.src = 'ble-android.js'; s.onload = liga; document.head.append(s);
+})();

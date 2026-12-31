@@ -1,0 +1,6 @@
+[Unit]
+Description=VMSLink: diagnóstico no cartão
+[Service]
+ExecStart=/opt/vmslink/sistema/salva-diagnostico.sh
+[Install]
+WantedBy=multi-user.target

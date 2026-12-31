@@ -35,7 +35,7 @@ module.exports = function gerente({ cfg, dir, salvar, clientes }) {
   }
   // uma coisa por vez em cada caixa: a leitura de rotina nunca entra no meio de uma gravação
   const naFila = (c, fn) => { const p = c.fila.then(fn); c.fila = p.catch(() => {}); return p; };
-  async function le(c, tudo) { try { if (c.tipo === 'colorbox' && c.link !== 'ok') { const cx = new ColorBox(c.host, c.acesso); await cx.conectar(); c.cx = cx; c.nome = cx.nome; tudo = true; } c.estado = await c.cx.estadoAtual(tudo); c.link = 'ok'; c.erro = ''; if (c.vivo && c.cx.ws && !c.vivo.indo && !c.estado.dinamica) { paraVivo(c); dvAviso = `Cor ao vivo parada no ${c.nome}: a LUT foi trocada na própria caixa.`; } else if (c.vivo?.feita && c.tipo === 'colorbox' && !c.cx.ws && !c.vivo.indo) { c.vivo.feita = null; toca(c); /* caixa voltou depois de cair */ } } catch (e) { c.cx?.fechaVivo?.(); c.link = 'erro'; c.erro = e.message; throw e; } finally { avisa(); } }
+  async function le(c, tudo) { try { if (c.tipo === 'colorbox' && c.link !== 'ok') { const cx = new ColorBox(c.host, c.acesso); await cx.conectar(); c.cx = cx; c.nome = cx.nome; tudo = true; } c.estado = await c.cx.estadoAtual(tudo); if (c.tipo === 'conversor') c.nome = c.apelido || c.cx.nome; c.link = 'ok'; c.erro = ''; if (c.vivo && c.cx.ws && !c.vivo.indo && !c.estado.dinamica) { paraVivo(c); dvAviso = `Cor ao vivo parada no ${c.nome}: a LUT foi trocada na própria caixa.`; } else if (c.vivo?.feita && c.tipo === 'colorbox' && !c.cx.ws && !c.vivo.indo) { c.vivo.feita = null; toca(c); /* caixa voltou depois de cair */ } } catch (e) { c.cx?.fechaVivo?.(); c.link = 'erro'; c.erro = e.message; throw e; } finally { avisa(); } }
   const nova = (id, tipo, x) => { const c = { id, tipo, nome: '', link: 'conectando', estado: {}, fila: Promise.resolve(), ...x }; caixas.set(id, c); return c; };
   for (const x of cfg.colorbox) if (x && hostOk(String(x.host))) nova('colorbox/' + x.host, 'colorbox', { host: x.host, nome: x.nome || 'ColorBox', acesso: { usuario: x.usuario, senha: x.senha } });
 
@@ -43,7 +43,7 @@ module.exports = function gerente({ cfg, dir, salvar, clientes }) {
     let l; try { l = await procura(); } catch { l = []; } temUsb = l !== null; const vistos = new Set((l || []).map((x) => x.id));
     for (const c of [...caixas.values()]) if (c.tipo === 'conversor' && !vistos.has(c.id) && !c.ocupado) { paraVivo(c); caixas.delete(c.id); }
     for (const x of l || []) { const v = caixas.get(x.id); if (v && v.link !== 'ok' && v.cx) v.cx.d = x.d; } // cabo tirado e posto de volta
-    for (const x of l || []) if (!caixas.has(x.id)) { const cx = new Conversor(x.d), c = nova(x.id, 'conversor', { cx, nome: x.semLut || cx.nome }); if (x.semLut) { c.link = 'ok'; c.estado = { semLut: true }; } }
+    for (const x of l || []) if (!caixas.has(x.id)) { const cx = new Conversor(x.d), c = nova(x.id, 'conversor', { cx, nome: x.semLut || cx.nome, apelido: cfg.lutNomes?.[x.id] || '' }); if (x.semLut) { c.link = 'ok'; c.estado = { semLut: true }; } }
   }
   let rodando = false; async function ronda() {
     if (rodando || ![...clientes()].some((w) => w.readyState === 1)) return; rodando = true;
@@ -75,13 +75,20 @@ module.exports = function gerente({ cfg, dir, salvar, clientes }) {
     }
     return `LUT ${on ? 'ativada' : 'desativada'} no ${c.nome}`;
   };
+  // O nome vai para dentro do conversor e aparece em qualquer computador. Se ele não aceitar, fica só no app.
+  OPS.renomear = async (m, c) => {
+    const nome = String(m.nome || '').normalize('NFC').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 32).trim(); if (!nome) throw new Error('digite um nome');
+    let erro = ''; try { await c.cx.renomear(nome); } catch (e) { erro = e.message; } c.apelido = erro ? nome : '';
+    if (cfg.lutNomes?.[c.id] || (erro && c.cx.serie)) { const l = { ...cfg.lutNomes }; if (erro) l[c.id] = nome; else delete l[c.id]; cfg.lutNomes = l; salvar(); }
+    return !erro ? `${nome}: nome gravado no conversor` : `${nome}: nome salvo só ${c.cx.serie ? 'no app' : 'até tirar o cabo'}, porque o conversor não aceitou (${erro})`;
+  };
   OPS.guardarCor = (m) => { if (!cor) throw new Error('ainda não chegou nenhuma cor do DaVinci'); return OPS.guardar({ nome: m.nome, texto: cor.texto }); };
   // Liga ou desliga a cor ao vivo numa caixa. A caixa só é tocada quando a primeira LUT do DaVinci chega.
   OPS.vivo = async (m, c) => {
     if (!m.on) { paraVivo(c); return `Cor ao vivo desligada. O ${c.nome} fica com a última cor.`; } if (c.vivo) return '';
     if (c.tipo === 'colorbox') c.cx.modoLut(c.estado.modo); if (!dv.ligado) { cor = null; dvAviso = ''; await dv.liga(); } c.vivo = { desde: Date.now() }; toca(c); return `Cor ao vivo ligada no ${c.nome}`;
   };
-  const SO = { escolher: 'colorbox', bypass: 'colorbox', preset: 'colorbox', modoLut: 'colorbox', saida: 'conversor' }, COM_CAIXA = new Set([...Object.keys(SO), 'aplicar', 'ativar', 'remover', 'vivo']), TROCA_COR = new Set(['aplicar', 'ativar', 'escolher', 'preset', 'modoLut']);
+  const SO = { escolher: 'colorbox', bypass: 'colorbox', preset: 'colorbox', modoLut: 'colorbox', saida: 'conversor', renomear: 'conversor' }, COM_CAIXA = new Set([...Object.keys(SO), 'aplicar', 'ativar', 'remover', 'vivo']), TROCA_COR = new Set(['aplicar', 'ativar', 'escolher', 'preset', 'modoLut']);
   async function msg(ws, m) {
     const diz = (x) => { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'lutOk', rid: m.rid, ...x })); };
     try {

@@ -166,9 +166,9 @@ function gravar(d) {
 
 ## Achar aparelhos na rede
 
-A ponte procura sozinha os aparelhos da rede dela e o app mostra a lista separada em **Cor**, **Câmeras**, **PTZ** e **ATEM**: em **+ Câmera**, na aba **LUTs** e na aba **Setup**. Um toque em Conectar basta. O código está em `ponte/marcas/achar.js` (busca) e `achar.js` (lista).
+A ponte procura os aparelhos da rede dela e o app mostra a lista separada em **Cor**, **Câmeras**, **PTZ** e **ATEM**: em **+ Câmera**, na aba **LUTs** e na aba **Setup**. Um toque em Conectar basta. O código está em `ponte/marcas/achar.js` (busca) e `achar.js` (lista).
 
-A busca roda quando o app liga na ponte, ao abrir **+ Câmera** e em **Procurar de novo**. Ela só faz perguntas de leitura. Reconhece ColorBox, câmera Blackmagic com rede ligada, ATEM, RED, Z CAM, Canon EOS (CCAPI), Canon XC, Lumix, Panasonic e PTZ VISCA. Sony e Nikon usam a mesma porta: quando a câmera não diz a marca, a lista mostra os dois botões. Conversor por USB, GoPro e Osmo não passam pela rede.
+A busca só roda quando alguém toca em **Procurar na rede**, porque pergunta à rede toda: prefira antes do ao vivo. Ela só faz perguntas de leitura e pula a ATEM e as câmeras que a ponte já está usando. Reconhece ColorBox, câmera Blackmagic com rede ligada, ATEM, RED, Z CAM, Canon EOS (CCAPI), Canon XC, Lumix, Panasonic e PTZ VISCA. Sony e Nikon usam a mesma porta: quando a câmera não diz a marca, a lista mostra os dois botões. Conversor por USB, GoPro e Osmo não passam pela rede.
 
 Não aparece: aparelho em outra rede ou outra faixa de IP, ou com o controle pela rede desligado no menu. Exceção: PTZ Sony em outra faixa aparece com o IP, para acertar.
 

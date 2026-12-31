@@ -2470,7 +2470,7 @@
   }
   setInterval(publishState, 2000);
   let demoN = 0;
-  $('connect').onclick = () => { $('mixWarn').hidden = location.protocol !== 'https:'; $('addBt').disabled = !navigator.bluetooth; $('addDlg').showModal(); window.VMSAchar.pede(); };
+  $('connect').onclick = () => { $('mixWarn').hidden = location.protocol !== 'https:'; $('addBt').disabled = !navigator.bluetooth; $('addDlg').showModal(); };
   $('dlgClose').onclick = () => $('addDlg').close();
   $('addBt').onclick = escolheBt;
   $('addNet').onclick = () => { const h = $('hostIn').value.trim(); if (!h) return; localStorage.setItem('lastHost', h); for (const x of h.split(/[\s,;]+/)) if (x) addCam(new T.RestCam(x, log)); };

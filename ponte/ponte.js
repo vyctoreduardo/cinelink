@@ -19,7 +19,7 @@ const outras = require('./marcas')({ cfg, salvar: () => fs.writeFileSync(CFG, JS
 const luts = require('./luts')({ cfg, dir: path.join(__dirname, 'luts-guardadas'), salvar: () => fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2)), clientes: () => wss.clients });
 
 // Aparelhos achados sozinhos na rede (câmeras, PTZ, ColorBox, ATEM), para o app mostrar antes de alguém digitar IP
-const achar = require('./marcas/achar')({ clientes: () => wss.clients, hostOk: require('./marcas').hostOk, conectadas: () => outras.conectadas() });
+const achar = require('./marcas/achar')({ clientes: () => wss.clients, hostOk: require('./marcas').hostOk, conectadas: () => outras.conectadas(), atem: () => (tally.connected ? { host: tally.atemIp, nome: tally.model } : null) });
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.json': 'application/json' };
 const server = http.createServer((req, res) => {
@@ -104,14 +104,22 @@ function ccNovo(src, cat, param, data) {
   return !meus.some((e) => ccIgual(e.data, data)); // eco do que o próprio app mandou pela ATEM não volta para a câmera
 }
 
-async function connectAtem(ip) {
+// Uma conexão só: a ATEM aceita poucas, e cada uma que sobra tira a vaga de outro aparelho. Os pedidos entram em fila,
+// vale o último, e tocar de novo na ATEM que já está ligada (ou acabou de ser chamada) não abre outra.
+let atemFila = Promise.resolve(), atemPedido = 0, atemEm = 0;
+function connectAtem(ip) {
+  const n = ++atemPedido;
+  atemFila = atemFila.then(() => { if (n === atemPedido) return ligaAtem(ip); }).catch((e) => console.error('[ATEM]', e.message));
+}
+async function ligaAtem(ip) {
+  if (atem && ip && ip === tally.atemIp && (tally.connected || Date.now() - atemEm < 5000)) return broadcast();
   ccPronto = false; ccUltimo.clear(); ccEnviado.clear();
   if (atem) { try { await atem.destroy(); } catch {} atem = null; }
   tally = { ...tally, connected: false, atemIp: ip, program: [], preview: [] };
   broadcast();
   if (!ip) return;
   cfg.atemIp = ip; fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2));
-  atem = new Atem();
+  atem = new Atem(); atemEm = Date.now();
   atem.on('error', (e) => console.error('[ATEM]', e));
   atem.on('connected', () => { ccPronto = true; console.log(`[ATEM] conectada em ${ip}`); tally.connected = true; update(atem.state); });
   atem.on('disconnected', () => { ccPronto = false; console.log('[ATEM] desconectada'); tally.connected = false; broadcast(); });

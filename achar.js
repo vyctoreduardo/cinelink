@@ -20,18 +20,18 @@
     if (!o) return;
     for (const c of document.querySelectorAll('[data-achar]')) {
       const gs = c.dataset.achar.split(' '), l = (est?.lista || []).filter((x) => gs.includes(x.grupo)), anda = !!est?.rodando;
-      const b = el('button', { textContent: anda ? 'Procurando…' : 'Procurar de novo', disabled: anda || !est }); b.onclick = () => pede(true);
-      const aviso = !ligada ? 'Ligue a ponte na aba Setup: ela procura os aparelhos da rede e eles aparecem aqui.' : velha ? 'Esta ponte ainda não sabe procurar. Atualize a ponte e abra de novo.' : l.length ? '' : anda || !est ? 'Procurando na rede da ponte…' : c.dataset.vazio;
-      const sig = JSON.stringify([aviso, anda, !!est, l.map((x) => [x, o.usado(x), indo.has(x.id)])]); if (c.dataset.sig === sig) continue; c.dataset.sig = sig;
+      const b = el('button', { textContent: anda ? 'Procurando…' : est?.em ? 'Procurar de novo' : 'Procurar na rede', disabled: anda || !est }); b.onclick = () => pede();
+      const aviso = !ligada ? 'Ligue a ponte na aba Setup e depois toque em Procurar na rede: os aparelhos aparecem aqui.' : velha ? 'Esta ponte ainda não sabe procurar. Atualize a ponte e abra de novo.' : l.length ? '' : anda ? 'Procurando na rede da ponte…' : !est ? 'Falando com a ponte…' : !est.em ? 'Toque em Procurar na rede para ver os aparelhos. A busca pergunta à rede toda, então prefira fazer antes do ao vivo.' : c.dataset.vazio;
+      const sig = JSON.stringify([aviso, anda, !!est, !!est?.em, l.map((x) => [x, o.usado(x), indo.has(x.id)])]); if (c.dataset.sig === sig) continue; c.dataset.sig = sig;
       const foco = c.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null;
       c.replaceChildren(el('div', { className: 'achCab' }, el('b', { textContent: 'Achados na rede' }), b), ...(aviso ? [el('p', { className: 'hint', textContent: aviso })] : []),
         ...gs.filter((g) => l.some((x) => x.grupo === g)).map((g) => el('div', { className: 'achGr' }, gs.length > 1 ? el('h4', { textContent: TIT[g] }) : null, ...l.filter((x) => x.grupo === g).map(linha))));
       if (foco) [...c.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === foco)?.focus();
     }
   }
-  function pede(forca) { if (!ligada) return; o.send({ type: 'achar', forca: !!forca }); }
+  function pede() { if (ligada) o.send({ type: 'achar', forca: true }); }
   window.VMSAchar = {
-    liga(x) { o = x; desenha(); }, pede, desenha,
+    liga(x) { o = x; desenha(); }, desenha,
     entrou() { ligada = true; velha = false; clearTimeout(t); t = setTimeout(() => { if (ligada && !est) { velha = true; desenha(); } }, 4000); desenha(); }, // ponte antiga não manda a lista
     receber(d) { est = d; velha = false; desenha(); },
     caiu() { ligada = false; est = null; clearTimeout(t); desenha(); },

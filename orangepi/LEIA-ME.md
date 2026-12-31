@@ -12,7 +12,7 @@ Este é o primeiro teste: cabo USB no Mac, tela para escolher o Wi-Fi e uma câm
 
 ## Passo a passo
 
-1. No Mac, instale o [balenaEtcher](https://etcher.balena.io). Escolha o arquivo `VMSLink-OrangePi-Zero3` baixado (o .zip ou o .img, sem precisar abrir), escolha o cartão e toque em Flash. Se o Mac disser que não consegue ler o disco, toque em Ejetar.
+1. No Mac, instale o [balenaEtcher](https://etcher.balena.io). Escolha o arquivo [`VMSLink-OrangePi-Zero3.img.xz`](https://github.com/vyctoreduardo/cinelink/releases/download/orangepi-teste/VMSLink-OrangePi-Zero3.img.xz), sem descompactar, escolha o cartão e toque em Flash. Se o Mac disser que não consegue ler o disco, toque em Ejetar.
 2. Ponha o cartão no Orange Pi e ligue a porta USB-C dele no Mac. Se o Mac perguntar se o acessório pode se conectar, permita.
 3. Espere uns 2 minutos na primeira vez e abra **http://10.55.0.1** no Chrome. Se o Mac perguntar se o Chrome pode achar aparelhos na rede local, permita.
 4. **Wi-Fi:** toque em Procurar redes, escolha uma e digite a senha.

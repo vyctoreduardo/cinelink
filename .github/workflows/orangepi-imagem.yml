@@ -4,7 +4,7 @@ on:
     paths: ['orangepi/**', '.github/workflows/orangepi-imagem.yml']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   imagem:
     runs-on: ubuntu-24.04-arm
@@ -23,6 +23,14 @@ jobs:
           xz -dc a.img.xz > VMSLink-OrangePi-Zero3.img; rm a.img.xz
       - run: sudo apt-get install -y device-tree-compiler
       - run: sudo orangepi/sistema/imagem.sh VMSLink-OrangePi-Zero3.img
-      # O zip do GitHub já comprime, e o balenaEtcher abre esse zip direto
-      - uses: actions/upload-artifact@v4
-        with: { name: VMSLink-OrangePi-Zero3, path: VMSLink-OrangePi-Zero3.img, compression-level: 6, retention-days: 30 }
+      - run: xz -T0 -6 VMSLink-OrangePi-Zero3.img
+      # O balenaEtcher abre o .img.xz direto, e o link de Releases baixa sem login
+      - name: Publicar em Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: orangepi-teste
+          name: Cartão do Orange Pi Zero 3 (teste)
+          body: Arquivo do cartão microSD, para gravar com o balenaEtcher sem descompactar. Versão de teste.
+          files: VMSLink-OrangePi-Zero3.img.xz
+          prerelease: true
+          make_latest: false

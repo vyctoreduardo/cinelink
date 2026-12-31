@@ -182,6 +182,9 @@ Aba **LUTs**, sempre pela ponte (`ponte/luts`). Os arquivos `.cube` ficam guarda
 |---|---|---|
 | AJA ColorBox | rede, API REST da AJA (`http://IP/api`) | mandar LUT, ativar ou desativar a LUT que já está nela, escolher entre as 16 posições, bypass, presets |
 | Blackmagic Micro Converter BiDirectional SDI/HDMI 12G | USB do computador da ponte | mandar LUT (guarda uma só), ligar e desligar na saída SDI e na HDMI, dar nome a cada um (gravado no aparelho, no campo `DeviceName`) |
+| Blackmagic SmartView 4K (vários) | rede, SmartView Ethernet Protocol (porta 9992) | escolher LUT 1, LUT 2 ou sem LUT, identificar com borda branca, renomear. Os `.cube` entram só pelo SmartView Setup |
+
+**Trava No ar** (ColorBox, ligada de fábrica): a ponte só muda a imagem da caixa com a confirmação da pessoa.
 
 O conversor não tem rede e a Blackmagic não publica o protocolo dele. As informações vêm do PyATEM e do Blackmagic LUT Manager. Feche o Blackmagic Converters Setup antes de usar. No Windows, o driver da Blackmagic não deixa a ponte abrir o conversor: use um Mac. O BiDirectional 3G não recebe LUT.
 

@@ -25,6 +25,8 @@ class Conversor {
   async nomeLut() { const b = await this.ler('LutName', 255), f = b.indexOf(0); return b.subarray(0, f < 0 ? b.length : f).toString('utf8').replace(/[\x00-\x1f\x7f]/g, ''); }
   estadoAtual() { return this.usa(async () => ({ lut: await this.nomeLut(), sdi: await this.saida('sdi'), hdmi: await this.saida('hdmi') })); }
   ligarSaida(nome, on) { return this.usa(async () => { if (!Object.hasOwn(SAIDAS, nome)) throw new Error('saída desconhecida'); await this.gravar(SAIDAS[nome], Buffer.from([on ? 1 : 0])); if (await this.saida(nome) !== !!on) throw new Error('o conversor não confirmou a mudança'); }); }
+  // Liga ou desliga as duas saídas de uma vez e devolve como elas estavam.
+  async ativar(on, quais) { const { sdi, hdmi } = await this.estadoAtual(), antes = { sdi, hdmi }; for (const k of Object.keys(SAIDAS)) { const v = !!on && !!quais[k]; if (v !== antes[k]) await this.ligarSaida(k, v); } return antes; }
   enviar(nome, lut, anda) {
     const dados = cube.empacota(cube.para33(lut)); let curto = nome.replace(/[/\\:\x00-\x1f]/g, ' ').trim(); while (Buffer.byteLength(curto) > 63) curto = [...curto].slice(0, -1).join('').trim();
     return this.usa(async () => {

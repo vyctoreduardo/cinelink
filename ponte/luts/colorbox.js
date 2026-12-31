@@ -16,14 +16,26 @@ class ColorBox extends Marca {
     const [r, p, c] = [await this.pede('GET', '/routing'), await this.pede('GET', '/pipelineStages'), await this.pede('GET', '/system/config')];
     if (tudo || Date.now() - this.listasEm > 15000) { this.posicoes = nomes(await this.pede('GET', '/3dLutLibrary')); this.presets = nomes(await this.pede('GET', '/systemPresetLibrary')); this.listasEm = Date.now(); }
     const l = p?.lut3d_1 || {};
-    return { versao: this.versao, modo: c?.transformMode || '', bypass: !!r?.pipelineBypassUser, bypassBotao: !!r?.pipelineBypassButton, dinamica: !!l.enabled && !!l.dynamic, ligada: !!l.enabled && (!!l.dynamic || l.libraryEntry > 0), entrada: l.dynamic ? 0 : l.libraryEntry || 0, posicoes: this.posicoes, presets: this.presets };
+    return { versao: this.versao, modo: c?.transformMode || '', bypass: !!r?.pipelineBypassUser, bypassBotao: !!r?.pipelineBypassButton, dinamica: !!l.enabled && !!l.dynamic, aoVivo: !!l.dynamic, ligada: !!l.enabled && (!!l.dynamic || l.libraryEntry > 0), entrada: l.dynamic ? 0 : l.libraryEntry || 0, posicoes: this.posicoes, presets: this.presets };
   }
   bypass(on) { return this.pede('PUT', '/routing', { pipelineBypassUser: !!on }); }
+  // Só o interruptor da LUT que já está na caixa. A posição continua marcada nela, então ligar de novo volta a mesma LUT.
+  async ativar(on) {
+    if (on) {
+      this.modoLut((await this.pede('GET', '/system/config'))?.transformMode); const r = await this.pede('GET', '/routing'), l = (await this.pede('GET', '/pipelineStages'))?.lut3d_1;
+      if (r?.pipelineBypassButton) throw new Error('o bypass está ligado no botão da própria caixa. Desligue lá primeiro.');
+      if (!l?.dynamic && !nomes(await this.pede('GET', '/3dLutLibrary'))[l?.libraryEntry - 1]) throw new Error('nenhuma LUT escolhida no ColorBox. Escolha uma na lista.');
+      if (r?.pipelineBypassUser) await this.bypass(false);
+    }
+    await this.pede('PUT', '/pipelineStages', { lut3d_1: { enabled: !!on } });
+    if (!!(await this.pede('GET', '/pipelineStages'))?.lut3d_1?.enabled !== !!on) throw new Error('o ColorBox não confirmou a mudança');
+  }
   async escolher(n) {
+    if (n === 0) return this.ativar(false);
     this.modoLut((await this.pede('GET', '/system/config'))?.transformMode); const l = nomes(await this.pede('GET', '/3dLutLibrary'));
-    if (!Number.isInteger(n) || n < 0 || n > l.length || (n && !l[n - 1])) throw new Error('essa posição está vazia no ColorBox');
-    await this.pede('PUT', '/pipelineStages', { lut3d_1: { enabled: n > 0, dynamic: false, libraryEntry: n } });
-    const f = (await this.pede('GET', '/pipelineStages'))?.lut3d_1; if (!!f?.enabled !== n > 0 || (n && f.libraryEntry !== n)) throw new Error('o ColorBox não confirmou a troca da LUT');
+    if (!Number.isInteger(n) || n < 1 || n > l.length || !l[n - 1]) throw new Error('essa posição está vazia no ColorBox');
+    await this.pede('PUT', '/pipelineStages', { lut3d_1: { enabled: true, dynamic: false, libraryEntry: n } });
+    const f = (await this.pede('GET', '/pipelineStages'))?.lut3d_1; if (!f?.enabled || f.libraryEntry !== n) throw new Error('o ColorBox não confirmou a troca da LUT');
   }
   modoLut(m) { if (m !== 'LUT') throw new Error(`o ColorBox está no modo ${m}. Passe para o modo LUT primeiro.`); }
   // Guarda na primeira posição livre. Se já existe uma com o mesmo nome, troca essa. Cheio: a pessoa escolhe qual trocar.

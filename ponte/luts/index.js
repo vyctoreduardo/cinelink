@@ -67,13 +67,21 @@ module.exports = function gerente({ cfg, dir, salvar, clientes }) {
     async escolher(m, c) { await c.cx.escolher(Math.trunc(+m.entrada)); }, async bypass(m, c) { await c.cx.bypass(m.on); }, async preset(m, c) { await c.cx.preset(Math.trunc(+m.entrada)); }, async modoLut(m, c) { await c.cx.paraModoLut(); },
     async saida(m, c) { await c.cx.ligarSaida(String(m.saida), !!m.on); },
   };
+  // Um botão só, para a LUT que já está na caixa. No conversor, desligar guarda quais saídas tinham LUT, para ligar de volta igual.
+  OPS.ativar = async (m, c) => {
+    const on = !!m.on; if (c.tipo === 'colorbox') await c.cx.ativar(on); else {
+      const antes = await c.cx.ativar(on, cfg.lutSaidas?.[c.id] || { sdi: true, hdmi: true });
+      if (!on && (antes.sdi || antes.hdmi)) { cfg.lutSaidas = { ...cfg.lutSaidas, [c.id]: antes }; salvar(); }
+    }
+    return `LUT ${on ? 'ativada' : 'desativada'} no ${c.nome}`;
+  };
   OPS.guardarCor = (m) => { if (!cor) throw new Error('ainda não chegou nenhuma cor do DaVinci'); return OPS.guardar({ nome: m.nome, texto: cor.texto }); };
   // Liga ou desliga a cor ao vivo numa caixa. A caixa só é tocada quando a primeira LUT do DaVinci chega.
   OPS.vivo = async (m, c) => {
     if (!m.on) { paraVivo(c); return `Cor ao vivo desligada. O ${c.nome} fica com a última cor.`; } if (c.vivo) return '';
     if (c.tipo === 'colorbox') c.cx.modoLut(c.estado.modo); if (!dv.ligado) { cor = null; dvAviso = ''; await dv.liga(); } c.vivo = { desde: Date.now() }; toca(c); return `Cor ao vivo ligada no ${c.nome}`;
   };
-  const SO = { escolher: 'colorbox', bypass: 'colorbox', preset: 'colorbox', modoLut: 'colorbox', saida: 'conversor' }, COM_CAIXA = new Set([...Object.keys(SO), 'aplicar', 'remover', 'vivo']), TROCA_COR = new Set(['aplicar', 'escolher', 'preset', 'modoLut']);
+  const SO = { escolher: 'colorbox', bypass: 'colorbox', preset: 'colorbox', modoLut: 'colorbox', saida: 'conversor' }, COM_CAIXA = new Set([...Object.keys(SO), 'aplicar', 'ativar', 'remover', 'vivo']), TROCA_COR = new Set(['aplicar', 'ativar', 'escolher', 'preset', 'modoLut']);
   async function msg(ws, m) {
     const diz = (x) => { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'lutOk', rid: m.rid, ...x })); };
     try {

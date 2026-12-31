@@ -68,7 +68,7 @@ function anuncios(rs, ouve) {
 // textos do mDNS vêm com o tamanho na frente (nome do aparelho, "name=…")
 function textos(b) { const l = []; for (let i = 12; i < b.length; i++) { const n = b[i]; if (n < 4 || n > 63 || i + n >= b.length) continue; const s = b.subarray(i + 1, i + 1 + n).toString('utf8'); if (!/[\x00-\x1f\x7f\ufffd]/.test(s)) { l.push(s); i += n; } } return l; }
 
-module.exports = function gerente({ clientes, hostOk, conectadas = () => [] }) {
+module.exports = function gerente({ clientes, hostOk, conectadas = () => [], atem = () => null }) {
   let lista = [], rodando = false, em = 0, avisoT = 0; const foto = () => JSON.stringify({ type: 'achados', rodando, em, lista });
   const avisa = (ja) => { if (avisoT && !ja) return; clearTimeout(avisoT); const manda = () => { avisoT = 0; const s = foto(); for (const w of clientes()) if (w.readyState === 1) w.send(s); }; if (ja) manda(); else avisoT = setTimeout(manda, 200); };
   const ordem = ['cor', 'camera', 'ptz', 'atem'], poe = (novos, x) => { const id = `${x.marca}/${x.host}`, y = { id, ...x }; novos.set(id, y); const k = lista.findIndex((z) => z.id === id); if (k >= 0) lista[k] = y; else lista.push(y); lista.sort((a, b) => ordem.indexOf(a.grupo) - ordem.indexOf(b.grupo) || num(a.host.split(':')[0]) - num(b.host.split(':')[0])); avisa(); };
@@ -78,6 +78,7 @@ module.exports = function gerente({ clientes, hostOk, conectadas = () => [] }) {
     const pista = (ip, t) => pistas.set(ip, `${pistas.get(ip) || ''} ${t}`.slice(-4000)), achou = (x) => { if (x && hostOk(x.host)) poe(novos, x); };
     // câmera já em uso pela ponte entra na lista sem ser incomodada
     for (const c of conectadas()) { const ip = c.host.split(':')[0]; if (net.isIPv4(ip)) { donos.add(ip); achou({ grupo: /^(visca)$/.test(c.marca) || c.ptz ? 'ptz' : 'camera', marca: c.marca, host: c.host, nome: c.nome }); } }
+    { const a = atem(); if (a && net.isIPv4(a.host)) { donos.add(a.host); achou({ grupo: 'atem', marca: 'atem', host: a.host, nome: limpo(a.nome) || 'ATEM' }); } } // a ATEM em uso também não recebe perguntas
     const bom = (ip) => net.isIPv4(ip) && (!PRESA || dentro(ip)) && hostOk(ip) && !meus.has(ip) && !donos.has(ip) && !/\.255$/.test(ip) && !rs.some((r) => num(ip) === r.ini || num(ip) === r.fim), cand = (ip) => { if (bom(ip)) extrasIp.add(ip); };
     const para = anuncios(rs, {
       mdns(ip, b) { cand(ip); const t = textos(b); pista(ip, t.join(' ')); if (bom(ip) && (t.includes('_switcher_ctrl') || t.includes('class=AtemSwitcher'))) achou({ grupo: 'atem', marca: 'atem', host: ip, nome: limpo(t.find((x) => /^name=/.test(x))?.slice(5) || t.find((x) => /ATEM/i.test(x) && !/=/.test(x)) || 'ATEM') }); },
@@ -106,9 +107,10 @@ module.exports = function gerente({ clientes, hostOk, conectadas = () => [] }) {
     for (const x of [...novos.values()]) if (x.marca === 'visca' && ['canonxc', 'panasonic'].some((m) => novos.has(`${m}/${x.host}`))) novos.delete(x.id);
     lista = lista.filter((x) => novos.has(x.id)); console.log(`[REDE] ${lista.length} aparelho(s) achado(s)${lista.length ? ': ' + lista.map((x) => `${x.nome} (${x.host})`).join(', ') : ''}`);
   }
-  async function procura(forca, validade = 60000) {
-    if (rodando || (!forca && Date.now() - em < validade)) return; rodando = true; avisa(true);
+  async function procura() {
+    if (rodando) return; rodando = true; avisa(true);
     try { await roda([...clientes()].map((w) => String(w._socket?.localAddress || '').replace(/^::ffff:/, ''))); } catch (e) { console.error('[REDE]', e.message); } finally { rodando = false; em = Date.now(); avisa(true); }
   }
-  return { msg(ws, m) { procura(!!m.forca); }, entrou(ws) { ws.send(foto()); procura(false, 600000); } };
+  // Só procura quando alguém toca no botão (forca). App antigo ainda pede sozinho ao abrir + Câmera: esse pedido não conta.
+  return { msg(ws, m) { if (m.forca) procura(); }, entrou(ws) { ws.send(foto()); } };
 };

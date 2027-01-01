@@ -27,11 +27,11 @@ const ate = async (f, m) => { for (let i = 0; i < 60; i++) { if (await f()) retu
   await pg.click('#wBusca'); await tem('Igreja: Produção'); assert.equal(await pg.locator('#wLs .it').count(), 2, 'rede repetida e rede sem nome não aparecem');
   const entra = async (s) => { await pg.locator('#wLs .it').first().click(); await pg.fill('#senV', s); await pg.click('#sen .pri'); };
   await entra('errada12'); await tem('a senha não foi aceita'); assert.equal(JSON.parse(fs.readFileSync(nm)).salvas.length, 0);
-  await entra('camera123'); await tem('Igreja: Produção, endereço 192.168.10.77'); assert.equal(JSON.parse(fs.readFileSync(nm)).salvas[0].auto, 'yes'); assert(!placa.tudo.includes('camera123'), 'senha não vai para o registro');
+  await entra('camera123'); await tem('Igreja: Produção, sinal forte (82%), 2,4 GHz, endereço 192.168.10.77'); assert.equal(JSON.parse(fs.readFileSync(nm)).salvas[0].auto, 'yes'); assert(!placa.tudo.includes('camera123'), 'senha não vai para o registro');
 
   // a placa volta ao Wi-Fi uns segundos depois de ligar: a tela mostra sem ninguém tocar em nada
   const nj = () => JSON.parse(fs.readFileSync(nm)); fs.writeFileSync(nm, JSON.stringify({ ...nj(), on: '', entrando: 'Igreja: Produção' })); await pg.reload(); await tem('Entrando em Igreja: Produção…');
-  fs.writeFileSync(nm, JSON.stringify({ ...nj(), on: 'Igreja: Produção', entrando: '' })); await tem('Igreja: Produção, endereço 192.168.10.77');
+  fs.writeFileSync(nm, JSON.stringify({ ...nj(), on: 'Igreja: Produção', entrando: '' })); await tem('Igreja: Produção, sinal forte (82%), 2,4 GHz, endereço 192.168.10.77');
 
   // câmera: código errado, depois o certo; a pessoa dá o ID e o VMSLink completo já abre com ela conectada
   const acha = async (n, t = 'Câmera A', q = pg) => { await q.click('#cBusca'); await q.locator('.blePick .it', { hasText: t }).click(); await q.locator('#cod[open]').waitFor(); if (n === '123456' && q === pg) await foto('2-codigo'); await q.fill('#codV', n); await q.click('#cod .pri'); };
@@ -51,6 +51,10 @@ const ate = async (f, m) => { for (let i = 0; i < 60; i++) { if (await f()) retu
   cam.kill('SIGUSR2'); const c0 = cam.tudo.length; await ate(() => cam.tudo.slice(c0).includes('StartNotify'), 'religar'); await pronta(pg, 'B2');
   const antes = cam.tudo.length; await pg.close(); await ate(() => cam.tudo.slice(antes).includes('Device1.Disconnect'), 'soltar a câmera'); await espera(500);
   const quieta = cam.tudo.length; await espera(1500); assert.equal(cam.tudo.length, quieta, 'sem a tela, nada mais acontece');
+
+  // Wi-Fi fraco: a página toda vai comprimida, e na segunda vez quase nada passa pela rede
+  { const cx = await nav.newContext(), pw = await cx.newPage(), cdp = await cx.newCDPSession(pw); let b = 0; await cdp.send('Network.enable'); cdp.on('Network.loadingFinished', (e) => { b += e.encodedDataLength; });
+    const peso = async () => { b = 0; await pw.goto('http://127.0.0.1:9955/app/'); await pronta(pw, 'B2'); return b; }, p1 = await peso(), p2 = await peso(); console.log(`peso da página: ${Math.round(p1 / 1000)} kB, depois ${Math.round(p2 / 1000)} kB`); assert(p1 < 230000 && p2 < 10000, `página pesada: ${p1} ${p2}`); await cx.close(); await espera(500); }
 
   // a câmera fica na primeira tela com o ID, abre com um toque e sem código; a segunda janela assume o comando
   const p2 = await nav.newPage({ viewport: { width: 420, height: 800 } }); p2.on('pageerror', (e) => erros.push(e.message)); await p2.goto('http://127.0.0.1:9955/'); await p2.getByText('Câmera B2').waitFor();

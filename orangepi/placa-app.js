@@ -1,7 +1,7 @@
 // VMSLink completo aberto pela placa (/app/). Entra antes do ble-android.js, que aqui fala com o Bluetooth da placa em vez do Android.
 // Não muda nada no app: só liga com a placa, pede o código da câmera e aponta a ponte para este Mac.
 (function () {
-  const CHAVE = 'vmslink-chave', espera = {}, ligadas = new Set(); let ws = null, seq = 0, salvas = [], parou = false, pronta, abre, fila = Promise.resolve();
+  const SRC = document.currentScript.src, CHAVE = 'vmslink-chave', espera = {}, ligadas = new Set(); let ws = null, seq = 0, salvas = [], parou = false, pronta, abre, fila = Promise.resolve();
   const zera = () => { pronta = new Promise((ok) => { abre = ok; }); }; zera();
   { const k = new URLSearchParams(location.hash.slice(1)).get('chave'); if (k) { localStorage.setItem(CHAVE, k); history.replaceState(null, '', location.pathname); } }
   // A ponte costuma estar no Mac que abriu esta tela: já vai com o endereço dele. Se a pessoa digitar outra, vale a dela.
@@ -27,7 +27,7 @@
   setInterval(() => { const ids = le('camIds', {}); for (const s of salvas) { const v = ids[s.name]; if (v?.id && !v.auto && !v.doId && v.id !== s.cam) { s.cam = v.id; pede('poeId', s.id, v.id).catch(() => {}); } } }, 1500);
   let aberto = false; async function abreApp() {
     if (aberto) return; aberto = true;
-    for (const f of ['app.js', 'ui.js']) await new Promise((ok) => { const s = document.createElement('script'); s.src = f; s.onload = s.onerror = ok; document.body.append(s); });
+    for (const f of ['app.js', 'ui.js']) await new Promise((ok) => { const s = document.createElement('script'); s.src = f + SRC.replace(/^[^?]*/, ''); s.onload = s.onerror = ok; document.body.append(s); });
     const $ = (id) => document.getElementById(id); $('ver').textContent = $('ver').textContent.replace('Android', 'Orange Pi');
     const b = cria('<button class="hbtn" style="width:auto!important;padding:0 14px!important" title="Câmeras, Wi-Fi e ajustes da placa">Placa</button>'); b.onclick = () => { location.href = '/?placa'; }; $('healthBtn').before(b);
     $('tallyBtn').onclick = () => window.open(`http://${localStorage.getItem('bridge')}/tally.html`, '_blank'); // o tally é da ponte

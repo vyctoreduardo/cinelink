@@ -34,7 +34,8 @@ module.exports = {
     const w = await aparelho();
     if (!w) return { tem: false }; if (w[2] !== 'connected') return { tem: true, rede: '', entrando: /^connecting/.test(w[2]) ? w[3] : '' };
     const ip = campos(await nm(['-t', '-f', 'IP4.ADDRESS', 'device', 'show', w[0]]), 2)[0]?.[1] || '';
-    return { tem: true, rede: w[3], ip: ip.split('/')[0] };
+    const s = campos(await nm(['-t', '-f', 'IN-USE,SIGNAL,FREQ', 'device', 'wifi', 'list', '--rescan', 'no']).catch(() => ''), 3).find((c) => c[0] === '*');
+    return { tem: true, rede: w[3], ip: ip.split('/')[0], ...(s ? { sinal: +s[1], banda: parseInt(s[2]) > 4000 ? '5 GHz' : '2,4 GHz' } : {}) };
   },
   async lista() {
     try {

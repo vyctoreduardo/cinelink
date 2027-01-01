@@ -5,6 +5,7 @@ const grava = () => { fs.writeFileSync(F + ".novo", JSON.stringify(s)); fs.renam
 const sai = (t = '') => { grava(); process.stdout.write(t); process.exit(0); }, falha = (t) => { grava(); process.stderr.write('Error: ' + t + '\n'); process.exit(4); };
 if (k.includes('device status')) sai(k.includes('CONNECTION') ? `eth0:ethernet:unavailable:\nwlan0:wifi:${s.on ? 'connected' : s.entrando ? 'connecting (configuring)' : 'disconnected'}:${s.on || s.entrando || ''}\n` : 'eth0:ethernet\nwlan0:wifi\n');
 if (k.includes('device show')) sai('IP4.ADDRESS[1]:192.168.10.77/24\n');
+if (k.includes('FREQ')) sai(s.on ? ' :30:5180 MHz\n*:82:2437 MHz\n' : '');
 if (k.includes('wifi list')) sai([['Igreja: Produção', 82, 'WPA2'], ['Visitantes', 40, ''], ['Igreja: Produção', 30, 'WPA2'], ['', 20, 'WPA2']].map(([n, g, x]) => `${s.on === n ? '*' : ' '}:${g}:${x}:${n.replace(/:/g, '\\:')}`).join('\n') + '\n');
 if (k.includes('connection show')) sai(s.salvas.map((x) => `${x.id}:802-11-wireless:${x.nome.replace(/:/g, '\\:')}`).join('\n') + '\n');
 if (k.includes('wifi connect')) { const n = a[a.indexOf('connect') + 1], p = a[a.indexOf('password') + 1]; s.salvas.push({ id: 'u' + Date.now(), nome: n, auto: 'yes' }); if (n !== 'Visitantes' && (p !== 'camera123' || !a.includes('password'))) falha('Connection activation failed: (7) Secrets were required, but not provided.'); s.on = n; sai('ok\n'); }

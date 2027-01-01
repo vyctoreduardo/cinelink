@@ -39,7 +39,7 @@
     clearTimeout(prox); let w = null;
     try {
       const i = await pede('info'); w = i.wifi; $('info').textContent = `Orange Pi, versão ${i.versao}` + (i.temp ? `, ${i.temp} °C` : '');
-      if (!$('wBusca').disabled) $('wSt').textContent = w.rede ? `${w.rede}, endereço ${w.ip || 'ainda não recebido'}` : w.entrando ? `Entrando em ${w.entrando}…` : w.tem ? 'Nenhuma rede' : 'Wi-Fi da placa não encontrado'; $('wSai').hidden = !w.rede; rede();
+      if (!$('wBusca').disabled) $('wSt').textContent = w.rede ? `${w.rede}${w.sinal ? `, sinal ${w.sinal > 66 ? 'forte' : w.sinal > 33 ? 'médio' : 'fraco'} (${w.sinal}%), ${w.banda}` : ''}, endereço ${w.ip || 'ainda não recebido'}` : w.entrando ? `Entrando em ${w.entrando}…` : w.tem ? 'Nenhuma rede' : 'Wi-Fi da placa não encontrado'; $('wSai').hidden = !w.rede; rede();
     } catch (e) { /* a ligação caiu: a tela já avisa */ }
     clearTimeout(prox); if (ws?.readyState === 1) prox = setTimeout(info, w?.ip ? 15000 : 3000);
   }

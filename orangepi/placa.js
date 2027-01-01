@@ -1,7 +1,7 @@
 // VMSLink na placa (Orange Pi). Ela não decide nada: só faz o que a tela aberta no Mac manda, pelo cabo USB ou,
 // se a pessoa liberar pelo cabo, pela rede com a chave daquele Mac.
 // Sem a tela aberta, não procura, não conecta e não segura câmera nenhuma.
-const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto'), { execFile } = require('child_process'), { WebSocketServer } = require('ws');
+const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto'), zlib = require('zlib'), { execFile } = require('child_process'), { WebSocketServer } = require('ws');
 const { Bluez } = require('./bluez'), wifi = require('./wifi'), { guarda } = wifi, atualiza = require('./atualiza'), versao = require('./package.json').version;
 const IP = process.env.VMSLINK_IP || '10.55.0.1', PORT = +process.env.PORT || 80, PT = PORT === 80 ? '' : ':' + PORT, CABO = IP.replace(/\d+$/, ''), NOME = 'vmslink.local';
 const DADOS = process.env.VMSLINK_DADOS || '/var/lib/vmslink', ARQ = path.join(DADOS, 'rede.json');
@@ -14,9 +14,17 @@ TELA['/app/icon.svg'] = [__dirname, 'icone.svg', 'image/svg+xml']; // logo laran
 TELA['/app/placa-app.js'] = [__dirname, 'placa-app.js', 'text/javascript'];
 // O app.js e o ui.js só entram quando a placa diz quais câmeras tem: quem abre os dois é o placa-app.js
 const BLE = /<script src="ble-android\.js[^>]*><\/script>/, FIM = /<script src="(?:app|ui)\.js[^>]*><\/script>/g;
-const veste = (h, ip) => h.replace(FIM, '').replace(BLE, (s) => `<script>window.__mac=${JSON.stringify(/^[\d.]+$/.test(ip) ? ip : '')}</script><script src="placa-app.js"></script>${s}`);
+const veste = (h, ip) => h.replace(FIM, '').replace(/\?v=\d+/g, '?v=' + versao).replace('</head>', ['app', 'ui', 'placa-app'].map((f) => `<link rel="preload" as="script" href="${f}.js?v=${versao}">`).join('') + '</head>').replace(BLE, (s) => `<script>window.__mac=${JSON.stringify(/^[\d.]+$/.test(ip) ? ip : '')}</script><script src="placa-app.js?v=${versao}"></script>${s}`);
+// Wi-Fi fraco: a página vai comprimida, e o navegador guarda os arquivos até a placa mudar de versão
+const prontos = new Map();
+function pronto(u, ip) {
+  const k = u === '/app/' ? u + ip : u; let p = prontos.get(k); if (p) return p;
+  const f = TELA[u]; let d = fs.readFileSync(path.join(f[0], f[1])); if (u === '/app/') d = Buffer.from(veste(String(d), ip));
+  p = { d, tipo: f[2], gz: /image\/png|woff2/.test(f[2]) ? null : zlib.gzipSync(d, { level: 9 }), tag: `"${crypto.createHash('sha1').update(d).digest('hex')}"` };
+  if (prontos.size > 60) prontos.clear(); prontos.set(k, p); return p;
+}
 const roda = (c, a = [], t = 20000) => new Promise((ok, no) => execFile(c, a, { timeout: t, maxBuffer: 8e6 }, (e, o) => (e ? no(e) : ok(o))));
-const bt = new Bluez(); let mac = null, fila = Promise.resolve();
+const TIMECODE = '6d8f2110-86f1-41bf-9afb-451d87e976c8', bt = new Bluez(); let mac = null, fila = Promise.resolve();
 
 // Quem pode mandar: o Mac no cabo USB, sempre; pela rede, só com a chave, e só se a pessoa ligou isso pelo cabo.
 let rede = { on: false, chave: '' }, decidiu = false; try { rede = { ...rede, ...JSON.parse(fs.readFileSync(ARQ, 'utf8')) }; decidiu = true; } catch { /* nunca usada, ou o arquivo se perdeu num corte de energia */ }
@@ -46,7 +54,11 @@ const server = http.createServer((req, res) => {
   const u = req.url.split('?')[0];
   const f = TELA[u]; if (u === '/app') { res.writeHead(302, { Location: '/app/' }); return res.end(); }
   if (!f || req.method !== 'GET') { res.writeHead(404); return res.end(); }
-  fs.readFile(path.join(f[0], f[1]), (e, d) => { res.writeHead(e ? 404 : 200, { 'Content-Type': f[2], 'Cache-Control': 'no-store' }); res.end(e ? '' : u === '/app/' ? veste(String(d), limpa(req.socket.remoteAddress)) : d); });
+  let p; try { p = pronto(u, limpa(req.socket.remoteAddress)); } catch { res.writeHead(404); return res.end(); }
+  const h = { 'Content-Type': p.tipo, ETag: p.tag, Vary: 'Accept-Encoding', 'Cache-Control': req.url.endsWith('?v=' + versao) ? 'max-age=31536000, immutable' : /woff2|png/.test(p.tipo) ? 'max-age=604800' : 'no-cache' };
+  if (req.headers['if-none-match'] === p.tag) { res.writeHead(304, h); return res.end(); }
+  const gz = p.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || ''), d = gz ? p.gz : p.d;
+  res.writeHead(200, { ...h, 'Content-Length': d.length, ...(gz ? { 'Content-Encoding': 'gzip' } : {}) }); res.end(d);
 });
 
 const b64 = (s) => Buffer.from(String(s || ''), 'base64');
@@ -67,7 +79,8 @@ const SO_CABO = {
 };
 const avisa = (o) => { if (mac?.readyState === 1) mac.send(JSON.stringify(o)); };
 bt.on('visto', (id, nome, cam) => avisa({ ev: 'scan', a: [id, nome, cam ? 'cam' : 'outro'] }));
-bt.on('valor', (id, c, v) => avisa({ ev: 'val', a: [id, c, v.toString('base64')] }));
+// rede engasgada: timecode velho não serve, e deixa a fila livre para os comandos
+bt.on('valor', (id, c, v) => (c === TIMECODE && mac?.bufferedAmount > 4000) || avisa({ ev: 'val', a: [id, c, v.toString('base64')] }));
 bt.on('caiu', (id) => avisa({ ev: 'disc', a: [id] }));
 bt.on('codigo', (id, nome, outro) => avisa({ ev: 'codigo', nome, outro })); bt.on('codigoFim', () => avisa({ ev: 'codigoFim' }));
 

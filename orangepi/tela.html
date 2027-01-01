@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VMSLink na placa</title><link rel="icon" href="icone-192.png">
+<style>
+@font-face{font-family:Manrope;font-weight:200 800;font-display:swap;src:url(fonts/manrope-latin.woff2) format("woff2")}
+:root{color-scheme:dark;--bg:#0b0b0d;--fg:#f4f4f1;--mut:#96969e;--acc:#e5f45b;--rec:#ff453a;--ok:#4cd787;--blk:#0f0f11;--blkHi:#28282c;--blkOn:#34343a;--gloss:linear-gradient(180deg,#242428,#19191c);--glossHi:inset 0 1px 0 rgba(255,255,255,.07);--ui:Manrope,system-ui,sans-serif}
+@media(prefers-color-scheme:light){:root{color-scheme:light;--bg:#eeeeea;--fg:#141416;--mut:#66666e;--ok:#1d9a53;--blk:#f1f1ee;--blkHi:#e9e9e5;--blkOn:#dcdcd7;--gloss:linear-gradient(180deg,#fff,#fafaf8);--glossHi:inset 0 1px 0 #fff,0 10px 30px rgba(0,0,0,.05)}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:500 15px/1.45 var(--ui);-webkit-font-smoothing:antialiased}
+main{max-width:1000px;margin:0 auto;padding:36px 24px 48px}
+header{display:flex;align-items:center;gap:14px;margin:0 6px 26px}header img{width:46px;height:46px;border-radius:14px}
+h1{margin:0;font-size:25px;font-weight:800;letter-spacing:-.025em;line-height:1.15}h2{margin:0;font-size:19px;font-weight:800;letter-spacing:-.015em}p{margin:0}.mut{color:var(--mut);font-size:13px}
+.lig{margin-left:auto;display:flex;align-items:center;gap:9px;padding:10px 16px;border-radius:99px;background:var(--blk);font-size:13px;font-weight:700}
+.pt{width:8px;height:8px;border-radius:50%;background:var(--mut);flex:none}.pt.on{background:var(--ok)}.pt.off{background:var(--rec)}
+.gr{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;align-items:start}
+.ab{display:flex;align-items:center;gap:16px;margin-bottom:18px;padding:20px 24px;border-radius:32px;background:var(--gloss);box-shadow:var(--glossHi)}.ab>div{flex:1;min-width:0}
+section{background:var(--gloss);box-shadow:var(--glossHi);border-radius:32px;padding:24px}.tp{display:flex;align-items:center;gap:12px;min-height:42px;margin-bottom:16px}.tp>div{flex:1;min-width:0}
+button,input{font:inherit;color:inherit}button{border:0;cursor:pointer;border-radius:99px;padding:11px 18px;background:var(--blkHi);font-size:14px;font-weight:700;transition:background .16s,transform .16s}
+button:hover{background:var(--blkOn)}button:active{transform:scale(.97)}button:disabled{opacity:.45;cursor:default;transform:none}button.pri{background:var(--acc);color:#111}button.pri:hover{filter:brightness(1.06)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+.ls{display:grid;gap:8px}.it{display:flex;align-items:center;gap:13px;width:100%;padding:12px 14px;border-radius:20px;background:var(--blk);text-align:left;font-size:15px}.it b{display:block;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.it>span{flex:1;min-width:0}.it small{font-weight:500;font-size:12.5px;color:var(--mut)}.it.on:disabled{opacity:1}.it.on{box-shadow:inset 0 0 0 1.5px var(--acc)}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}.vaz{padding:26px 16px;text-align:center;color:var(--mut);font-size:14px}
+.fim{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.fim .mut{margin-left:auto;align-self:center}
+.rd{margin-top:18px;padding:18px;border-radius:26px;background:var(--blk)}.rd .fim{margin:14px 0 0}.rd a{color:inherit}#rdIp:not(:empty){margin-top:12px}
+.erro{margin-top:14px;padding:13px 16px;border-radius:18px;background:color-mix(in srgb,var(--rec) 15%,transparent);font-size:14px;overflow-wrap:anywhere}
+.cm{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.cm .it{flex:1 1 230px;width:auto}.id{flex:none;min-width:42px;height:42px;padding:0 8px;border-radius:99px;display:grid;place-items:center;background:var(--acc);color:#111;font:800 17px var(--ui)}
+#idV{text-align:center;font-size:30px;font-weight:800;text-transform:uppercase}
+dialog{border:0;padding:26px;width:min(92vw,400px);border-radius:32px;background:var(--gloss);color:var(--fg);box-shadow:var(--glossHi),0 30px 80px rgba(0,0,0,.5)}dialog:not(.blePick)::backdrop{background:rgba(0,0,0,.6)}dialog p{margin:8px 0 18px}
+dialog input{width:100%;padding:15px 18px;border:0;border-radius:20px;background:var(--blkHi);font-size:17px}#cod input{text-align:center;font-size:30px;font-weight:800;letter-spacing:.28em;padding-left:calc(18px + .28em)}dialog .fim button{flex:1}
+@media(max-width:800px){main{padding:22px 14px}.gr{grid-template-columns:1fr}.lig{padding:10px 13px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header><img src="icone-192.png" alt=""><div><h1>VMSLink na placa</h1><p class="mut" id="info">Orange Pi</p></div><div class="lig" role="status"><i class="pt" id="ptLig"></i><span id="lig">Ligando…</span></div></header>
+<div class="ab"><div><h2>VMSLink completo</h2><p class="mut">Todos os controles das câmeras, e a ponte deste Mac.</p></div><button class="pri" id="abre">Abrir o VMSLink</button></div>
+<div class="gr">
+<section aria-labelledby="hc"><div class="tp"><div><h2 id="hc">Câmeras</h2><p class="mut" id="cSt">Nenhuma ainda</p></div><button class="pri" id="cBusca">Procurar câmera</button></div>
+<div class="ls" id="cLs"></div><p class="vaz" id="cDica">Na câmera, ligue o Bluetooth em Setup. Deixe a placa a poucos metros dela.</p>
+<p class="erro" id="cErro" role="alert" hidden></p></section>
+<section aria-labelledby="hw"><div class="tp"><div><h2 id="hw">Wi-Fi</h2><p class="mut" id="wSt">Nenhuma rede</p></div><button id="wBusca">Procurar redes</button></div>
+<div class="ls" id="wLs"><div class="vaz">Toque em Procurar redes para ver as que a placa alcança.</div></div><p class="erro" id="wErro" role="alert" hidden></p>
+<div class="fim"><button id="wSai" hidden>Sair do Wi-Fi</button></div>
+<div class="rd" id="rd" hidden><b id="rdT"></b><p class="mut" id="rdP"></p><div class="fim"><button class="pri" id="rdAbre">Abrir pela rede</button><button id="rdMuda"></button></div><p class="mut" id="rdIp"></p></div></section>
+</div>
+<div class="fim"><button id="dg">Salvar diagnóstico</button><button id="rei">Reiniciar a placa</button><button id="apa">Desligar a placa</button><button id="atu">Atualizar a placa</button><input type="file" id="arq" accept=".json" hidden><span class="mut">Ao fechar esta tela, a placa solta a câmera.</span></div>
+<p class="erro" id="gErro" role="alert" hidden></p>
+</main>
+<dialog id="sen"><form method="dialog"><h2 id="senT"></h2><p class="mut">Digite a senha desta rede.</p><input id="senV" type="password" aria-label="Senha do Wi-Fi" autocomplete="off" minlength="8" maxlength="63" required><div class="fim"><button type="button" data-x>Cancelar</button><button class="pri">Conectar</button></div></form></dialog>
+<dialog id="cod"><form method="dialog"><h2>Código da câmera</h2><p class="mut" id="codP"></p><input id="codV" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" aria-label="Código de 6 números" autocomplete="off" required><div class="fim"><button type="button" data-x>Cancelar</button><button class="pri">Confirmar</button></div></form></dialog>
+<dialog id="idc"><form method="dialog"><h2>Qual é esta câmera?</h2><p class="mut" id="idP"></p><input id="idV" aria-label="ID da câmera" maxlength="4" pattern="[A-Za-z0-9]{1,4}" autocomplete="off" required><p class="erro" id="idE" role="alert" hidden></p><div class="fim"><button type="button" data-x>Cancelar</button><button class="pri" id="idS">Salvar</button></div></form></dialog>
+<dialog id="cfm"><form method="dialog"><h2 id="cfmT"></h2><p class="mut" id="cfmP"></p><div class="fim"><button type="button" data-x>Cancelar</button><button class="pri" id="cfmS"></button></div></form></dialog>
+<script src="tela.js"></script>
+</body>
+</html>

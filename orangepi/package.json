@@ -1,0 +1,9 @@
+{
+  "name": "vmslink-placa",
+  "version": "0.4.5",
+  "private": true,
+  "description": "Orange Pi como controle do VMSLink: repassa Wi-Fi e Bluetooth a mando do Mac, pelo USB ou pela rede",
+  "main": "placa.js",
+  "scripts": { "start": "node placa.js", "test": "node teste/placa.js" },
+  "dependencies": { "dbus-next": "0.10.2", "ws": "^8.18.0" }
+}

@@ -91,13 +91,16 @@ module.exports = function gerente({ cfg, dir, salvar, clientes }) {
     if (cfg.lutNomes?.[c.id] || (erro && c.cx.serie)) { const l = { ...cfg.lutNomes }; if (erro) l[c.id] = nome; else delete l[c.id]; cfg.lutNomes = l; salvar(); }
     return !erro ? `${nome}: nome gravado ${c.tipo === 'smartview' ? 'no monitor' : 'no conversor'}` : `${nome}: nome salvo só ${c.cx.serie ? 'no app' : 'até tirar o cabo'}, porque o aparelho não aceitou (${erro})`;
   };
+  OPS.procAmpLigar = async (m, c) => { await c.cx.procAmpLigar(!!m.on); return `Proc Amp ${m.on ? 'ligado' : 'desligado'} no ${c.nome}`; };
+  // Ajuste fino, várias vezes por segundo enquanto a pessoa arrasta: sem "ocupado" e sem reler a caixa inteira.
+  OPS.procAmp = (m, c) => naFila(c, async () => { const procAmp = await c.cx.procAmp(m.valores || {}); c.estado = { ...c.estado, procAmp }; });
   OPS.guardarCor = (m) => { if (!cor) throw new Error('ainda não chegou nenhuma cor do DaVinci'); return OPS.guardar({ nome: m.nome, texto: cor.texto }); };
   // Liga ou desliga a cor ao vivo numa caixa. A caixa só é tocada quando a primeira LUT do DaVinci chega.
   OPS.vivo = async (m, c) => {
     if (!m.on) { paraVivo(c); return `Cor ao vivo desligada. O ${c.nome} fica com a última cor.`; } if (c.vivo) return '';
     if (c.tipo === 'colorbox') c.cx.modoLut(c.estado.modo); if (!dv.ligado) { cor = null; dvAviso = ''; await dv.liga(); } c.vivo = { desde: Date.now() }; toca(c); return `Cor ao vivo ligada no ${c.nome}`;
   };
-  const SO = { escolher: 'colorbox smartview', aplicar: 'colorbox conversor', ativar: 'colorbox conversor', vivo: 'colorbox conversor', identificar: 'smartview', noAr: 'colorbox', bypass: 'colorbox', preset: 'colorbox', modoLut: 'colorbox', saida: 'conversor', renomear: 'conversor smartview' }, COM_CAIXA = new Set([...Object.keys(SO), 'remover']), TROCA_COR = new Set(['aplicar', 'ativar', 'escolher', 'preset', 'modoLut']), MUDA_AR = new Set([...TROCA_COR, 'bypass', 'vivo']); // MUDA_AR: com a trava No ar, só com a confirmação da pessoa
+  const SO = { escolher: 'colorbox smartview', aplicar: 'colorbox conversor', ativar: 'colorbox conversor', vivo: 'colorbox conversor', identificar: 'smartview', noAr: 'colorbox', bypass: 'colorbox', preset: 'colorbox', modoLut: 'colorbox', procAmp: 'colorbox', procAmpLigar: 'colorbox', saida: 'conversor', renomear: 'conversor smartview' }, COM_CAIXA = new Set([...Object.keys(SO), 'remover']), TROCA_COR = new Set(['aplicar', 'ativar', 'escolher', 'preset', 'modoLut']), MUDA_AR = new Set([...TROCA_COR, 'bypass', 'vivo', 'procAmp', 'procAmpLigar']); // MUDA_AR: com a trava No ar, só com a confirmação da pessoa
   async function msg(ws, m) {
     const diz = (x) => { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'lutOk', rid: m.rid, ...x })); };
     try {
@@ -105,7 +108,7 @@ module.exports = function gerente({ cfg, dir, salvar, clientes }) {
       if (!COM_CAIXA.has(op) || op === 'remover') { const c = caixas.get(m.id); if (op === 'remover' && !c) throw new Error('essa caixa não está mais na lista'); txt = await OPS[op](m, c); } else {
         const c = caixas.get(m.id); if (!c || c.link !== 'ok') throw new Error('essa caixa está desconectada'); if (c.estado.semLut || (SO[op] && !SO[op].split(' ').includes(c.tipo))) throw new Error('esse aparelho não tem essa função');
         if (c.noAr && m.confirmado !== true && MUDA_AR.has(op) && !(op === 'vivo' && !m.on)) return diz({ ok: false, noAr: true, msg: `o ${c.nome} está com a trava No ar. Atualize o app para confirmar a troca.` });
-        if (op === 'vivo') { txt = await OPS.vivo(m, c); avisa(); return diz({ ok: true, msg: txt }); } if (TROCA_COR.has(op)) paraVivo(c); // escolha da pessoa vale mais que a cor ao vivo
+        if (op === 'vivo' || op === 'procAmp') { txt = await OPS[op](m, c); avisa(); return diz({ ok: true, msg: txt }); } if (TROCA_COR.has(op)) paraVivo(c); // escolha da pessoa vale mais que a cor ao vivo
         txt = await naFila(c, async () => { c.ocupado = op === 'aplicar' ? 'Gravando LUT' : 'Aplicando'; avisa(); try { return await OPS[op](m, c); } finally { c.ocupado = ''; await le(c, true).catch(() => {}); } });
       }
       avisa(); diz({ ok: true, msg: txt || '' });

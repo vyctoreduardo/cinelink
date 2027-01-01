@@ -65,6 +65,35 @@
   }
   const renomeia = (c) => { const nome = prompt(`Nome deste ${c.tipo === 'smartview' ? 'monitor' : 'conversor'} (até 32 letras):`, c.nome); if (nome?.trim()) manda('renomear', { id: c.id, nome }); };
 
+  // Proc Amp do ColorBox (bloco 2 da caixa). Mostra o que está nela e só manda quando a pessoa mexe.
+  const PA = [['gain', 'Ganho (contraste)', 0, 1.5, 0.01, 1, 2, ''], ['black', 'Preto', -20, 20, 0.1, 0, 1, ' IRE'], ['hue', 'Matiz', -179, 180, 1, 0, 0, '°'], ['sat', 'Saturação', 0, 1.5, 0.01, 1, 2, '']], LIVRE = 120000, livre = {}, fila = {};
+  const num = (v, casas, un) => v.toFixed(casas).replace('.', ',') + un, solto = (c) => !c.noAr || livre[c.id]?.ate > Date.now();
+  function libera(id, on) { clearTimeout(livre[id]?.relogio); if (on) livre[id] = { ate: Date.now() + LIVRE, relogio: setTimeout(() => libera(id, false), LIVRE) }; else delete livre[id]; if (!on) desenha(true); }
+  // Um envio por vez: se a pessoa mexe mais rápido que a rede, só o último valor de cada controle vai.
+  async function ajusta(c, x) {
+    const f = (fila[c.id] ??= { falta: null, indo: false }); f.falta = { ...f.falta, ...x }; if (c.noAr && livre[c.id]) libera(c.id, true); if (f.indo) return; f.indo = true;
+    while (f.falta) { const valores = f.falta; f.falta = null; const r = await pedir('procAmp', { id: c.id, valores, confirmado: solto(c) }); if (!r.ok) { f.falta = null; toast(r.noAr ? 'A trava No ar está ligada. Toque em Liberar ajustes.' : r.msg, true); } else await new Promise((ok) => setTimeout(ok, 60)); }
+    f.indo = false; desenha(true);
+  }
+  function procAmp(c, trava) {
+    const p = c.procAmp; if (!p) return []; // ponte antiga não tem
+    const d = el('div', { className: 'lutPa' }), pode = p.ligado && solto(c) && !trava, liga = () => { if (!p.ligado && p.outro && !confirm(`O bloco 2 do ${c.nome} está em uso com outra matriz. Ligar o Proc Amp tira essa matriz da imagem. Continuar?`)) return; manda('procAmpLigar', { id: c.id, on: !p.ligado }); };
+    const b = el('button', { className: p.ligado ? '' : 'pri', textContent: p.ligado ? 'Desligar' : 'Ligar', disabled: trava }); b.onclick = liga;
+    d.append(el('div', { className: 'lutOn' + (p.ligado ? ' on' : '') }, el('div', {}, el('b', { textContent: p.ligado ? 'Proc Amp ligado' : 'Proc Amp desligado' }), el('small', { textContent: p.ligado ? (c.bypass || c.bypassBotao ? 'parado pelo bypass' : 'antes da LUT') : p.outro ? 'O bloco 2 da caixa tem outra matriz' : 'Contraste, preto, matiz e saturação' })), b)); if (!p.ligado) return [d];
+    if (!solto(c)) { const l = el('button', { textContent: 'Liberar ajustes' }); l.onclick = () => { if (!confirm(`O ${c.nome} está no ar. Com os ajustes liberados, cada mexida aparece no ao vivo na hora. Eles travam de novo depois de 2 minutos parados. Liberar?`)) return; libera(c.id, true); desenha(true); }; d.append(l); }
+    for (const [k, nome, min, max, passo, , casas, un] of PA) {
+      const v = el('b', { textContent: num(p[k], casas, un) }), r = el('input', { type: 'range', min, max, step: passo, disabled: !pode }); r.value = p[k]; r.dataset.foco = c.id + k; r.setAttribute('aria-label', nome); r.setAttribute('aria-valuetext', v.textContent);
+      const muda = () => { v.textContent = num(+r.value, casas, un); r.setAttribute('aria-valuetext', v.textContent); ajusta(c, { [k]: +r.value }); };
+      r.onpointerdown = () => { mexendo = true; }; r.oninput = muda;
+      const bt = (s) => { const x = el('button', { className: 'stp', textContent: s > 0 ? '+' : '−', disabled: !pode }); x.dataset.foco = c.id + k + s; x.setAttribute('aria-label', `${nome}: ${s > 0 ? 'mais' : 'menos'}`); x.onclick = () => { r.value = +r.value + s * passo; muda(); }; return x; };
+      d.append(el('div', { className: 'knob' }, el('div', { className: 'kh' }, el('span', { textContent: nome }), v), el('div', { className: 'kr' }, bt(-1), r, bt(1))));
+    }
+    const z = el('button', { textContent: 'Voltar ao neutro', disabled: !pode || PA.every((x) => p[x[0]] === x[5]) }); z.onclick = () => { if (confirm(`Voltar os quatro ajustes ao neutro? Os valores de agora se perdem:\n\n${PA.map(([k, nome, , , , , casas, un]) => `${nome}: ${num(p[k], casas, un)}`).join('\n')}`)) ajusta(c, Object.fromEntries(PA.map((x) => [x[0], x[5]]))); }; d.append(z);
+    return [d];
+  }
+  // a tela não é refeita com o dedo no controle
+  let mexendo = false; const soltou = () => { if (mexendo) { mexendo = false; desenha(true); } }; addEventListener('pointerup', soltou); addEventListener('pointercancel', soltou);
+
   function caixa(c) {
     const ok = c.link === 'ok', trava = !!c.ocupado, d = el('div', { className: 'lutCx' }), rede = c.tipo === 'colorbox';
     const sub = !ok ? (c.link === 'erro' ? c.erro : 'conectando…') : c.semLut ? (c.tipo === 'smartview' ? `${c.modelo} · ${c.host} · não tem LUT` : 'Este modelo não recebe LUT pelo app') : c.tipo === 'smartview' ? `${c.modelo} · ${c.host}` : rede ? `AJA ColorBox · ${c.host}` : `BiDirectional 12G · ${c.serie ? 'série ' + c.serie : 'USB da ponte'}`;
@@ -75,7 +104,7 @@
       else {
         const l = c.posicoes.map((x, i) => [i + 1, `${i + 1}. ${semCube(x)}`]).filter((x, i) => c.posicoes[i]), s = opcoes(el('select', { className: 'sel', disabled: trava }), [[0, 'Sem LUT'], ...l], c.ligada ? c.entrada : 0); s.onchange = () => manda('escolher', { id: c.id, entrada: +s.value });
         if (c.dinamica) s.prepend(el('option', { value: -1, textContent: 'Cor do DaVinci', selected: true, disabled: true }));
-        d.append(ativa(c, trava), el('label', { className: 'lin' }, 'LUT em uso', s), enviar(c, trava), ...vivo(c));
+        d.append(ativa(c, trava), el('label', { className: 'lin' }, 'LUT em uso', s), enviar(c, trava), ...vivo(c), ...procAmp(c, trava));
       }
       const ps = c.presets.map((x, i) => [i + 1, `${i + 1}. ${x}`]).filter((x, i) => c.presets[i]); if (ps.length) { const s = opcoes(el('select', { className: 'sel', disabled: trava }), [[0, 'Chamar preset…'], ...ps], 0); s.setAttribute('aria-label', 'Preset do ColorBox'); s.onchange = () => { if (+s.value) manda('preset', { id: c.id, entrada: +s.value }); }; d.append(el('div', { className: 'row' }, s)); }
       d.append(el('div', { className: 'swgrid' }, chave('Bypass (sem nada)', c.bypass, (on) => manda('bypass', { id: c.id, on }), trava), chave('Trava No ar', c.noAr, (on) => manda('noAr', { id: c.id, on }), trava))); if (c.noAr) d.append(el('p', { className: 'hint', textContent: 'Trava No ar ligada: o app pede confirmação antes de mudar a imagem desta caixa.' })); if (c.bypassBotao) d.append(el('p', { className: 'hint warn', textContent: 'O bypass está ligado no botão da própria caixa.' }));
@@ -87,12 +116,12 @@
   }
 
   function desenha(forca) {
-    if (!$('lutCaixas')) return; const s = JSON.stringify(est); if (!forca && s === desenhado) return;
+    if (!$('lutCaixas') || mexendo || Object.values(fila).some((f) => f.indo)) return; const s = JSON.stringify(est); if (!forca && s === desenhado) return;
     if (!forca && $('t-luts').contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return void document.activeElement.addEventListener('blur', () => desenha(), { once: true }); // lista aberta não some da mão
-    desenhado = s; const av = $('lutPonte'); $('lutImp').disabled = $('lutAdd').disabled = !est;
+    const foco = document.activeElement?.dataset?.foco; desenhado = s; const av = $('lutPonte'); $('lutImp').disabled = $('lutAdd').disabled = !est;
     av.hidden = !!est?.caixas.length; av.textContent = !est ? 'Para usar as caixas de LUT, ligue a ponte no notebook e conecte na aba Setup.' : est.usb ? 'Nenhuma caixa ainda. Ligue o conversor no USB do computador da ponte ou adicione o ColorBox ou o SmartView abaixo.' : 'Nenhuma caixa ainda. Adicione o ColorBox ou o SmartView abaixo. O conversor da Blackmagic só funciona com a ponte num computador e com a biblioteca USB instalada: feche a ponte e abra de novo com internet.';
     const conv = (est?.caixas || []).filter((c) => c.tipo === 'conversor' && !c.semLut && c.link === 'ok'), iguais = conv.length > 1 && new Set(conv.map((c) => c.nome)).size < conv.length;
-    $('lutCaixas').replaceChildren(...(iguais ? [el('p', { className: 'hint', textContent: 'Há conversores com o mesmo nome. Para saber qual é qual, toque em Ativar ou Desativar, veja em qual saída a imagem muda e toque em Renomear.' })] : []), ...(est?.caixas || []).map(caixa), ...corVivo());
+    $('lutCaixas').replaceChildren(...(iguais ? [el('p', { className: 'hint', textContent: 'Há conversores com o mesmo nome. Para saber qual é qual, toque em Ativar ou Desativar, veja em qual saída a imagem muda e toque em Renomear.' })] : []), ...(est?.caixas || []).map(caixa), ...corVivo()); if (foco) [...$('lutCaixas').querySelectorAll('[data-foco]')].find((x) => x.dataset.foco === foco)?.focus({ preventScroll: true });
     $('lutLista').replaceChildren(...(est?.arquivos || []).map((a) => { const x = el('button', { textContent: 'Apagar' }); x.onclick = () => { if (confirm(`Apagar "${a}" da ponte? As caixas continuam com a LUT que já têm.`)) manda('apagar', { nome: a }); }; return el('div', { className: 'lutLin' }, el('b', { textContent: a }), x); }));
   }
 
@@ -108,6 +137,6 @@
     // vindo da lista de achados: com senha, deixa o IP pronto e pede só o acesso
     async adicionar(host) { const r = await pedir('adicionar', { host }); if (r.ok) toast(r.msg); else { $('lutIp').value = host; toast(r.msg, true); if (/senha/.test(r.msg)) { document.querySelector('#tabs [data-t="luts"]').click(); $('lutUser').focus(); } } },
     receber(d) { if (d.type === 'lutOk') { const p = pedidos.get(d.rid); pedidos.delete(d.rid); p?.(d); } else if (d.type === 'luts') { est = d; desenha(); } },
-    caiu() { est = null; for (const [, p] of pedidos) p({ ok: false, msg: 'ponte desconectada' }); pedidos.clear(); desenha(); },
+    caiu() { est = null; mexendo = false; for (const k in livre) { clearTimeout(livre[k].relogio); delete livre[k]; } for (const [, p] of pedidos) p({ ok: false, msg: 'ponte desconectada' }); pedidos.clear(); desenha(); },
   };
 })();

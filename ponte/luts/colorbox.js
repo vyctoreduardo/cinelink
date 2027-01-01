@@ -3,6 +3,10 @@
 const crypto = require('crypto'), { WebSocket } = require('ws'), { Marca, espera } = require('../marcas/base'), cube = require('./cube');
 const nomes = (l) => (Array.isArray(l) ? l : []).map((x) => (x && (x.userName || x.fileName)) || '');
 
+// Proc Amp: uso do bloco 2 (3x3 Matrix) da caixa. Faixas e neutros da API da AJA (schema ProcAmp). 1000 é o número do modo Proc Amp no lugar da posição da matriz.
+const PA = { gain: [0, 1.5, 1], black: [-20, 20, 0], hue: [-179, 180, 0], sat: [0, 1.5, 1] }, PA_MODO = 1000;
+const lePa = (m) => { if (!m?.procAmp) return null; const o = { ligado: !!m.enabled && !m.dynamic && m.libraryEntry === PA_MODO, outro: !!m.enabled && (!!m.dynamic || (m.libraryEntry > 0 && m.libraryEntry !== PA_MODO)) }; for (const k in PA) o[k] = Math.round((+(m.procAmp[k] ?? PA[k][2]) || 0) * 100) / 100; return o; };
+
 class ColorBox extends Marca {
   async pede(metodo, caminho, corpo, extra) {
     try { const r = await this.http(metodo, '/v2' + caminho, corpo, extra); if (!r.texto) return null; try { return JSON.parse(r.texto); } catch { return r.texto; } } // PUT e upload podem responder texto puro
@@ -16,7 +20,7 @@ class ColorBox extends Marca {
     const [r, p, c] = [await this.pede('GET', '/routing'), await this.pede('GET', '/pipelineStages'), await this.pede('GET', '/system/config')];
     if (tudo || Date.now() - this.listasEm > 15000) { this.posicoes = nomes(await this.pede('GET', '/3dLutLibrary')); this.presets = nomes(await this.pede('GET', '/systemPresetLibrary')); this.listasEm = Date.now(); }
     const l = p?.lut3d_1 || {};
-    return { versao: this.versao, modo: c?.transformMode || '', bypass: !!r?.pipelineBypassUser, bypassBotao: !!r?.pipelineBypassButton, dinamica: !!l.enabled && !!l.dynamic, aoVivo: !!l.dynamic, ligada: !!l.enabled && (!!l.dynamic || l.libraryEntry > 0), entrada: l.dynamic ? 0 : l.libraryEntry || 0, posicoes: this.posicoes, presets: this.presets };
+    return { versao: this.versao, modo: c?.transformMode || '', bypass: !!r?.pipelineBypassUser, bypassBotao: !!r?.pipelineBypassButton, dinamica: !!l.enabled && !!l.dynamic, aoVivo: !!l.dynamic, ligada: !!l.enabled && (!!l.dynamic || l.libraryEntry > 0), entrada: l.dynamic ? 0 : l.libraryEntry || 0, posicoes: this.posicoes, presets: this.presets, procAmp: lePa(p?.m3x3_2) };
   }
   bypass(on) { return this.pede('PUT', '/routing', { pipelineBypassUser: !!on }); }
   // Só o interruptor da LUT que já está na caixa. A posição continua marcada nela, então ligar de novo volta a mesma LUT.
@@ -29,6 +33,18 @@ class ColorBox extends Marca {
     }
     await this.pede('PUT', '/pipelineStages', { lut3d_1: { enabled: !!on } });
     if (!!(await this.pede('GET', '/pipelineStages'))?.lut3d_1?.enabled !== !!on) throw new Error('o ColorBox não confirmou a mudança');
+  }
+  async procAmpLigar(on) {
+    this.modoLut((await this.pede('GET', '/system/config'))?.transformMode); if (!lePa((await this.pede('GET', '/pipelineStages'))?.m3x3_2)) throw new Error('esse ColorBox não mostrou o Proc Amp');
+    await this.pede('PUT', '/pipelineStages', { m3x3_2: on ? { enabled: true, dynamic: false, libraryEntry: PA_MODO } : { enabled: false } });
+    const m = (await this.pede('GET', '/pipelineStages'))?.m3x3_2; if (on ? !lePa(m)?.ligado : m?.enabled) throw new Error('o ColorBox não confirmou a mudança do Proc Amp');
+  }
+  // Muda só o que foi pedido: os outros valores vão iguais aos que estão na caixa agora.
+  async procAmp(x) {
+    const novo = {}; for (const k in PA) if (x[k] !== undefined) { const v = x[k]; if (typeof v !== 'number' || !(v >= PA[k][0] && v <= PA[k][1])) throw new Error('valor fora da faixa do Proc Amp'); novo[k] = v; } if (!Object.keys(novo).length) throw new Error('nenhum valor para mudar');
+    const m = (await this.pede('GET', '/pipelineStages'))?.m3x3_2, a = m?.procAmp; if (!lePa(m)?.ligado) throw new Error('o Proc Amp está desligado na caixa');
+    await this.pede('PUT', '/pipelineStages', { m3x3_2: { procAmp: { gain: a.gain, black: a.black, hue: a.hue, sat: a.sat, ...novo } } });
+    const d = lePa((await this.pede('GET', '/pipelineStages'))?.m3x3_2); if (!d || Object.keys(novo).some((k) => Math.abs(d[k] - novo[k]) > 0.011)) throw new Error('o ColorBox não confirmou o ajuste'); return d;
   }
   async escolher(n) {
     if (n === 0) return this.ativar(false);

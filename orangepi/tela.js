@@ -23,7 +23,7 @@
       if (m.ev === 'chave') ws.send(JSON.stringify({ chave: localStorage.getItem(CHAVE) || '' }));
       if (m.ev === 'negado') { parou = negado = true; erro($('gErro'), new Error('ligue a placa neste Mac pelo USB, abra http://10.55.0.1 e toque em Liberar pela rede.')); }
       if (m.ev === 'outra') parou = true;
-      if (m.ev === 'codigo') { $('codP').textContent = `Digite os 6 números que aparecem na tela da ${nome(m.nome).replace(/^(?!Câmera )/, 'câmera ')}.`; $('codV').value = ''; if (!$('cod').open) $('cod').showModal(); }
+      if (m.ev === 'codigo') { $('codP').textContent = (m.outro ? 'A conexão caiu e a câmera mostrou um código novo. ' : '') + `Digite os 6 números que aparecem na tela da ${nome(m.nome).replace(/^(?!Câmera )/, 'câmera ')}.`; $('codV').value = ''; if (!$('cod').open) $('cod').showModal(); }
       if (m.ev === 'codigoFim') $('cod').close();
     };
   }
@@ -100,7 +100,7 @@
   $('cBusca').onclick = async () => {
     erro($('cErro')); let dev; try { dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICO] }] }); } catch { return; }
     trava(true); $('cSt').textContent = `Conectando a ${nome(dev.name)}…`;
-    try { await pede('connect', dev.id); await conhecidas(); } catch (e) { await conhecidas(); erro($('cErro'), e); return; } finally { trava(ws?.readyState !== 1); }
+    try { await pede('connect', dev.id, true); await conhecidas(); } catch (e) { await conhecidas(); erro($('cErro'), e); return; } finally { trava(ws?.readyState !== 1); }
     const c = salvas.find((x) => x.id === dev.id); if (c && await daId(c, true)) abreCom(c.id); else conhecidas();
   };
 

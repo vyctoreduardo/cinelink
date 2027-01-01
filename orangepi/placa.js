@@ -53,7 +53,7 @@ const FAZ = {
   info: async () => ({ versao, nome: os.hostname(), ligada: Math.round(os.uptime()), temp: (() => { try { return Math.round(+fs.readFileSync('/sys/class/thermal/thermal_zone0/temp', 'utf8') / 1000); } catch { return null; } })(), wifi: await wifi.estado().catch((e) => ({ tem: false, erro: e.message })) }),
   wifiLista: () => wifi.lista(), wifiConecta: (s, p) => wifi.conecta(s, p), wifiDesliga: () => wifi.desliga(), wifiEsquece: (s) => wifi.esquece(String(s)), // só respondem depois de gravar no cartão
   conhecidas: cameras, poeId, scan: () => bt.procura(), stopScan: () => bt.para(), codigo: async (v) => { bt.codigo?.(String(v || '')); },
-  connect: async (d) => { await bt.conecta(d); guarda(); }, disconnect: (d) => bt.solta(d), esquece: async (d) => { await bt.esquece(d); delete ids[d]; await salvaIds(); },
+  connect: async (d, nova) => { await bt.conecta(d, nova === true); guarda(); }, disconnect: (d) => bt.solta(d), esquece: async (d) => { await bt.esquece(d); delete ids[d]; await salvaIds(); },
   hasSvc: async (d, s) => bt.temServico(d, s), hasChr: async (d, s, c) => !!bt.carac(d, c),
   read: async (d, s, c) => (await bt.le(d, c)).toString('base64'), write: (d, s, c, v, r) => bt.grava(d, c, b64(v), r), notify: (d, s, c) => bt.ouve(d, c),
   diagnostico: () => roda(path.join(__dirname, 'sistema', 'diagnostico.sh'), [], 60000), atualiza: (p) => atualiza(p),
@@ -68,18 +68,18 @@ const avisa = (o) => { if (mac?.readyState === 1) mac.send(JSON.stringify(o)); }
 bt.on('visto', (id, nome, cam) => avisa({ ev: 'scan', a: [id, nome, cam ? 'cam' : 'outro'] }));
 bt.on('valor', (id, c, v) => avisa({ ev: 'val', a: [id, c, v.toString('base64')] }));
 bt.on('caiu', (id) => avisa({ ev: 'disc', a: [id] }));
-bt.on('codigo', (id, nome) => avisa({ ev: 'codigo', nome })); bt.on('codigoFim', () => avisa({ ev: 'codigoFim' }));
+bt.on('codigo', (id, nome, outro) => avisa({ ev: 'codigo', nome, outro })); bt.on('codigoFim', () => avisa({ ev: 'codigoFim' }));
 
 const wss = new WebSocketServer({ server, path: '/mac', maxPayload: 8e6, verifyClient: ({ req }) => !!origem(req) && req.headers.origin === 'http://' + req.headers.host });
 const larga = () => (fila = fila.then(() => bt.larga()).catch((e) => console.error('[BT]', e.message)));
 wss.on('connection', (ws, req) => {
   ws.via = origem(req); ws.falhas = 0; ws.on('pong', () => { ws.falhas = 0; }); ws.on('error', () => {}); let pronta;
   // uma tela só no comando: a última que abriu
-  const assume = () => { const outra = mac; mac = ws; if (outra) { outra.send('{"ev":"outra"}'); outra.close(); larga(); } pronta = fila; ws.send(JSON.stringify({ ev: 'pode', via: ws.via })); };
+  const assume = () => { console.log(`[tela] aberta pelo ${ws.via}`); const outra = mac; mac = ws; if (outra) { outra.send('{"ev":"outra"}'); outra.close(); larga(); } pronta = fila; ws.send(JSON.stringify({ ev: 'pode', via: ws.via })); };
   // O cabo é a prova de que o Mac é da pessoa: na primeira vez, a rede já fica liberada para ele. Se ela bloquear depois, continua bloqueada.
   if (ws.via === 'cabo' && !decidiu) try { salvaRede(true); } catch (e) { console.error('[rede]', e.message); }
   if (ws.via === 'cabo') assume(); else { ws.send('{"ev":"chave"}'); setTimeout(() => { if (!pronta) ws.terminate(); }, 5000); }
-  ws.on('close', () => { if (mac === ws) { mac = null; larga(); } });
+  ws.on('close', () => { if (mac === ws) { console.log('[tela] fechou: a placa solta as câmeras'); mac = null; larga(); } });
   ws.on('message', async (raw) => {
     if (!pronta && raw.length > 500) return ws.terminate(); // antes da chave, ninguém manda nada grande
     let m; try { m = JSON.parse(raw); } catch { return; }

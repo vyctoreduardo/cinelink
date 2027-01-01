@@ -11,7 +11,7 @@
   const pede = (fn, ...a) => new Promise((ok, no) => { if (ws?.readyState !== 1) return no(new Error('a placa está desligada ou fora da rede')); const id = ++seq; espera[id] = { ok, no }; ws.send(JSON.stringify({ id, fn, a })); });
   const ble = (f) => (id, ...a) => f(...a).then((v) => window.__bleCb(id, true, v), (e) => window.__bleCb(id, false, e.message));
   // uma câmera por vez, e espera a placa voltar: ela leva cerca de um minuto para ligar
-  const conecta = (d) => (fila = fila.catch(() => {}).then(async () => { await ate(120000); await pede('connect', d); ligadas.add(d); if (!salvas.some((s) => s.id === d)) salvas = await pede('conhecidas').catch(() => salvas); }));
+  const conecta = (d) => (fila = fila.catch(() => {}).then(async () => { await ate(120000); await pede('connect', d).catch((e) => { if (/não reconhece mais/.test(e.message)) faixa(e.message[0].toUpperCase() + e.message.slice(1), 20000, 'Procurar câmera', () => { location.href = '/?placa'; }); throw e; }); ligadas.add(d); if (!salvas.some((s) => s.id === d)) salvas = await pede('conhecidas').catch(() => salvas); }));
   window.AndroidBLE = { ...Object.fromEntries(['hasSvc', 'hasChr', 'read', 'write', 'notify'].map((f) => [f, ble((...a) => pede(f, ...a))])), connect: ble(conecta), known: () => JSON.stringify(salvas),
     scan: () => pede('scan').catch((e) => { document.getElementById('__bx')?.click(); faixa('Não deu certo: ' + e.message, 8000); }), stopScan: () => pede('stopScan').catch(() => {}), disconnect: (d) => { ligadas.delete(d); pede('disconnect', d).catch(() => {}); } };
 
@@ -41,10 +41,10 @@
     document.body.append(barra); if (ms) some = setTimeout(() => faixa(estado), ms);
   }
   const fixa = (t, b, fn) => { estado = t; faixa(t, 0, b, fn); };
-  let cod; function codigo(nome) {
+  let cod; function codigo(nome, outro) {
     cod?.remove(); const l = String(nome).match(/^([A-Z]\d{0,2}):/);
     cod = cria('<dialog aria-label="Código da câmera" style="border:0;padding:26px;width:min(92vw,400px);box-sizing:border-box;border-radius:32px;background:var(--gloss,#222);color:var(--fg);font-family:var(--ui)"><form method="dialog"><h2 style="margin:0">Código da câmera</h2><p></p><input id="placaCod" class="txt" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off" aria-label="Código de 6 números" style="width:100%;box-sizing:border-box;text-align:center;font-size:28px;font-weight:800;letter-spacing:.25em"><div style="display:flex;gap:10px;margin-top:16px"><button type="button" style="flex:1">Cancelar</button><button class="pri" style="flex:1" value="ok">Confirmar</button></div></form></dialog>');
-    cod.querySelector('p').textContent = `Digite os 6 números que aparecem na tela da ${l ? 'Câmera ' + l[1] : 'câmera ' + nome}.`;
+    cod.querySelector('p').textContent = (outro ? 'A conexão caiu e a câmera mostrou um código novo. ' : '') + `Digite os 6 números que aparecem na tela da ${l ? 'Câmera ' + l[1] : 'câmera ' + nome}.`;
     const d = cod; d.querySelector('button').onclick = () => d.close(''); d.onclose = () => { if (d.isConnected) pede('codigo', d.returnValue === 'ok' ? d.querySelector('input').value : '').catch(() => {}); d.remove(); };
     document.body.append(d); d.showModal();
   }
@@ -66,7 +66,7 @@
       if (m.ev === 'pode') { fixa(''); try { salvas = await Promise.race([pede('conhecidas'), new Promise((_, no) => setTimeout(() => no(new Error('demorou a responder')), 8000))]); if (!aberto) { if (!salvas.length && sessionStorage.getItem('placa-cam') === null) return location.replace('/?placa'); semeia(); } } /* sem câmera nenhuma, começa pela tela que escolhe a câmera */ catch (e) { faixa('Bluetooth da placa: ' + e.message, 8000); } abre(); abreApp(); }
       if (m.ev === 'negado') { parou = true; abreApp(); fixa('Este Mac não está liberado. Ligue a placa nele pelo USB, abra http://10.55.0.1 e toque em Liberar pela rede.'); }
       if (m.ev === 'outra') { parou = true; fixa('A placa está sendo usada em outra janela.', 'Usar aqui', () => location.reload()); }
-      if (m.ev === 'codigo') codigo(m.nome);
+      if (m.ev === 'codigo') codigo(m.nome, m.outro);
       if (m.ev === 'codigoFim') { cod?.remove(); cod = null; }
     };
   }

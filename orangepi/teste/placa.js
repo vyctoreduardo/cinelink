@@ -8,7 +8,7 @@ const ate = async (f, m) => { for (let i = 0; i < 60; i++) { if (await f()) retu
   fs.writeFileSync(path.join(dir, 'bus.conf'), `<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd"><busconfig><type>session</type><listen>unix:path=${dir}/bus</listen><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>`);
   fs.writeFileSync(nm, '{"on":"","salvas":[]}'); fs.mkdirSync(dir + '/bin'); fs.symlinkSync(path.join(__dirname, 'nmcli-falso.js'), dir + '/bin/nmcli');
   const pasta = dir + '/vmslink'; execFileSync(process.execPath, [path.join(__dirname, '..', 'pacote.js'), '--pasta', pasta]); fs.cpSync(path.join(__dirname, '..', 'node_modules'), pasta + '/node_modules', { recursive: true });
-  const env = { VMSLINK_DADOS: dir + '/dados', DBUS_SYSTEM_BUS_ADDRESS: `unix:path=${dir}/bus`, NMCLI_FALSO: nm, PATH: `${dir}/bin:${process.env.PATH}`, VMSLINK_IP: '127.0.0.1', PORT: '9955', VMSLINK_SEGUNDO: '20' };
+  const env = { VMSLINK_DADOS: dir + '/dados', DBUS_SYSTEM_BUS_ADDRESS: `unix:path=${dir}/bus`, NMCLI_FALSO: nm, PATH: `${dir}/bin:${process.env.PATH}`, VMSLINK_IP: '127.0.0.1', PORT: '9955', VMSLINK_SEGUNDO: '20', FALHAS_BT: dir + '/falhas.json' };
   abre('dbus-daemon', ['--config-file=' + dir + '/bus.conf', '--nofork']); await ate(() => fs.existsSync(dir + '/bus'), 'D-Bus');
   const cam = abre(process.execPath, [path.join(__dirname, 'bluez-falso.js')], env); await ate(() => cam.tudo.includes('pronto'), 'BlueZ falso ' + cam.tudo);
   let placa; const liga = async () => { placa = abre(process.execPath, [pasta + '/placa.js'], env); await ate(() => placa.tudo.includes('http://'), 'placa ' + placa.tudo); }; await liga();
@@ -39,6 +39,13 @@ const ate = async (f, m) => { for (let i = 0; i < 60; i++) { if (await f()) retu
   const tx = (q, s) => q.textContent(s), pronta = (q, id) => ate(async () => (await tx(q, '#camBar')).includes('CAM ' + id) && /^\d\d:\d\d:/.test(await tx(q, '#hTc')) && !/Reconect|conectando/.test(await tx(q, '#camBar')), 'câmera ' + id + ' no VMSLink'); await pronta(pg, 'B2');
   await ate(async () => (await tx(pg, '#hIso')) === '800', 'ISO'); await foto('1-conectada');
   await pg.evaluate(() => document.querySelector('#rec').click()); await ate(() => cam.tudo.includes('câmera recebeu 10.1 2'), 'REC');
+
+  // falhas do Bluetooth: a câmera esqueceu a placa. Dentro do app, avisa; escolhida de novo na procura, pede outro código sozinha
+  const falhas = (l) => fs.writeFileSync(dir + '/falhas.json', JSON.stringify(l)), ch = ['Connect', 'chave'];
+  falhas([ch, ch, ch, ch]); cam.kill('SIGUSR2'); await pg.locator('[role=alert]', { hasText: 'não reconhece mais esta placa' }).waitFor({ timeout: 20000 }); if (fotos) await foto('9-esquecida');
+  await pg.goto('http://127.0.0.1:9955/?placa'); await pg.getByText('Câmera B2').waitFor(); falhas([ch, ch, ['Pair', 'aborta'], ['Pair', 'cai']]);
+  await pg.click('#cBusca'); await pg.locator('.blePick .it', { hasText: 'Câmera A' }).click(); await pg.getByText('mostrou um código novo').waitFor({ timeout: 20000 }); await foto('10-codigo-novo');
+  await pg.fill('#codV', '123456'); await pg.click('#cod .pri'); await pg.locator('#idc[open]').waitFor(); await pg.fill('#idV', 'B2'); await pg.click('#idS'); await pg.waitForURL('**/app/'); await pronta(pg, 'B2'); assert.equal(fs.readFileSync(dir + '/falhas.json', 'utf8'), '[]');
 
   // câmera caiu: o app religa; fechou a tela: a placa solta tudo
   cam.kill('SIGUSR2'); const c0 = cam.tudo.length; await ate(() => cam.tudo.slice(c0).includes('StartNotify'), 'religar'); await pronta(pg, 'B2');

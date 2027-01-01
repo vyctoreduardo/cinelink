@@ -41,7 +41,7 @@ grep -rlisE 'hciattach|ttyBT|sprd' "$R/etc/systemd/system" "$R/usr/lib/systemd/s
 c systemctl list-unit-files --state=enabled --no-pager
 c node --version; c node -e 'process.chdir("/opt/vmslink");require("/opt/vmslink/bluez.js");require("/opt/vmslink/wifi.js");require("/opt/vmslink/atualiza.js");require("/opt/vmslink/node_modules/ws");console.log("programas ok")'
 c systemd-analyze verify /etc/systemd/system/vmslink-{usb,dhcp,placa,diagnostico}.service
-c NetworkManager --print-config | grep -A3 -E '^.(connection|keyfile)'; ls -l "$R/etc/resolv.conf"
+grep -A1 "^\[LE\]" "$R/etc/bluetooth/main.conf"; c NetworkManager --print-config | grep -A3 -E '^.(connection|keyfile)'; ls -l "$R/etc/resolv.conf"
 cat "$R/etc/fstab"; c dnsmasq --test --conf-file=/dev/null; c nmcli --version; cat "$R/boot/armbianEnv.txt"; sfdisk -d "$IMG"; df -h "$R"
 mkdir "$R/mnt/v"; mount "${D}p2" "$R/mnt/v"; printf 'Cartão do VMSLink para o Orange Pi Zero 3.\r\nUm minuto depois de ligar, a placa grava aqui o arquivo diagnostico.txt.\r\n' > "$R/mnt/v/LEIA.txt"; umount "$R/mnt/v"; rmdir "$R/mnt/v"
 dd if=/dev/zero of="$R/zero" bs=1M 2>/dev/null || true; rm "$R/zero"; sync

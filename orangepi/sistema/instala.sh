@@ -7,6 +7,8 @@ mkdir -p /var/lib/vmslink /etc/NetworkManager/conf.d /etc/systemd/resolved.conf.
 # Rede: Wi-Fi só quando a tela manda; cabo de rede vale quando alguém o liga; o cabo USB fica fora do NetworkManager. mdns: o Mac acha a placa por vmslink.local
 printf '[keyfile]\nunmanaged-devices=interface-name:usb0\n[connection]\nwifi.powersave=2\nconnection.mdns=2\n[device]\nwifi.scan-rand-mac-address=no\n' > /etc/NetworkManager/conf.d/vmslink.conf
 printf '[Resolve]\nMulticastDNS=yes\nLLMNR=no\n' > /etc/systemd/resolved.conf.d/vmslink.conf
+# Bluetooth e Wi-Fi dividem o mesmo chip. De fábrica, 0,4 s sem ouvir a câmera já derruba a conexão (até no meio do código); aqui são 5 s
+M=/etc/bluetooth/main.conf; mkdir -p /etc/bluetooth; touch $M; sed -i '/^ConnectionSupervisionTimeout=/d' $M; grep -q '^\[LE\]' $M || printf '\n[LE]\n' >> $M; sed -i 's/^\[LE\]$/&\nConnectionSupervisionTimeout=500/' $M
 systemctl enable vmslink-usb vmslink-dhcp vmslink-placa vmslink-diagnostico
-if [ -d /run/systemd/system ]; then systemctl daemon-reload; systemctl restart systemd-resolved; nmcli general reload || true; fi
+if [ -d /run/systemd/system ]; then systemctl daemon-reload; systemctl restart systemd-resolved; nmcli general reload || true; systemctl try-restart bluetooth || true; sleep 2; fi
 echo "$V" > /var/lib/vmslink/sistema; sync

@@ -171,7 +171,19 @@
   const hms = (sec) => [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((x) => String(x).padStart(2, '0')).join(':');
   const recTime = (s) => (s.recording && s.recT0 ? hms(Math.max(0, Math.floor((Date.now() - s.recT0) / 1000))) : '00:00:00');
 
-  function show(scr) { screen = scr; ['home', 'menu', 'cor', 'cw', 'wheel'].forEach((id) => $(id).classList.toggle('on', id === scr)); if (scr !== 'wheel') { mode = ''; pend = null; } idle = Date.now(); draw(); }
+  // No navegador do relógio, o botão/gesto de voltar do sistema volta uma tela da página (menu, ajuste, cor) em vez de fechar
+  let hd = history.state?.d || 0, inPop = false;
+  function track(scr) {
+    if (window.Android) return;
+    const d = scr === 'wheel' ? (screen === 'cor' ? 3 : 2) : { home: 0, menu: 1, cor: 2, cw: 3 }[scr], n = d - hd;
+    hd = d; if (inPop || !n) return;
+    if (n > 0) history.pushState({ d }, ''); else history.go(n);
+  }
+  addEventListener('popstate', (e) => {
+    const d = e.state?.d || 0; if (d > hd) return history.go(hd - d);
+    inPop = true; while (hd > d && window.vmsBack()) ; inPop = false;
+  });
+  function show(scr) { track(scr); screen = scr; ['home', 'menu', 'cor', 'cw', 'wheel'].forEach((id) => $(id).classList.toggle('on', id === scr)); if (scr !== 'wheel') { mode = ''; pend = null; } idle = Date.now(); draw(); }
   function draw() {
     const c = cam(), s = c?.state || {};
     const rec = !!s.recording, bad = s.recFail || s.link === 'reconectando' || s.alarm;

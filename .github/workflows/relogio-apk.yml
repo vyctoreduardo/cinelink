@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
     paths: ['wear/**', '.github/workflows/relogio-apk.yml']
+  pull_request:
+    paths: ['wear/**', '.github/workflows/relogio-apk.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -20,9 +22,22 @@ jobs:
         run: if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/r.keystore"; echo "RELOGIO_KEYSTORE=$RUNNER_TEMP/r.keystore" >> "$GITHUB_ENV"; fi
       - name: Gerar APK
         env: { RELOGIO_KEY_PASS: '${{ secrets.RELOGIO_KEY_PASS }}' }
-        run: gradle -p wear assembleRelease --no-daemon
+        run: gradle -p wear testReleaseUnitTest assembleRelease --no-daemon
       - run: cp wear/app/build/outputs/apk/release/app-release.apk VMSLink-Relogio.apk
+      - name: Assinatura e SHA-256
+        run: |
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --verbose --print-certs VMSLink-Relogio.apk
+          sha256sum VMSLink-Relogio.apk
+      - name: APK e fotos das telas para conferência
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relogio
+          path: |
+            VMSLink-Relogio.apk
+            wear/app/build/fotos/*.png
       - name: Publicar em Releases
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: relogio-apk

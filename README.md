@@ -188,7 +188,7 @@ Aba **LUTs**, sempre pela ponte (`ponte/luts`). Os arquivos `.cube` ficam guarda
 
 **Trava No ar** (ColorBox, ligada de fábrica): a ponte só muda a imagem da caixa com a confirmação da pessoa. No Proc Amp, **Liberar ajustes** vale até 2 minutos sem mexer.
 
-**Proc Amp** (ColorBox): fica no bloco 2 (3x3 Matrix, `m3x3_2` na API), antes da LUT. O app lê o que está na caixa e só manda quando alguém mexe. O número 1000 em `libraryEntry`, que marca o modo Proc Amp, não está no openapi da AJA: veio do manual do core da SKAARHOJ e falta conferir numa caixa de verdade (`http://IP/v2/pipelineStages`).
+**Proc Amp** (ColorBox): fica no bloco 2 (3x3 Matrix, `m3x3_2` na API), antes da LUT. O app lê o que está na caixa e só manda quando alguém mexe. O número 1000 em `libraryEntry`, que marca o modo Proc Amp, não está no openapi da AJA: foi conferido num ColorBox com firmware 3.0.0.24 (`http://IP/v2/pipelineStages`).
 
 O conversor não tem rede e a Blackmagic não publica o protocolo dele. As informações vêm do PyATEM e do Blackmagic LUT Manager. Feche o Blackmagic Converters Setup antes de usar. No Windows, o driver da Blackmagic não deixa a ponte abrir o conversor: use um Mac. O BiDirectional 3G não recebe LUT.
 

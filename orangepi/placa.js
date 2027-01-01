@@ -6,10 +6,11 @@ const { Bluez } = require('./bluez'), wifi = require('./wifi'), { guarda } = wif
 const IP = process.env.VMSLINK_IP || '10.55.0.1', PORT = +process.env.PORT || 80, PT = PORT === 80 ? '' : ':' + PORT, CABO = IP.replace(/\d+$/, ''), NOME = 'vmslink.local';
 const DADOS = process.env.VMSLINK_DADOS || '/var/lib/vmslink', ARQ = path.join(DADOS, 'rede.json');
 const APP = fs.existsSync(path.join(__dirname, 'app')) ? path.join(__dirname, 'app') : path.join(__dirname, '..'); // na placa, os arquivos do VMSLink ficam em app/
-const TELA = { '/': [__dirname, 'tela.html', 'text/html; charset=utf-8'], '/tela.js': [__dirname, 'tela.js', 'text/javascript'], ...Object.fromEntries(['ble-android.js'].map((f) => ['/' + f, [APP, f, 'text/javascript']])), '/icon-192.png': [APP, 'icon-192.png', 'image/png'], '/fonts/manrope-latin.woff2': [APP, 'fonts/manrope-latin.woff2', 'font/woff2'] };
+const TELA = { '/': [__dirname, 'tela.html', 'text/html; charset=utf-8'], '/tela.js': [__dirname, 'tela.js', 'text/javascript'], ...Object.fromEntries(['ble-android.js'].map((f) => ['/' + f, [APP, f, 'text/javascript']])), '/icone-192.png': [__dirname, 'icone-192.png', 'image/png'], '/fonts/manrope-latin.woff2': [APP, 'fonts/manrope-latin.woff2', 'font/woff2'] };
 // O VMSLink completo, em /app/: os mesmos arquivos do app, com o placa-app.js no lugar do Android
 const DO_APP = { 'index.html': 'text/html; charset=utf-8', 'icon.svg': 'image/svg+xml', 'manifest.webmanifest': 'application/manifest+json', 'apple-touch-icon.png': 'image/png', 'icon-192.png': 'image/png', 'fonts/manrope-latin.woff2': 'font/woff2', 'davinci/VMSLink-Marcacoes.py': 'text/plain; charset=utf-8', ...Object.fromEntries(['app', 'ui', 'luts', 'outputs', 'marcas', 'achar', 'internet', 'transports', 'protocol', 'ble-android'].map((f) => [f + '.js', 'text/javascript'])) };
 for (const [f, t] of Object.entries(DO_APP)) TELA['/app/' + (f === 'index.html' ? '' : f)] = [APP, f, t];
+TELA['/app/icon.svg'] = [__dirname, 'icone.svg', 'image/svg+xml']; // logo laranja: assim dá para saber que é a placa
 TELA['/app/placa-app.js'] = [__dirname, 'placa-app.js', 'text/javascript'];
 // O app.js e o ui.js só entram quando a placa diz quais câmeras tem: quem abre os dois é o placa-app.js
 const BLE = /<script src="ble-android\.js[^>]*><\/script>/, FIM = /<script src="(?:app|ui)\.js[^>]*><\/script>/g;

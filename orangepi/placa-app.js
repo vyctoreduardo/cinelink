@@ -12,6 +12,7 @@
   const ble = (f) => (id, ...a) => f(...a).then((v) => window.__bleCb(id, true, v), (e) => window.__bleCb(id, false, e.message));
   // uma câmera por vez, e espera a placa voltar: ela leva cerca de um minuto para ligar
   const conecta = (d) => (fila = fila.catch(() => {}).then(async () => { await ate(120000); await pede('connect', d).catch((e) => { if (/não reconhece mais/.test(e.message)) faixa(e.message[0].toUpperCase() + e.message.slice(1), 20000, 'Procurar câmera', () => { location.href = '/?placa'; }); throw e; }); ligadas.add(d); if (!salvas.some((s) => s.id === d)) salvas = await pede('conhecidas').catch(() => salvas); }));
+  window.__logo = 'icon.svg'; // na placa o icon.svg é o laranja; sem isto, o app poria o preto do Android
   window.AndroidBLE = { ...Object.fromEntries(['hasSvc', 'hasChr', 'read', 'write', 'notify'].map((f) => [f, ble((...a) => pede(f, ...a))])), connect: ble(conecta), known: () => JSON.stringify(salvas),
     scan: () => pede('scan').catch((e) => { document.getElementById('__bx')?.click(); faixa('Não deu certo: ' + e.message, 8000); }), stopScan: () => pede('stopScan').catch(() => {}), disconnect: (d) => { ligadas.delete(d); pede('disconnect', d).catch(() => {}); } };
 

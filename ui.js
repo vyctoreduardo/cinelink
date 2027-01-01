@@ -73,7 +73,7 @@
   // menu lateral
   const side = $('side');
   const ver = $('ver')?.textContent || '';
-  side.innerHTML = `<div class="sHead"><img src="icon.svg" alt=""><div><b>VMS<span>Link</span></b><small>${ver}</small></div></div>` +
+  side.innerHTML = `<div class="sHead"><img src="${document.querySelector('.hLogo').getAttribute('src')}" alt=""><div><b>VMS<span>Link</span></b><small>${ver}</small></div></div>` +
     groups.map(([g, ts]) => `<h3>${g}</h3>` + ts.map((t) => `<button class="si" data-t="${t}">${I[t]}<span>${name(t)}</span></button>`).join('')).join('');
   const open = (on) => { document.body.classList.toggle('sideOpen', on); $('menuBtn')?.setAttribute('aria-expanded', on); };
   side.addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (!b) return; go(b.dataset.t); open(false); });

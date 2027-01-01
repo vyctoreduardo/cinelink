@@ -30,6 +30,17 @@
   }
   const escolha = {};
 
+  // No conversor a cor do DaVinci só é gravada no botão: a pessoa ajusta à vontade e manda uma vez.
+  function corConversor(c, trava) {
+    if (!est.davinci) return []; const dv = est.davinci, l = [el('div', { className: 'swgrid' }, chave('Cor do DaVinci', c.vivo, (on) => manda('vivo', { id: c.id, on }), trava))]; if (!c.vivo) return l;
+    const b = el('button', { className: 'pri', textContent: c.ocupado || (c.vivoNova || !dv.temCor ? 'Enviar cor do DaVinci' : 'Enviar de novo'), disabled: trava || !dv.temCor }); b.onclick = () => manda('vivoEnviar', { id: c.id }); l.push(b);
+    const s = c.vivoErro || dv.aviso; l.push(el('p', { className: 'hint' + (s ? ' warn' : ''), textContent: s || (!dv.temCor ? 'Esperando a cor do DaVinci…' : c.vivoNova ? `Clip: ${dv.clip || 'sem nome'} · cor nova, ainda não enviada` : `Clip: ${dv.clip || 'sem nome'} · o conversor está com esta cor`) })); return l;
+  }
+  function enviarTodos() {
+    const l = (est?.caixas || []).filter((c) => c.tipo === 'conversor' && c.vivo && c.link === 'ok'); if (l.length < 2) return []; const novas = l.filter((c) => c.vivoNova && !c.ocupado);
+    const b = el('button', { className: 'pri', textContent: `Enviar cor aos ${l.length} conversores`, disabled: !novas.length }); b.onclick = () => novas.forEach((c) => manda('vivoEnviar', { id: c.id })); return [b];
+  }
+
   // Cor do DaVinci ao vivo: um interruptor por caixa. A ponte precisa estar no Mac do DaVinci.
   function vivo(c) {
     if (!est.davinci) return []; const dv = est.davinci; // ponte antiga não tem
@@ -94,17 +105,16 @@
     }
     const z = el('button', { textContent: 'Voltar ao neutro', disabled: !pode || PA.every((x) => p[x[0]] === x[5]) }); z.onclick = () => { if (confirm(`Voltar os quatro ajustes ao neutro? Os valores de agora se perdem:\n\n${PA.map(([k, nome, , , , , casas, un]) => `${nome}: ${num(p[k], casas, un)}`).join('\n')}`)) manda4(Object.fromEntries(PA.map((x) => [x[0], x[5]]))); }; l.push(z); return l;
   }
-  // No conversor o ajuste entra na LUT: a ponte refaz a partir da original e grava quando a pessoa para de mexer.
+  // No conversor o ajuste entra na LUT: a ponte refaz a partir da original e grava só no botão Enviar.
   function procAmpLut(c, trava) {
     const p = c.pa; if (!p || c.vivo) return []; const d = el('div', { className: 'lutPa' }), v = p.valores, neutro = PA.every((x) => v[x[0]] === x[5]), dica = (t, w) => d.append(el('p', { className: 'hint' + (w ? ' warn' : ''), textContent: t }));
-    d.append(el('div', { className: 'lutOn' + (p.tem && !neutro ? ' on' : '') }, el('div', {}, el('b', { textContent: 'Proc Amp' }), el('small', { textContent: !p.tem ? 'Falta a LUT original' : p.falta ? 'Grava quando você parar de mexer' : neutro ? `Original: ${p.base}` : `Sobre a original: ${p.base}` })))); if (p.erro) dica(p.erro, true);
+    d.append(el('div', { className: 'lutOn' + (p.tem && !neutro ? ' on' : '') }, el('div', {}, el('b', { textContent: 'Proc Amp' }), el('small', { textContent: !p.tem ? 'Falta a LUT original' : p.falta ? 'Ajuste ainda não enviado' : neutro ? `Original: ${p.base}` : `Sobre a original: ${p.base}` })))); if (p.erro) dica(p.erro, true);
     if (!p.tem) {
       dica('A LUT deste conversor não veio desta ponte, e ele não deixa o app copiar a que está nele. Mande a LUT original pelo botão Mandar e os ajustes aparecem aqui.');
       const b = el('button', { textContent: 'Ajustar sem LUT', disabled: trava }); b.onclick = () => { if (confirm(`Isso apaga a LUT que está no ${c.nome} e deixa a imagem sem LUT, só com o Proc Amp. O app não consegue trazer a LUT de volta. Continuar?`)) manda('procAmpZero', { id: c.id }); }; d.append(b); return [d];
     }
     const vai = async (x) => { Object.assign(v, x); p.falta = true; const r = await pedir('procAmpLut', { id: c.id, valores: x }); if (!r.ok) toast(r.msg, true); desenha(true); };
-    if (p.erro && !neutro) { const b = el('button', { textContent: 'Mandar o ajuste de novo', disabled: trava }); b.onclick = () => vai({}); d.append(b); }
-    d.append(...controles(c.id, v, !trava, vai, false)); if (!c.sdi && !c.hdmi) dica('A LUT está desativada neste conversor, então o ajuste não aparece na imagem.'); return [d];
+    d.append(...controles(c.id, v, !trava, vai, false)); if (p.falta || p.erro) { const b = el('button', { className: 'pri', textContent: c.ocupado || 'Enviar ajuste', disabled: trava }); b.dataset.foco = c.id + 'envia'; b.onclick = () => manda('procAmpEnviar', { id: c.id }); d.append(b); } if (!c.sdi && !c.hdmi) dica('A LUT está desativada neste conversor, então o ajuste não aparece na imagem.'); return [d];
   }
   // a tela não é refeita com o dedo no controle
   let mexendo = null; const soltou = () => { const m = mexendo; if (m) { mexendo = null; m.fim?.(); desenha(true); } }; addEventListener('pointerup', soltou); addEventListener('pointercancel', soltou);
@@ -124,7 +134,7 @@
       const ps = c.presets.map((x, i) => [i + 1, `${i + 1}. ${x}`]).filter((x, i) => c.presets[i]); if (ps.length) { const s = opcoes(el('select', { className: 'sel', disabled: trava }), [[0, 'Chamar preset…'], ...ps], 0); s.setAttribute('aria-label', 'Preset do ColorBox'); s.onchange = () => { if (+s.value) manda('preset', { id: c.id, entrada: +s.value }); }; d.append(el('div', { className: 'row' }, s)); }
       d.append(el('div', { className: 'swgrid' }, chave('Bypass (sem nada)', c.bypass, (on) => manda('bypass', { id: c.id, on }), trava), chave('Trava No ar', c.noAr, (on) => manda('noAr', { id: c.id, on }), trava))); if (c.noAr) d.append(el('p', { className: 'hint', textContent: 'Trava No ar ligada: o app pede confirmação antes de mudar a imagem desta caixa.' })); if (c.bypassBotao) d.append(el('p', { className: 'hint warn', textContent: 'O bypass está ligado no botão da própria caixa.' }));
     } else {
-      d.append(ativa(c, trava), enviar(c, trava), ...vivo(c), ...procAmpLut(c, trava), el('div', { className: 'swgrid' }, chave('LUT na saída SDI', c.sdi, (on) => manda('saida', { id: c.id, saida: 'sdi', on }), trava), chave('LUT na saída HDMI', c.hdmi, (on) => manda('saida', { id: c.id, saida: 'hdmi', on }), trava)));
+      d.append(ativa(c, trava), enviar(c, trava), ...corConversor(c, trava), ...procAmpLut(c, trava), el('div', { className: 'swgrid' }, chave('LUT na saída SDI', c.sdi, (on) => manda('saida', { id: c.id, saida: 'sdi', on }), trava), chave('LUT na saída HDMI', c.hdmi, (on) => manda('saida', { id: c.id, saida: 'hdmi', on }), trava)));
       d.append(el('p', { className: 'hint', textContent: 'O conversor guarda uma LUT só: mandar outra troca a que está nele.' }));
     }
     return d;
@@ -136,7 +146,7 @@
     const foco = document.activeElement?.dataset?.foco; desenhado = s; const av = $('lutPonte'); $('lutImp').disabled = $('lutAdd').disabled = !est;
     av.hidden = !!est?.caixas.length; av.textContent = !est ? 'Para usar as caixas de LUT, ligue a ponte no notebook e conecte na aba Setup.' : est.usb ? 'Nenhuma caixa ainda. Ligue o conversor no USB do computador da ponte ou adicione o ColorBox ou o SmartView abaixo.' : 'Nenhuma caixa ainda. Adicione o ColorBox ou o SmartView abaixo. O conversor da Blackmagic só funciona com a ponte num computador e com a biblioteca USB instalada: feche a ponte e abra de novo com internet.';
     const conv = (est?.caixas || []).filter((c) => c.tipo === 'conversor' && !c.semLut && c.link === 'ok'), iguais = conv.length > 1 && new Set(conv.map((c) => c.nome)).size < conv.length;
-    $('lutCaixas').replaceChildren(...(iguais ? [el('p', { className: 'hint', textContent: 'Há conversores com o mesmo nome. Para saber qual é qual, toque em Ativar ou Desativar, veja em qual saída a imagem muda e toque em Renomear.' })] : []), ...(est?.caixas || []).map(caixa), ...corVivo()); if (foco) [...$('lutCaixas').querySelectorAll('[data-foco]')].find((x) => x.dataset.foco === foco)?.focus({ preventScroll: true });
+    $('lutCaixas').replaceChildren(...(iguais ? [el('p', { className: 'hint', textContent: 'Há conversores com o mesmo nome. Para saber qual é qual, toque em Ativar ou Desativar, veja em qual saída a imagem muda e toque em Renomear.' })] : []), ...(est?.caixas || []).map(caixa), ...enviarTodos(), ...corVivo()); if (foco) [...$('lutCaixas').querySelectorAll('[data-foco]')].find((x) => x.dataset.foco === foco)?.focus({ preventScroll: true });
     $('lutLista').replaceChildren(...(est?.arquivos || []).map((a) => { const x = el('button', { textContent: 'Apagar' }); x.onclick = () => { if (confirm(`Apagar "${a}" da ponte? As caixas continuam com a LUT que já têm.`)) manda('apagar', { nome: a }); }; return el('div', { className: 'lutLin' }, el('b', { textContent: a }), x); }));
   }
 

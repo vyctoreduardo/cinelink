@@ -23,7 +23,6 @@ rm "$R/usr/sbin/policy-rc.d" "$R/etc/resolv.conf"; mv "$R/etc/resolv.conf.antes"
 
 V=$R/opt/vmslink; mkdir -p "$V"; node "$AQUI/pacote.js" --pasta "$V"; cp -r "$AQUI/node_modules" "$V/"; chown -R 0:0 "$V"; chmod +x "$V"/sistema/*.sh
 
-echo "=== fstab do Armbian"; cat "$R/etc/fstab"
 # Rede: só o NetworkManager cuida dela
 rm -f "$R"/etc/netplan/*.yaml "$R"/etc/systemd/network/*.network
 c /opt/vmslink/sistema/instala.sh

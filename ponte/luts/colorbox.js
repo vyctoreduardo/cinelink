@@ -1,10 +1,10 @@
 // AJA ColorBox pela rede: API REST aberta da AJA (http://IP-DO-COLORBOX/api mostra a lista completa; exemplos em github.com/aja-video/colorbox-demos).
 // Só manda os campos que mudam, para não mexer no resto da configuração da caixa.
-const crypto = require('crypto'), { WebSocket } = require('ws'), { Marca, espera } = require('../marcas/base'), cube = require('./cube');
+const crypto = require('crypto'), { WebSocket } = require('ws'), { Marca, espera } = require('../marcas/base'), cube = require('./cube'), { PA, valida } = require('./procamp');
 const nomes = (l) => (Array.isArray(l) ? l : []).map((x) => (x && (x.userName || x.fileName)) || '');
 
-// Proc Amp: uso do bloco 2 (3x3 Matrix) da caixa. Faixas e neutros da API da AJA (schema ProcAmp). 1000 é o número do modo Proc Amp no lugar da posição da matriz.
-const PA = { gain: [0, 1.5, 1], black: [-20, 20, 0], hue: [-179, 180, 0], sat: [0, 1.5, 1] }, PA_MODO = 1000;
+// Proc Amp: uso do bloco 2 (3x3 Matrix) da caixa.  1000 é o número do modo Proc Amp no lugar da posição da matriz.
+const PA_MODO = 1000;
 const lePa = (m) => { if (!m?.procAmp) return null; const o = { ligado: !!m.enabled && !m.dynamic && m.libraryEntry === PA_MODO, outro: !!m.enabled && (!!m.dynamic || (m.libraryEntry > 0 && m.libraryEntry !== PA_MODO)) }; for (const k in PA) o[k] = Math.round((+(m.procAmp[k] ?? PA[k][2]) || 0) * 100) / 100; return o; };
 
 class ColorBox extends Marca {
@@ -41,7 +41,7 @@ class ColorBox extends Marca {
   }
   // Muda só o que foi pedido: os outros valores vão iguais aos que estão na caixa agora.
   async procAmp(x) {
-    const novo = {}; for (const k in PA) if (x[k] !== undefined) { const v = x[k]; if (typeof v !== 'number' || !(v >= PA[k][0] && v <= PA[k][1])) throw new Error('valor fora da faixa do Proc Amp'); novo[k] = v; } if (!Object.keys(novo).length) throw new Error('nenhum valor para mudar');
+    const novo = valida(x); if (!Object.keys(novo).length) throw new Error('nenhum valor para mudar');
     const m = (await this.pede('GET', '/pipelineStages'))?.m3x3_2, a = m?.procAmp; if (!lePa(m)?.ligado) throw new Error('o Proc Amp está desligado na caixa');
     await this.pede('PUT', '/pipelineStages', { m3x3_2: { procAmp: { gain: a.gain, black: a.black, hue: a.hue, sat: a.sat, ...novo } } });
     const d = lePa((await this.pede('GET', '/pipelineStages'))?.m3x3_2); if (!d || Object.keys(novo).some((k) => Math.abs(d[k] - novo[k]) > 0.011)) throw new Error('o ColorBox não confirmou o ajuste'); return d;

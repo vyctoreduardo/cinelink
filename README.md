@@ -191,12 +191,14 @@ Aba **LUTs**, sempre pela ponte (`ponte/luts`). Os arquivos `.cube` ficam guarda
 | Caixa | Caminho | O que dá para fazer |
 |---|---|---|
 | AJA ColorBox | rede, API REST da AJA (`http://IP/api`) | mandar LUT, ativar ou desativar a LUT que já está nela, escolher entre as 16 posições, bypass, presets, Proc Amp (ganho, preto, matiz e saturação) |
-| Blackmagic Micro Converter BiDirectional SDI/HDMI 12G | USB do computador da ponte | mandar LUT (guarda uma só), ligar e desligar na saída SDI e na HDMI, dar nome a cada um (gravado no aparelho, no campo `DeviceName`) |
+| Blackmagic Micro Converter BiDirectional SDI/HDMI 12G | USB do computador da ponte | mandar LUT (guarda uma só), ligar e desligar na saída SDI e na HDMI, dar nome a cada um (gravado no aparelho, no campo `DeviceName`), Proc Amp dentro da LUT |
 | Blackmagic SmartView 4K (vários) | rede, SmartView Ethernet Protocol (porta 9992) | escolher LUT 1, LUT 2 ou sem LUT, identificar com borda branca, renomear. Os `.cube` entram só pelo SmartView Setup |
 
 **Trava No ar** (ColorBox, ligada de fábrica): a ponte só muda a imagem da caixa com a confirmação da pessoa. No Proc Amp, **Liberar ajustes** vale até 2 minutos sem mexer.
 
 **Proc Amp** (ColorBox): fica no bloco 2 (3x3 Matrix, `m3x3_2` na API), antes da LUT. O app lê o que está na caixa e só manda quando alguém mexe. O número 1000 em `libraryEntry`, que marca o modo Proc Amp, não está no openapi da AJA: foi conferido num ColorBox com firmware 3.0.0.24 (`http://IP/v2/pipelineStages`).
+
+**Proc Amp** (conversor 12G): ele não tem esses controles, então a ponte põe os quatro ajustes na LUT (`ponte/luts/procamp.js`), antes dela, e grava quando a pessoa para de mexer. Cada ajuste parte da LUT original, guardada em `ponte/luts-guardadas/.originais`, e a LUT ajustada fica no aparelho com `+PA` no nome. Não há leitura conhecida dos dados da LUT do conversor: sem a original na ponte, o app pede para mandá-la. Não funciona junto com o DaVinci ao vivo.
 
 O conversor não tem rede e a Blackmagic não publica o protocolo dele. As informações vêm do PyATEM e do Blackmagic LUT Manager. Feche o Blackmagic Converters Setup antes de usar. No Windows, o driver da Blackmagic não deixa a ponte abrir o conversor: use um Mac. O BiDirectional 3G não recebe LUT.
 

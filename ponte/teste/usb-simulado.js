@@ -3,7 +3,7 @@
 const fs = require('fs'), arq = process.env.VMSLINK_USB_ARQ, qtd = +process.env.VMSLINK_USB_QTD || 1;
 function conversor(i) {
   const campos = { LutName: Buffer.from('Antiga'), LutData: Buffer.alloc(0), LutSdiOutEnable: Buffer.from([0]), LutHdmiOutEnable: Buffer.from([1]) }, sistema = { DeviceName: Buffer.from('Micro Converter 12G') };
-  let t = 100, nome = '', novo = false, aberto = false, reservada = false, onde = campos;
+  let vezes = 0, t = 100, nome = '', novo = false, aberto = false, reservada = false, onde = campos;
   const vale = (s) => {
     if (!aberto) throw new Error('fechado'); if (s.index !== 0) throw new Error('pedido errado');
     if (s.requestType === 'vendor' && s.recipient === 'device') { onde = campos; return s.request - 10; }
@@ -16,7 +16,7 @@ function conversor(i) {
     async controlTransferOut(s, dados) {
       const p = vale(s); if (s.value !== t) return { status: 'stall', bytesWritten: -1 }; const b = Buffer.from(dados);
       if (p === 1) { nome = b.toString(); novo = true; if (!onde[nome]) return { status: 'stall', bytesWritten: -1 }; }
-      if (p === 3) { if (b.length > 4096) throw new Error('pedaço grande'); onde[nome] = novo ? b : Buffer.concat([onde[nome], b]); novo = false; if (arq && !i) fs.writeFileSync(arq, JSON.stringify({ aparelho: sistema.DeviceName.toString(), nome: campos.LutName.toString(), tam: campos.LutData.length, ini: campos.LutData.subarray(0, 12).toString('hex'), fim: campos.LutData.subarray(-4).toString('hex'), sdi: campos.LutSdiOutEnable[0], hdmi: campos.LutHdmiOutEnable[0] })); }
+      if (p === 3) { if (b.length > 4096) throw new Error('pedaço grande'); onde[nome] = novo ? b : Buffer.concat([onde[nome], b]); novo = false; if (arq && !i) fs.writeFileSync(arq, JSON.stringify({ aparelho: sistema.DeviceName.toString(), nome: campos.LutName.toString(), tam: campos.LutData.length, ini: campos.LutData.subarray(0, 12).toString('hex'), fim: campos.LutData.subarray(-4).toString('hex'), meio: campos.LutData.length > 71876 ? campos.LutData.readUInt32LE(17968 * 4) : 0, vezes: vezes += nome === 'LutName' ? 1 : 0, sdi: campos.LutSdiOutEnable[0], hdmi: campos.LutHdmiOutEnable[0] })); }
       return { status: 'ok', bytesWritten: b.length };
     },
   };

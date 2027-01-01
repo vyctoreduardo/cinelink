@@ -438,7 +438,7 @@
 
   async function addCam(cam, opt = {}) {
     cam.onUpdate = (k, v) => {
-      if (k === 'mon') { cam.mon = cam.mon || {}; (cam.mon[v.out] = cam.mon[v.out] || {})[v.key] = v.on; if (cam === viewCam()) drawMonitor(); return; }
+      if (k === 'mon') { cam.mon = cam.mon || {}; (cam.mon[v.out] = cam.mon[v.out] || {})[v.key] = v.on; if (cam.kind !== 'Remoto' && cam.kind !== 'Demo') { (cam.state = cam.state || {}).monit = cam.mon; bridgeSend({ type: 'upd', id: shareId(cam), k: 'monit', v: cam.mon }); } if (cam === viewCam()) drawMonitor(); return; }
       if (k === 'slate') { Object.assign(slateOf(cam), Object.fromEntries(Object.entries(v).filter(([, x]) => x != null && x !== ''))); saveSlates(); if (cam === viewCam()) fillSlate(); return; }
       if (k === 'caps') { cam.caps = v; drawCaps(); shareCams(); return; }
       if (k === 'alarm') { cam.alarm = v || ''; drawCams(); return; }

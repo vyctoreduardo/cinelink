@@ -275,6 +275,22 @@ function remoteListFor(ws) {
 function broadcastRemote() { for (const c of wss.clients) if (c.readyState === 1) c.send(remoteListFor(c)); }
 function others(ws, msg) { const s = JSON.stringify(msg); for (const c of wss.clients) if (c !== ws && c.readyState === 1) c.send(s); }
 
+function remoto(m) { for (const [o, s] of shares) if (s.cams.some((c) => c.id === String(m.id)) && o.readyState === 1) { o.send(JSON.stringify(m)); console.log(`[REMOTO] ${m.action} → ${m.id}`); } }
+
+// Movimento de PTZ pedido por outro aparelho (relógio, celular): a câmera para quando quem pediu sai.
+// O relógio repete o pedido a cada 300 ms (viva: 1); a repetição só renova o prazo, não vai de novo para a câmera,
+// e sem ela por 0,9 s (Wi-Fi que sumiu sem avisar, página fechada) a ponte manda parar.
+function soRenova(ws, m) {
+  if (!/^(panTilt|zoomVel|focoVel)$/.test(m.action)) return false;
+  const viva = m.viva; delete m.viva; ws.mov ||= new Map();
+  const k = `${m.id}|${m.action}`, a = Array.isArray(m.args) ? m.args : [], antes = ws.mov.get(k);
+  if (!a[0] && !a[1]) { ws.mov.delete(k); return false; }
+  ws.mov.set(k, { id: m.id, action: m.action, s: a.join(), t: viva ? Date.now() : Infinity });
+  return !!viva && antes?.s === a.join();
+}
+function paraMov(ws, ate = Infinity) { for (const [k, v] of ws.mov || []) if (ate === Infinity || v.t < ate) { ws.mov.delete(k); remoto({ type: 'rcmd', id: v.id, action: v.action, args: [0, 0] }); } }
+setInterval(() => { for (const c of wss.clients) if (c.mov?.size) paraMov(c, Date.now() - 900); }, 150).unref();
+
 // Celular que sumiu do Wi-Fi não avisa que saiu: sem resposta em até 20 s, a ponte solta as câmeras dele
 setInterval(() => { for (const c of wss.clients) { if (c.vivo === false) { c.terminate(); continue; } c.vivo = false; c.ping(); } }, 10000).unref();
 
@@ -288,7 +304,7 @@ wss.on('connection', (ws, req) => {
   luts.entrou(ws);
   achar.entrou(ws);
   if (marcas.size) ws.send(JSON.stringify({ type: 'marks', list: [...marcas.values()] }));
-  ws.on('close', () => { outras.saiu(ws); if (shares.delete(ws)) broadcastRemote(); if (appMain === ws) appMain = null; if (ws.tallyId) tallyAvisa(); });
+  ws.on('close', () => { paraMov(ws); outras.saiu(ws); if (shares.delete(ws)) broadcastRemote(); if (appMain === ws) appMain = null; if (ws.tallyId) tallyAvisa(); });
   ws.on('message', (raw) => {
     try {
       const m = JSON.parse(raw);
@@ -315,9 +331,7 @@ wss.on('connection', (ws, req) => {
         const st = shares.get(ws).state; (st[m.id] = st[m.id] || {})[m.k] = m.v;
         others(ws, { type: 'rupd', id: m.id, k: m.k, v: m.v });
       }
-      if (m.type === 'rcmd') {
-        for (const [o, s] of shares) if (s.cams.some((c) => c.id === String(m.id)) && o.readyState === 1) { o.send(JSON.stringify(m)); console.log(`[REMOTO] ${m.action} → ${m.id}`); }
-      }
+      if (m.type === 'rcmd' && !soRenova(ws, m)) remoto(m);
       // avisos de outros programas (ex.: VMS Log terminou a descarga): vão para todos os aparelhos e o relógio
       if (m.type === 'aviso') { const av = { type: 'aviso', origem: String(m.origem || ''), titulo: String(m.titulo || ''), texto: String(m.texto || ''), ok: m.ok !== false, voz: String(m.voz || ''), t: Date.now() }; console.log(`[AVISO] ${av.origem}: ${av.titulo} ${av.texto}`); others(ws, av); }
       if (/^mark(Upd|Del)?$/.test(m.type)) onMarca(ws, m);

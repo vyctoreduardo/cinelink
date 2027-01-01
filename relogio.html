@@ -24,7 +24,7 @@
   #menuBtn{border-radius:8vmin;padding:3vmin 7vmin;font-size:5vmin;font-weight:800;background:#18305a;color:#fff}
   /* menu: 8 botões grandes e bem separados */
   #grid{display:grid;grid-template-columns:repeat(2,30vmin);gap:3vmin}
-  #grid button{height:12vmin;border-radius:6vmin;font-size:5vmin;font-weight:800;background:#0f1d38;color:#cfe0ff}
+  #grid button{height:12vmin;padding:0;border-radius:6vmin;font-size:5vmin;font-weight:800;background:#0f1d38;color:#cfe0ff}
   #grid button:active,.val button:active{background:#2f7dff;color:#fff}
   #cwT{font-size:4.6vmin;font-weight:800;color:#9ab;letter-spacing:1px;margin-top:-2vmin}
   #cwC{width:60vmin;height:60vmin;pointer-events:auto;touch-action:none;border-radius:50%}
@@ -39,7 +39,6 @@
   #corReset.arm{color:#fff}
   #ipBtn{border-radius:6vmin;padding:2.4vmin 5vmin;font-size:4.6vmin;font-weight:800;background:#222;color:#bbb}
   #back3{width:13vmin;height:13vmin;border-radius:50%;font-size:5vmin;font-weight:800;background:#222;color:#bbb}
-  #back,#back2{border-radius:6vmin;padding:2.4vmin 6vmin;font-size:4.6vmin;font-weight:800;background:#222;color:#bbb}
   /* roda de um ajuste por vez */
   .val{display:flex;align-items:center;gap:3vmin}
   .val button{width:15vmin;height:15vmin;border-radius:50%;background:#18305a;color:#fff;font-size:9vmin;font-weight:700;line-height:1}
@@ -60,13 +59,50 @@
   .scr button,#grid button,#grid3 button,#chs button,.val button{box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(0,0,0,.3),0 1vmin 3vmin rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.14)}
   #grid button,#grid3 button,#chs button{background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.04)) ,#0b1428}
   #menuBtn,.val button{background:linear-gradient(180deg,#4b92ff,#1462ff);color:#fff}
-  #back,#back2,#back3,#ipBtn,#cwBack,#cwZero{background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.05)),#111}
+  #back3,#ipBtn,#cwBack,#cwZero{background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.05)),#111}
   #rec{background:linear-gradient(180deg,rgba(255,77,90,.28),rgba(255,77,90,.1)),#1a0a0d;border-color:rgba(255,77,90,.45)}
   body.recon #rec{background:linear-gradient(180deg,#ff6b76,#e3303e);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 0 6vmin rgba(255,77,90,.55)}
   #chs button.sel,#grid button:active,#grid3 button:active,.val button:active{background:linear-gradient(180deg,#4b92ff,#1462ff);color:#fff}
   #cam{box-shadow:none;border:0;background:none}
   #cam{background:linear-gradient(90deg,#6ea8ff,#a98bff);-webkit-background-clip:text;background-clip:text;color:transparent}
   #corReset{border-color:rgba(255,77,90,.45)}
+  /* menu em páginas, listas e controle da PTZ */
+  svg.i{width:1.15em;height:1.15em;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.2em;pointer-events:none}
+  .nav{width:13vmin;height:13vmin;border-radius:50%;font-size:6vmin;padding:0;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.05)),#111;color:#ddd}
+  .pag{height:13vmin;min-width:24vmin;border-radius:7vmin;font-size:4.8vmin;font-weight:800;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.05)),#111;color:#ddd;font-variant-numeric:tabular-nums}
+  #grid{min-height:57vmin;align-content:center}
+  .tit{font-size:4.8vmin;font-weight:800;color:#9ab;max-width:56vmin;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #lista,#ptzf,#ptzp{padding:5vmin 8vmin;gap:2vmin}
+  #lsB{display:grid;gap:2vmin;width:72vmin;min-height:58vmin;align-content:center}
+  #lsB button{height:13vmin;border-radius:6.5vmin;padding:0 5vmin;display:flex;align-items:center;justify-content:space-between;gap:3vmin;text-align:left;font-size:4.8vmin;line-height:1.05;font-weight:800;background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.04)),#0b1428;color:#cfe0ff}
+  #lsB button small{font-size:4.2vmin;color:#9ab;text-align:right;flex:none;max-width:30vmin}
+  #lsB button.sel,.seg button.sel,#pPre button:active,#pGuarda.sel,.seg button:active,.seg button.on{background:linear-gradient(180deg,#4b92ff,#1462ff);color:#fff}
+  #lsB button.sel small{color:#fff}
+  #big small{max-width:46vmin;margin:auto}
+  #ptz{padding:0}
+  .disco{position:relative;width:100vmin;height:100vmin;flex:none}
+  .disco>*{position:absolute}
+  #pVel{left:31vmin;top:5vmin;width:38vmin;height:11.5vmin;border-radius:6vmin;font-size:4.6vmin;font-weight:800;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.05)),#111;color:#ddd}
+  #pPad{left:23.5vmin;top:19vmin;width:53vmin;height:53vmin;box-sizing:border-box;border-radius:50%;pointer-events:auto;touch-action:none;background:radial-gradient(circle,rgba(255,255,255,.04),rgba(255,255,255,.12)),#0b1428;border:1px solid rgba(255,255,255,.2);color:#7f95b8;font-size:6vmin}
+  #pPad svg{position:absolute;left:50%;top:50%;margin:-.57em;transform:rotate(var(--r)) translateX(21vmin)}
+  #pPino{position:absolute;left:50%;top:50%;width:19vmin;height:19vmin;margin:-9.5vmin;border-radius:50%;background:linear-gradient(180deg,#4b92ff,#1462ff);box-shadow:0 1vmin 3vmin rgba(0,0,0,.5);pointer-events:none}
+  #ptz [data-v]{top:37vmin;width:17vmin;height:17vmin;border-radius:50%;font-size:8vmin;padding:0;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.05)),#0f1d38;color:#fff}
+  #ptz [data-s="-1"]{left:4.5vmin}#ptz [data-s="1"]{right:4.5vmin}
+  #ptz.semPad [data-v]{top:32vmin;width:30vmin;height:30vmin;font-size:13vmin}#ptz.semPad [data-s="-1"]{left:17vmin}#ptz.semPad [data-s="1"]{right:17vmin}
+  #ptz .row2{left:0;right:0;top:75vmin;justify-content:center;gap:2vmin}
+  #ptz .row2 .nav{width:12vmin;height:12vmin}
+  #ptz .row2 .pag{height:12vmin;min-width:20vmin;font-size:4vmin;padding:0 3vmin}
+  [data-v],#plus,#minus{touch-action:none}
+  button.on{filter:brightness(1.5)}
+  .seg{display:grid;grid-template-columns:repeat(2,34vmin);gap:2.4vmin}
+  .seg button{height:13vmin;border-radius:7vmin;font-size:4.2vmin;font-weight:800;padding:0;background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.04)),#0b1428;color:#cfe0ff}
+  #pfEixo button{height:20vmin;border-radius:8vmin;font-size:5.2vmin}
+  #pPre{display:grid;grid-template-columns:repeat(4,16vmin);gap:2vmin}
+  #pPre button{height:12vmin;border-radius:6vmin;font-size:5.4vmin;font-weight:800;padding:0;background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.04)),#0b1428;color:#cfe0ff}
+  #ptzp .seg button{height:11.5vmin}
+  #ptzBtn{width:60vmin;height:24vmin;border-radius:12vmin;font-size:7vmin;font-weight:900;background:linear-gradient(180deg,#4b92ff,#1462ff);color:#fff}
+  #recAqui{font-size:4.4vmin;font-weight:800;color:#ff4d5a}
+  [hidden]{display:none!important}
   #aviso{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2vmin;padding:14vmin;text-align:center;background:radial-gradient(circle at 50% 30%,#0f5132,#000 75%);color:#fff;animation:avIn .4s ease-out}
   #aviso.bad{background:radial-gradient(circle at 50% 30%,#6b0d16,#000 75%)}
   #aviso[hidden]{display:none}
@@ -84,17 +120,13 @@
   <div id="recT">00:00:00</div>
   <div id="tc"></div>
   <button id="rec">● REC</button>
+  <button id="ptzBtn" hidden>MOVER</button>
   <button id="menuBtn">AJUSTES</button>
 </div>
 
 <div class="scr" id="menu">
-  <div id="grid">
-    <button data-m="iso">ISO</button><button data-m="iris">ÍRIS</button>
-    <button data-m="wb">WB</button><button data-m="shut">OBTUR.</button>
-    <button data-m="focus">FOCO</button><button data-m="zoom">ZOOM</button>
-    <button data-m="audio">ÁUDIO</button><button id="corBtn">COR ▸</button>
-  </div>
-  <div class="row2"><button id="back">◀ REC</button><button id="ipBtn" hidden>IP</button></div>
+  <div id="grid"></div>
+  <div class="row2"><button id="back" class="nav" aria-label="Voltar"></button><button id="menuPag" class="pag"></button><button id="ipBtn" hidden>IP</button></div>
 </div>
 
 <div class="scr" id="cor">
@@ -103,19 +135,44 @@
     <button data-m="offset">OFFSET</button><button data-m="ctr">CONTR.</button><button data-m="piv">PIVÔ</button>
     <button data-m="sat">SAT.</button><button data-m="hue">MATIZ</button><button data-m="lmix">LUMA</button>
   </div>
-  <div class="row2"><button id="corReset">RESET</button><button id="back3">◀</button></div>
+  <div class="row2"><button id="corReset">RESET</button><button id="back3" aria-label="Voltar"></button></div>
 </div>
 <div class="scr" id="cw">
   <div id="cwT">GAIN</div>
   <canvas id="cwC" width="300" height="300"></canvas>
-  <div class="row2"><button id="cwBack">◀</button><div id="cwY">Y 1.00</div><button id="cwZero">0</button></div>
+  <div class="row2"><button id="cwBack" aria-label="Voltar"></button><div id="cwY">Y 1.00</div><button id="cwZero">0</button></div>
 </div>
 <div class="scr" id="wheel">
   <div id="miniRec"></div>
   <div id="chs" hidden></div>
   <div class="val"><button id="minus">−</button><div id="big"><small id="lbl">ISO</small><b id="v">—</b></div><button id="plus">+</button></div>
-  <div id="hint">gire o aro</div>
-  <button id="back2">◀ AJUSTES</button>
+  <div id="hint">gire o aro ou segure + e −</div>
+  <button id="back2" class="nav" aria-label="Voltar"></button>
+</div>
+<div class="scr" id="lista">
+  <div class="tit" id="lsT"></div>
+  <div id="lsB"></div>
+  <div class="row2"><button class="nav" data-volta aria-label="Voltar"></button><button id="lsPag" class="pag"></button></div>
+</div>
+<!-- PTZ: o movimento só existe enquanto o dedo está na tela; a ponte para a câmera se o relógio sumir -->
+<div class="scr" id="ptz"><div class="disco">
+  <button id="pVel"></button>
+  <div id="pPad" role="application" aria-label="Mover a câmera"><div id="pPino"></div></div>
+  <button data-v="zoomVel" data-s="-1" aria-label="Abrir o zoom"></button><button data-v="zoomVel" data-s="1" aria-label="Fechar o zoom"></button>
+  <div class="row2"><button class="nav" data-volta aria-label="Voltar"></button><button id="pFoco" class="pag">FOCO</button><button id="pPos" class="pag">POSIÇÕES</button></div>
+</div></div>
+<div class="scr" id="ptzf">
+  <div class="tit">FOCO</div>
+  <div class="seg" id="pfModo"><button data-af="autoFocus">AUTOMÁTICO</button><button data-af="focoManual">MANUAL</button></div>
+  <div class="seg" id="pfEixo"><button data-v="focoVel" data-s="-1">PERTO</button><button data-v="focoVel" data-s="1">LONGE</button></div>
+  <button class="pag" id="pfUma" style="padding:0 6vmin">FOCAR UMA VEZ</button>
+  <button class="nav" data-volta aria-label="Voltar"></button>
+</div>
+<div class="scr" id="ptzp">
+  <div class="tit" id="ppT">POSIÇÕES</div>
+  <div id="pPre"></div>
+  <div class="seg"><button id="pGuarda">GUARDAR</button><button id="pInicio">INÍCIO</button></div>
+  <button class="nav" data-volta aria-label="Voltar"></button>
 </div>
 <div id="st">conectando…</div>
 <script>
@@ -125,6 +182,7 @@
   const ANG = [11.25, 15, 22.5, 30, 45, 60, 72, 90, 120, 144, 172.8, 180, 216, 270, 324, 360];
   const SPD = [24, 25, 30, 48, 50, 60, 96, 100, 120, 125, 160, 200, 250, 500, 1000, 2000];
   const range = (a, b, s) => { const r = []; for (let x = a; x <= b + 1e-9; x += s) r.push(+x.toFixed(3)); return r; };
+  const GAN = range(-12, 36, 2), TINT = range(-50, 50, 1), FPS = [23.98, 24, 25, 29.97, 30, 47.95, 48, 50, 59.94, 60];
   const WB = range(2500, 10000, 100), PCT = range(0, 1, 0.02), SAT = range(0, 2, 0.05);
   const pct = (x) => Math.round(x * 100) + '%';
   // o obturador da câmera pode estar em ângulo (180°) ou em velocidade (1/50): cada um tem a sua lista e o seu comando
@@ -150,6 +208,11 @@
       set: (s, x) => { s.shutter = isSpeed(s) ? '1/' + x : x + '°'; },
     },
     focus: { lbl: 'FOCO', list: () => PCT, cur: (s) => (s.focus != null ? +s.focus : 0.5), fmt: pct, send: (x) => ['focus', [x]], set: (s, x) => { s.focus = x; } },
+    gainDb: { lbl: 'GANHO', list: () => GAN, cur: (s) => (s.gainDb != null ? +s.gainDb : 0), fmt: (x) => (x > 0 ? '+' : '') + x + ' dB', send: (x) => ['gainDb', [x]], set: (s, x) => { s.gainDb = x; } },
+    tint: { lbl: 'TINT', list: () => TINT, cur: (s) => +s.tint || 0, fmt: (x) => (x > 0 ? '+' : '') + x, send: (x, s) => ['wb', [+s.wb || 5600, x]], set: (s, x) => { s.tint = x; } },
+    nd: { lbl: 'FILTRO ND', list: () => [0, 2, 4, 6], cur: (s) => +s.nd || 0, fmt: (x) => (x ? x + ' stops' : 'Sem ND'), send: (x) => ['nd', [x]], set: (s, x) => { s.nd = x; }, pausa: 400 },
+    fps: { lbl: 'QUADROS', list: () => FPS, cur: (s) => parseFloat(s.fps) || 24, fmt: String, send: (x, s) => ['fps', [String(x), +s.offSpeed || 0]], set: (s, x) => { s.fps = String(x); }, pausa: 700 }, // espera parar de girar: cada envio troca o formato da câmera
+    fone: { lbl: 'FONE', list: () => PCT, cur: (s) => one.v(s, 'wHp', 0.5), fmt: pct, send: (x) => ['headphones', [x]], set: (s, x) => { s.wHp = x; } },
     zoom: { lbl: 'ZOOM', list: () => PCT, cur: (s) => (s.zoom != null ? +s.zoom : 0), fmt: pct, send: (x) => ['zoom', [x]], set: (s, x) => { s.zoom = x; } },
     // áudio: canal 1 e canal 2 separados
     audio: { lbl: 'ÁUDIO', chips: ['CH 1', 'CH 2'], list: () => PCT, cur: (s) => aud(s)[ch], fmt: pct, send: (x, s) => { const a = aud(s).slice(); a[ch] = x; return ['audio', a]; }, set: (s, x) => { const a = aud(s).slice(); a[ch] = x; s.wAud = a; } },
@@ -173,9 +236,9 @@
 
   // No navegador do relógio, o botão/gesto de voltar do sistema volta uma tela da página (menu, ajuste, cor) em vez de fechar
   let hd = history.state?.d || 0, inPop = false;
-  function track(scr) {
+  function track(d) {
     if (window.Android) return;
-    const d = scr === 'wheel' ? (screen === 'cor' ? 3 : 2) : { home: 0, menu: 1, cor: 2, cw: 3 }[scr], n = d - hd;
+    const n = d - hd;
     hd = d; if (inPop || !n) return;
     if (n > 0) history.pushState({ d }, ''); else history.go(n);
   }
@@ -183,7 +246,98 @@
     const d = e.state?.d || 0; if (d > hd) return history.go(hd - d);
     inPop = true; while (hd > d && window.vmsBack()) ; inPop = false;
   });
-  function show(scr) { track(scr); screen = scr; ['home', 'menu', 'cor', 'cw', 'wheel'].forEach((id) => $(id).classList.toggle('on', id === scr)); if (scr !== 'wheel') { mode = ''; pend = null; } idle = Date.now(); draw(); }
+  // Telas em pilha: abrir empilha, voltar desempilha. "arg" diz qual ajuste ou qual lista; "p" é a página do menu ou da lista.
+  let pilha = [];
+  const TELAS = ['home', 'menu', 'cor', 'cw', 'wheel', 'lista', 'ptz', 'ptzf', 'ptzp'], topo = () => pilha[pilha.length - 1];
+  function show(scr, arg = '') {
+    ptzPara(); guardar = false;
+    const i = scr === 'home' ? 0 : pilha.findIndex((x) => x.scr === scr && x.arg === arg);
+    pilha = i >= 0 && pilha.length ? pilha.slice(0, i + 1) : [...pilha, { scr, arg, p: 0 }];
+    track(pilha.length - 1); screen = scr; mode = scr === 'wheel' ? arg : ''; pend = null; idle = Date.now();
+    TELAS.forEach((id) => $(id).classList.toggle('on', id === scr));
+    if (scr === 'cw') cwOpen(arg);
+    draw();
+  }
+  function volta() { if (pilha.length < 2) return false; const a = pilha[pilha.length - 2]; show(a.scr, a.arg); return true; }
+
+  // ---------- O que cada câmera tem ----------
+  // c.caps = ações das câmeras de outras marcas. Sem caps é Blackmagic: tem tudo, menos o movimento da PTZ.
+  const tem = (c, ...as) => !c?.caps || as.some((a) => c.caps.includes(a)), soMarca = (c, ...as) => !!c?.caps && tem(c, ...as);
+  const ehGanho = (c) => (c?.caps ? tem(c, 'gainDb') && !tem(c, 'iso') : /studio camera|ursa broadcast|micro studio/i.test(`${c?.model || ''} ${c?.name || ''}`));
+  const tela = (c) => ['LCD', 'EVF'].find((x) => (c?.outputs || []).includes(x)); // só a tela da câmera: HDMI e SDI podem estar no ar
+  const ajustes = (c) => (soMarca(c, 'ajuste') && Array.isArray(c.state?.ajustes) ? c.state.ajustes : []);
+  const MENU = [
+    ['PTZ', 'ptz', '', (c) => soMarca(c, 'panTilt', 'zoomVel', 'focoVel', 'focoManual', 'presetIr')],
+    ['ISO', 'wheel', 'iso', (c) => !ehGanho(c) && tem(c, 'iso')], ['GANHO', 'wheel', 'gainDb', ehGanho],
+    ['ÍRIS', 'wheel', 'iris', (c) => tem(c, 'iris', 'fstop')], ['WB', 'wheel', 'wb', (c) => tem(c, 'wb')], ['OBTUR.', 'wheel', 'shut', (c) => tem(c, 'shutterAngle', 'shutterSpeed')],
+    ['FOCO', 'wheel', 'focus', (c) => tem(c, 'focus')], ['ZOOM', 'wheel', 'zoom', (c) => tem(c, 'zoom')], ['ÁUDIO', 'wheel', 'audio', (c) => tem(c, 'audio')],
+    ['COR', 'cor', '', (c) => tem(c, 'lift', 'gamma', 'gain', 'offset', 'contrast', 'hueSat')],
+    ['CÂMERA', 'lista', 'aj', (c) => ajustes(c).length > 0],
+    ['ND', 'wheel', 'nd', (c) => tem(c, 'nd')], ['TINT', 'wheel', 'tint', (c) => !c?.caps], ['AUTO', 'lista', 'auto', (c) => tem(c, 'autoFocus', 'autoIris', 'autoWB')],
+    ['MONITOR', 'lista', 'mon', (c) => !c?.caps && !!tela(c)], ['QUADROS', 'wheel', 'fps', (c) => tem(c, 'fps')], ['FAIXA', 'lista', 'dr', (c) => !c?.caps], ['NITIDEZ', 'lista', 'sharp', (c) => !c?.caps], ['FONE', 'wheel', 'fone', (c) => !c?.caps],
+  ];
+  function cmd(action, ...args) { const c = cam(); if (!c) return false; return send({ type: 'rcmd', id: c.id, action, args }); }
+  const GRUPO = { foco: 'Foco', lente: 'Lente', expo: 'Exposição', cor: 'Cor e imagem' };
+  // Listas: cada linha é [texto, valor à direita, marcada, o que faz ao tocar]
+  function lista(arg, c) {
+    const s = c?.state || {}, escolha = (t, k, ac, l) => [t, l.map(([x, v]) => [x, '', s[k] != null && +s[k] === v, () => { if (cmd(ac, v)) s[k] = v; }])];
+    if (arg === 'auto') return ['AUTOMÁTICO', [['Foco', 'autoFocus'], ['Íris', 'autoIris'], ['Branco', 'autoWB']].filter((x) => tem(c, x[1])).map(([t, a]) => [t, feito.a === a && Date.now() - feito.t < 1500 ? 'enviado' : 'uma vez', false, () => { if (cmd(a)) { feito.a = a; feito.t = Date.now(); } }])
+      .concat(c && !c.caps ? [['Estabilizador', s.wOis == null ? '' : s.wOis ? 'ligado' : 'desligado', !!s.wOis, () => { if (cmd('ois', !s.wOis)) s.wOis = !s.wOis; }]] : [])];
+    if (arg === 'mon') { const o = tela(c), m = (s.monit = s.monit || {}), e = (m[o] = m[o] || {}); return ['TELA DA CÂMERA', [['Zebra', 'zebra'], ['Foco (peaking)', 'focusAssist'], ['Falsa cor', 'falseColor'], ['Guias', 'frameGuide'], ...(c?.kind === 'Rede' ? [['LUT', 'displayLUT']] : [])].map(([t, k]) => [t, e[k] == null ? '' : e[k] ? 'ligado' : 'desligado', !!e[k], () => { if (cmd('monitor', o, k, !e[k])) e[k] = !e[k]; }])]; }
+    if (arg === 'dr') return escolha('FAIXA DINÂMICA', 'dr', 'dynamicRange', [['Video', 1], ['Extended', 2], ['Film', 0]]);
+    if (arg === 'sharp') return escolha('NITIDEZ', 'sharp', 'sharpening', [['Desligada', 0], ['Baixa', 1], ['Média', 2], ['Alta', 3]]);
+    const aj = ajustes(c);
+    if (arg === 'aj') return ['CÂMERA', Object.entries(GRUPO).filter(([g]) => aj.some((a) => a.g === g)).map(([g, t]) => [t, '', false, () => show('lista', 'aj.' + g)])];
+    if (arg.startsWith('aj.')) return [GRUPO[arg.slice(3)].toUpperCase(), aj.filter((a) => a.g === arg.slice(3)).map((a) => [a.nome, a.ops ? a.ops[a.v] || '' : a.v ?? '', false, () => (a.ops ? show('lista', 'op.' + a.n) : show('wheel', 'aj.' + a.n))])];
+    const a = aj.find((x) => 'op.' + x.n === arg); return a ? [a.nome, a.ops.map((o, i) => [o, '', i === a.v, () => { if (cmd('ajuste', a.n, i)) a.v = i; }])] : ['', []];
+  }
+  const feito = { a: '', t: 0 };
+  // ajuste da roda: os fixos e os que a própria câmera informou em forma de número
+  function modo(m) {
+    if (MODES[m]) return MODES[m];
+    const de = (s) => (s.ajustes || []).find((x) => 'aj.' + x.n === m) || { nome: '', min: 0, max: 0, v: 0 }, a = de(cam()?.state || {});
+    return { lbl: a.nome, list: () => range(a.min, a.max, 1), cur: (s) => de(s).v ?? a.min, fmt: String, send: (x) => ['ajuste', [a.n, x]], set: (s, x) => { de(s).v = x; } };
+  }
+  // páginas do menu (8 por vez) e das listas (4 por vez). Só redesenha quando muda, para não perder o toque.
+  const itensMenu = () => MENU.filter((m) => m[3](cam()));
+  function paginas() { return screen === 'menu' ? Math.ceil(itensMenu().length / 8) : screen === 'lista' ? Math.ceil(lista(topo().arg, cam())[1].length / 4) : 1; }
+  function pagina(d, gira) { const n = paginas(), p = topo().p + d; if (n < 2 || (!gira && (p < 0 || p >= n))) return; topo().p = (p + n) % n; idle = Date.now(); buzz(15); draw(); }
+  const poe = (e, sig, html) => { if (e.sig !== sig) { e.sig = sig; e.innerHTML = html; } }, esc = (x) => String(x ?? '').replace(/[&<>"]/g, (k) => '&#' + k.charCodeAt(0) + ';');
+  function drawPag(btn) { const n = paginas(); topo().p = Math.max(0, Math.min(topo().p, n - 1)); btn.hidden = n < 2; poe(btn, topo().p + '/' + n, `${topo().p + 1} de ${n} ${IC.dir}`); return topo().p; }
+  function drawTelas(c) {
+    if (screen === 'menu') { const p = drawPag($('menuPag')), h = itensMenu().slice(p * 8, p * 8 + 8).map((m) => `<button data-i="${MENU.indexOf(m)}">${m[0]}</button>`).join(''); poe($('grid'), h, h); }
+    if (screen === 'lista') {
+      const [t, l] = lista(topo().arg, c), p = drawPag($('lsPag')); $('lsT').textContent = t;
+      const h = l.slice(p * 4, p * 4 + 4).map(([x, v, sel], i) => `<button data-i="${p * 4 + i}" class="${sel ? 'sel' : ''}">${esc(x)}<small>${esc(v)}</small></button>`).join(''); poe($('lsB'), h, h);
+    }
+    if (screen === 'cor') { const AC = { ctr: 'contrast', piv: 'contrast', sat: 'hueSat', hue: 'hueSat', lmix: 'lumaMix' }; document.querySelectorAll('#grid3 [data-m]').forEach((b) => { b.hidden = !tem(c, AC[b.dataset.m] || b.dataset.m); }); $('corReset').hidden = !tem(c, 'resetColor'); }
+    if (screen === 'ptz') {
+      const pad = soMarca(c, 'panTilt'); $('pPad').hidden = !pad; $('ptz').classList.toggle('semPad', !pad); document.querySelectorAll('#ptz [data-v]').forEach((b) => { b.hidden = !soMarca(c, 'zoomVel'); });
+      $('pFoco').hidden = !soMarca(c, 'focoVel', 'autoFocus', 'focoManual'); $('pPos').hidden = !soMarca(c, 'presetIr', 'posInicial'); $('pVel').textContent = 'VELOC. ' + Math.round(PT.vel * 100) + '%';
+    }
+    if (screen === 'ptzf') {
+      const m = c?.state?.focoModo; document.querySelectorAll('[data-af]').forEach((b) => { b.hidden = !soMarca(c, b.dataset.af); b.classList.toggle('sel', !!m && (b.dataset.af === 'focoManual') === (m === 'manual')); });
+      $('pfEixo').hidden = !soMarca(c, 'focoVel'); $('pfUma').hidden = !soMarca(c, 'focoUmaVez');
+    }
+    if (screen === 'ptzp') { $('pGuarda').hidden = !soMarca(c, 'presetSalvar'); $('pInicio').hidden = !soMarca(c, 'posInicial'); $('pPre').hidden = !soMarca(c, 'presetIr'); $('pGuarda').classList.toggle('sel', guardar); if (guardar) $('ppT').textContent = 'GUARDAR EM QUAL?'; else if (Date.now() - ppEm > 1800) $('ppT').textContent = 'POSIÇÕES'; }
+  }
+
+  // ---------- PTZ: manda a velocidade enquanto o dedo está na tela e repete a cada 300 ms. ----------
+  // Sem a repetição (relógio sem Wi-Fi, página fechada), a ponte para a câmera sozinha em menos de 1 s.
+  const PT = { mov: new Map(), pino: null, vel: +localStorage.getItem('wVel') || 0.5 }; let guardar = false, ppEm = 0;
+  function ptzManda(action, x, y = 0) {
+    const args = [x, y].map((v) => Math.round(v * 20) / 20 || 0), m = PT.mov.get(action), zero = !args[0] && !args[1];
+    if (zero) { if (m) { clearTimeout(m.prox); PT.mov.delete(action); send({ type: 'rcmd', id: m.id, action, args: [0, 0] }); } return; }
+    const c = cam(); if (!c || !soMarca(c, action)) return;
+    const n = m || { id: c.id, t: 0, args: null }; if (n.quer && n.quer.join() === args.join()) return; n.quer = args; if (!m) PT.mov.set(action, n);
+    const vai = () => { n.t = Date.now(); n.args = n.quer; if (!send({ type: 'rcmd', id: n.id, action, args: n.args, viva: 1 })) ptzPara(); };
+    clearTimeout(n.prox); if (Date.now() - n.t > 80) vai(); else n.prox = setTimeout(vai, 80);
+  }
+  function ptzPara() {
+    for (const a of [...PT.mov.keys()]) ptzManda(a, 0, 0);
+    PT.pino = null; $('pPino').style.transform = ''; document.querySelectorAll('[data-v].on').forEach((b) => b.classList.remove('on'));
+  }
+  setInterval(() => { for (const [action, m] of PT.mov) { idle = Date.now(); if (m.args && !send({ type: 'rcmd', id: m.id, action, args: m.args, viva: 1 })) return ptzPara(); } }, 300);
   function draw() {
     const c = cam(), s = c?.state || {};
     const rec = !!s.recording, bad = s.recFail || s.link === 'reconectando' || s.alarm;
@@ -194,32 +348,68 @@
     $('rec').textContent = rec ? '■ STOP' : '● REC';
     $('alert').textContent = s.link === 'reconectando' ? 'SEM CONEXÃO' : s.alarm ? s.alarm : s.recFail ? 'NÃO GRAVOU!' : '';
     $('miniRec').textContent = rec ? '● REC ' + recTime(s) : '';
-    const M0 = mode && MODES[mode], chips = M0?.chips || [];
+    const semRec = !!c && !tem(c, 'record'); // PTZ sem REC pela rede: no lugar do REC fica o movimento
+    $('rec').hidden = $('recT').hidden = semRec; $('ptzBtn').hidden = !(semRec && MENU[0][3](c)); $('ptzBtn').textContent = tem(c, 'panTilt') ? 'MOVER' : 'LENTE';
+    drawTelas(c);
+    const M0 = mode && modo(mode), chips = M0?.chips || [];
     const chHtml = chips.map((t, i) => `<button data-ch="${i}" class="${i === ch ? 'sel' : ''}">${t}</button>`).join('');
     if ($('chs').innerHTML !== chHtml) $('chs').innerHTML = chHtml; $('chs').hidden = !chips.length;
-    $('back2').textContent = M0?.back === 'cor' ? '◀ COR' : '◀ AJUSTES';
-    if (mode) { const M = MODES[mode]; $('lbl').textContent = chips.length ? M.lbl + ' ' + chips[ch] : M.lbl; $('v').textContent = c ? M.fmt(pend && pend.mode === mode ? pend.x : M.cur(s), s) : '—'; }
+    if (mode) { const M = M0; $('lbl').textContent = chips.length ? M.lbl + ' ' + chips[ch] : M.lbl; $('v').textContent = c ? M.fmt(pend && pend.mode === mode ? pend.x : M.cur(s), s) : '—'; }
   }
   // Um passo para cima (+) ou para baixo (−) na lista do ajuste aberto
   function step(d) {
     idle = Date.now();
     if (screen === 'cw') { const W = CW[cw.name]; const y = Math.max(W.ymin, Math.min(W.ymax, +(cw.y + d * W.ys).toFixed(3))); if (y === cw.y) { buzz(60); return; } cw.y = y; buzz(12); cwSend(); return; }
-    if (screen !== 'wheel' || !mode) return; // no início e no menu o aro não muda nada
+    if (screen === 'menu' || screen === 'lista') return pagina(d); // o aro vira a página
+    if (screen === 'ptz') return ptzVel(d); // e, na PTZ, muda a velocidade
+    if (screen !== 'wheel' || !mode) return; // no início o aro não muda nada
     const c = cam(); if (!c) return;
-    const M = MODES[mode], s = c.state = c.state || {}, list = M.list(s);
+    const M = modo(mode), s = c.state = c.state || {}, list = M.list(s);
     const base = pend && pend.mode === mode ? pend.x : M.cur(s);
     const i = Math.max(0, Math.min(list.length - 1, near(list, base) + d)), x = list[i];
     if (x === base) { buzz(60); return; }
     pend = { mode, x }; draw(); buzz(12);
     clearTimeout(step.t);
-    step.t = setTimeout(() => { const [a, args] = M.send(x, s); send({ type: 'rcmd', id: c.id, action: a, args }); M.set(s, x); clearTimeout(step.p); step.p = setTimeout(() => { pend = null; draw(); }, 1500); }, 90);
+    step.t = setTimeout(() => { const [a, args] = M.send(x, s); send({ type: 'rcmd', id: c.id, action: a, args }); M.set(s, x); clearTimeout(step.p); step.p = setTimeout(() => { pend = null; draw(); }, 1500); }, M.pausa || 90);
   }
   $('chs').onclick = (e) => { const b = e.target.closest('[data-ch]'); if (!b) return; ch = +b.dataset.ch; pend = null; idle = Date.now(); draw(); buzz(15); };
-  $('plus').onclick = () => step(1); $('minus').onclick = () => step(-1);
-  const WHL = ['lift', 'gamma', 'gain', 'offset'];
-  document.querySelectorAll('#grid [data-m], #grid3 [data-m]').forEach((b) => b.onclick = () => { pend = null; ch = 0; const m = b.dataset.m; if (WHL.includes(m)) { show('cw'); cwOpen(m); } else { show('wheel'); mode = m; draw(); } buzz(15); });
-  $('corBtn').onclick = () => { show('cor'); buzz(15); };
-  $('back3').onclick = () => { show('menu'); buzz(15); };
+  // + e −: um toque anda um passo; segurar continua andando (para quem não tem o aro)
+  for (const [id, d] of [['plus', 1], ['minus', -1]]) {
+    const b = $(id); let t = null; const para = () => { clearTimeout(t); t = null; };
+    b.onpointerdown = (e) => { try { b.setPointerCapture(e.pointerId); } catch (x) {} para(); step(d); const anda = () => { step(d); t = setTimeout(anda, 90); }; t = setTimeout(anda, 450); };
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, para); addEventListener('blur', para); document.addEventListener('visibilitychange', para);
+  }
+  const WHL = ['lift', 'gamma', 'gain', 'offset'], IC = { esq: '<svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>', dir: '<svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>', lupa: (m) => `<svg class="i" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M7.5 10.5h6${m ? 'M10.5 7.5v6' : ''}"/></svg>` };
+  document.querySelectorAll('.nav').forEach((b) => { b.innerHTML = IC.esq; }); document.querySelectorAll('[data-volta]').forEach((b) => { b.onclick = () => { volta(); buzz(15); }; });
+  $('back2').innerHTML = $('back3').innerHTML = $('cwBack').innerHTML = IC.esq;
+  document.querySelectorAll('#grid3 [data-m]').forEach((b) => b.onclick = () => { ch = 0; const m = b.dataset.m; show(WHL.includes(m) ? 'cw' : 'wheel', m); buzz(15); });
+  $('grid').onclick = (e) => { const m = MENU[e.target.closest('[data-i]')?.dataset.i]; if (!m) return; ch = 0; show(m[1], m[2]); buzz(15); };
+  $('lsB').onclick = (e) => { const i = e.target.closest('[data-i]')?.dataset.i; if (i == null) return; lista(topo().arg, cam())[1][i]?.[3](); buzz(25); draw(); };
+  $('menuPag').onclick = $('lsPag').onclick = () => pagina(1, true);
+  // PTZ
+  const VELS = [0.1, 0.25, 0.5, 0.75, 1];
+  function ptzVel(d, gira) { let i = near(VELS, PT.vel) + d; if (gira) i %= VELS.length; PT.vel = VELS[Math.max(0, Math.min(VELS.length - 1, i))]; localStorage.setItem('wVel', PT.vel); buzz(15); draw(); }
+  $('pVel').onclick = () => ptzVel(1, true);
+  $('pPad').insertAdjacentHTML('afterbegin', [0, 90, 180, 270].map((g) => IC.dir.replace('<svg', `<svg style="--r:${g}deg"`)).join(''));
+  $('pPad').onpointerdown = (e) => { if (PT.pino != null) return; PT.pino = e.pointerId; try { $('pPad').setPointerCapture(e.pointerId); } catch (x) {} buzz(15); $('pPad').onpointermove(e); };
+  $('pPad').onpointermove = (e) => {
+    if (PT.pino !== e.pointerId) return; const q = $('pPad').getBoundingClientRect(), m = q.width / 2; let x = (e.clientX - q.left - m) / m, y = (e.clientY - q.top - m) / m; const d = Math.hypot(x, y); if (d > 1) { x /= d; y /= d; }
+    $('pPino').style.transform = `translate(${x * m * 0.62}px,${y * m * 0.62}px)`;
+    const f = (v) => (Math.abs(v) < 0.18 ? 0 : Math.sign(v) * Math.max(0.05, Math.abs(v) * PT.vel)); ptzManda('panTilt', f(x), -f(y));
+  };
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) $('pPad').addEventListener(ev, (e) => { if (e.pointerId === PT.pino) { ptzManda('panTilt', 0, 0); PT.pino = null; $('pPino').style.transform = ''; } });
+  document.querySelectorAll('[data-v]').forEach((b) => {
+    if (b.dataset.v === 'zoomVel') b.innerHTML = IC.lupa(b.dataset.s === '1');
+    b.onpointerdown = (e) => { try { b.setPointerCapture(e.pointerId); } catch (x) {} b.classList.add('on'); buzz(15); ptzManda(b.dataset.v, +b.dataset.s * PT.vel); };
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => { if (b.classList.contains('on')) { b.classList.remove('on'); ptzManda(b.dataset.v, 0); } });
+  });
+  for (const ev of ['blur', 'pagehide']) addEventListener(ev, ptzPara); document.addEventListener('visibilitychange', () => { if (document.hidden) ptzPara(); }); document.addEventListener('contextmenu', (e) => e.preventDefault());
+  $('ptzBtn').onclick = () => { show('ptz'); buzz(15); }; $('pFoco').onclick = () => { show('ptzf'); buzz(15); }; $('pPos').onclick = () => { show('ptzp'); buzz(15); };
+  document.querySelectorAll('[data-af]').forEach((b) => { b.onclick = () => { cmd(b.dataset.af); buzz(25); }; }); $('pfUma').onclick = () => { cmd('focoUmaVez'); buzz(25); };
+  $('pPre').innerHTML = Array.from({ length: 12 }, (_, i) => `<button data-n="${i + 1}">${i + 1}</button>`).join('');
+  $('pPre').onclick = (e) => { const n = +e.target.dataset?.n; if (!n) return; if (cmd(guardar ? 'presetSalvar' : 'presetIr', n)) { $('ppT').textContent = guardar ? `GUARDADA NA ${n}` : `INDO PARA A ${n}`; ppEm = Date.now(); } buzz(guardar ? [40, 60, 40] : 25); guardar = false; draw(); };
+  $('pGuarda').onclick = () => { guardar = !guardar; buzz(25); draw(); }; $('pInicio').onclick = () => { cmd('posInicial'); buzz(25); };
+  $('back3').onclick = $('back').onclick = $('back2').onclick = () => { volta(); buzz(15); };
   // RESET da cor: segure 5 s (vibra a cada segundo); soltar antes cancela
   { const b = $('corReset'); let t0 = 0, tm = null, lastS = -1;
     const stop = (msg) => { clearInterval(tm); tm = null; t0 = 0; lastS = -1; b.classList.remove('arm'); b.style.setProperty('--p', '0%'); b.textContent = msg || 'RESET'; if (msg) setTimeout(() => { if (!tm) b.textContent = 'RESET'; }, 1500); };
@@ -241,12 +431,10 @@
     b.onclick = (e) => e.preventDefault();
   }
   $('menuBtn').onclick = () => { show('menu'); buzz(15); };
-  $('back').onclick = () => { show('home'); buzz(15); };
-  $('back2').onclick = () => { show(MODES[mode]?.back || 'menu'); buzz(15); };
-  $('cam').onclick = () => { const ids = [...cams.keys()]; if (ids.length < 2) return; camId = ids[(ids.indexOf(cam().id) + 1) % ids.length]; localStorage.setItem('wCam', camId); pend = null; draw(); buzz(15); };
+  $('cam').onclick = () => { ptzPara(); const ids = [...cams.keys()]; if (ids.length < 2) return; camId = ids[(ids.indexOf(cam().id) + 1) % ids.length]; localStorage.setItem('wCam', camId); pend = null; draw(); buzz(15); };
   $('rec').onclick = () => { const c = cam(); if (!c) return; send({ type: 'rcmd', id: c.id, action: 'record', args: [!c.state?.recording] }); buzz(50); };
-  // sem mexer por 10 s, volta para a tela do REC
-  setInterval(() => { if (screen !== 'home' && Date.now() - idle > 10000) show('home'); else draw(); }, 500);
+  // sem mexer por 10 s, volta para a tela do REC (na PTZ, 1 minuto: quem opera fica com a tela na mão)
+  setInterval(() => { if (screen !== 'home' && Date.now() - idle > (screen.startsWith('ptz') ? 60000 : 10000)) show('home'); else draw(); }, 500);
   document.addEventListener('pointerdown', () => { idle = Date.now(); }, true);
 
   // Aro giratório: no navegador do Wear OS chega como rolagem (scroll) ou roda (wheel). Sentido horário = +.
@@ -297,25 +485,26 @@
     cv.onpointermove = (e) => { if (!drag) return; const size = cv.getBoundingClientRect().width / 2; let x = cw.pos[0] + (e.clientX - drag.x) / size * 0.6, y = cw.pos[1] - (e.clientY - drag.y) / size * 0.6; const r = Math.hypot(x, y); if (r > 1) { x /= r; y /= r; } cw.pos = [x, y]; drag = { x: e.clientX, y: e.clientY }; cwSend(); };
     cv.onpointerup = cv.onpointercancel = () => { drag = null; };
   }
-  $('cwBack').onclick = () => { show('cor'); buzz(15); };
+  $('cwBack').onclick = () => { volta(); buzz(15); };
   $('cwZero').onclick = () => { const W = CW[cw.name]; cw.pos = [0, 0]; cw.y = W.def; cwSend(); buzz([30, 40, 30]); };
   function connect() {
     if (location.protocol === 'file:' || !location.host) { $('st').textContent = 'abra pelo endereço da ponte: http://IP-DO-NOTEBOOK:9911/relogio.html'; return; }
     ws = new WebSocket(`ws://${location.host}/atem?relogio`);
     $('st').textContent = 'conectando em ' + location.host + '…';
     ws.onopen = () => { $('st').textContent = 'ponte ok · ' + location.host; setTimeout(() => { if (!cams.size) $('st').textContent = 'ponte ok, mas nenhuma câmera: abra o VMSLink no notebook (localhost:9911) e conecte a câmera'; }, 2500); };
-    ws.onclose = () => { $('st').textContent = 'sem ponte em ' + location.host + ', tentando…'; buzz([300, 100, 300]); setTimeout(connect, 3000); };
+    ws.onclose = () => { ptzPara(); $('st').textContent = 'sem ponte em ' + location.host + ', tentando…'; buzz([300, 100, 300]); setTimeout(connect, 3000); };
     ws.onmessage = (e) => {
       let d; try { d = JSON.parse(e.data); } catch (x) { return; }
       if (d.type === 'aviso') {
-        const av = $('aviso'), esc = (x) => String(x || '').replace(/</g, '&lt;');
+        const av = $('aviso');
         av.className = d.ok === false ? 'bad' : ''; av.innerHTML = `<i>${d.ok === false ? '⚠' : '✓'}</i><b>${esc(d.titulo || 'Aviso')}</b><span>${esc(d.texto)}</span>`; av.hidden = false;
         buzz(d.ok === false ? [500, 150, 500, 150, 500] : [200, 100, 200, 100, 400]);
         clearTimeout(av.t); av.t = setTimeout(() => { av.hidden = true; }, 12000); av.onclick = () => { av.hidden = true; };
       }
       if (d.type === 'remote') {
         const old = new Map(cams); cams.clear();
-        for (const c of d.cams || []) { const o = old.get(c.id); if (o?.state) { const keep = {}; for (const k of ['wAud', 'wCtr', 'wPiv', 'wSat', 'wHue', 'wLmix']) if (o.state[k] != null) keep[k] = o.state[k]; c.state = Object.assign({}, c.state, keep); } cams.set(c.id, c); }
+        for (const c of d.cams || []) { const o = old.get(c.id); if (o?.state) { const keep = {}; for (const k of ['wAud', 'wCtr', 'wPiv', 'wSat', 'wHue', 'wLmix', 'wOis', 'wHp']) if (o.state[k] != null) keep[k] = o.state[k]; c.state = Object.assign({}, c.state, keep); } cams.set(c.id, c); }
+        for (const m of PT.mov.values()) if (!cams.has(m.id)) ptzPara();
         if (!cams.has(camId)) camId = cams.keys().next().value || ''; $('st').textContent = cams.size ? '' : 'ponte ok, mas nenhuma câmera: abra o VMSLink no notebook (localhost:9911) e conecte a câmera'; draw();
       }
       if (d.type === 'rupd' && cams.has(d.id)) {
@@ -332,7 +521,7 @@
   }
   // dentro do app instalado (APK do relógio): aro, botão voltar e troca de IP
   window.vmsStep = (d) => step(d);
-  window.vmsBack = () => { if (screen === 'home') return false; show(screen === 'wheel' ? (MODES[mode]?.back || 'menu') : screen === 'cw' ? 'cor' : screen === 'cor' ? 'menu' : 'home'); return true; };
+  window.vmsBack = volta;
   if (window.Android && Android.setup) { $('ipBtn').hidden = false; $('ipBtn').onclick = () => Android.setup(); }
   show('home'); connect();
 </script>

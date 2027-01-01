@@ -50,6 +50,14 @@ Endereços:
 
 Limite: a documentação da Blackmagic não tem comando, nem por Bluetooth nem pela REST API, para acender a luz de tally da câmera. O tally aparece no VMSLink. Na câmera, ele só acende pelo cabo SDI/HDMI ligado na ATEM.
 
+## Relógio (Galaxy Watch)
+Abra `http://IP-DA-PONTE:9911/relogio.html` no navegador do relógio (ou pelo app do relógio). O menu mostra só o que a câmera escolhida tem, em páginas; o aro é opcional, tudo funciona por toque.
+
+- **PTZ** (v119): mover, zoom, velocidade, foco e 12 posições, e os ajustes próprios da Canon em "Câmera". A câmera só anda com o dedo na tela. O relógio repete o pedido a cada 300 ms; sem a repetição, a ponte manda parar em cerca de 1 segundo.
+- **Novos na v119**: ganho em dB, ND, tint, quadros, automáticos, estabilizador, zebra, peaking, falsa cor e guias (só na tela da câmera), faixa dinâmica, nitidez e fone.
+
+Teste com câmeras simuladas: `node ponte/teste/relogio.js` (precisa do Playwright).
+
 ## Stream Deck (Bitfocus Companion)
 
 A pasta `companion` é um módulo do Companion. Ele controla as câmeras pelo VMSLink e acompanha o app de descarga.

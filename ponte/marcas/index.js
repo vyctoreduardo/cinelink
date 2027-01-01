@@ -16,9 +16,11 @@ module.exports = function gerente({ cfg, salvar }) {
     d.ouvir = (t, k, v) => { if (c.d !== d) return; if (t === 'upd') todos(c, { type: 'marcaUpd', k, v }); else if (t === 'caiu') caiu(c, k); }; d.log = (ic, msg) => todos(c, { type: 'marcaLog', ic, msg }); c.d = d; c.tl = '';
     return d.conectar().then(() => { if (c.nome) d.nome = c.nome; else c.nome = d.nome; }, (e) => { d.fechar(); throw e; });
   }
+  // c.mov = movimentos em andamento e quem pediu. Caiu no meio do movimento: ao voltar, a PTZ recebe o "parar" que pode ter se perdido
+  const para = (c, qual) => { for (const [a, w] of c.mov || []) if (qual(w)) { c.mov.delete(a); c.d.pedir(a, [0, 0]); } };
   async function caiu(c, msg) {
     if (c.fim || c.voltando) return; c.voltando = true; console.log(`[${c.marca}] ${c.nome} caiu: ${msg}`); todos(c, { type: 'marcaUpd', k: 'link', v: 'reconectando' }); c.d.fechar();
-    for (let i = 0; !c.fim; i++) { await new Promise((r) => setTimeout(r, Math.min(1500 * (i + 1), 10000))); if (c.fim) break; try { await cria(c); if (c.fim) { c.d.fechar(); break; } todos(c, { type: 'marcaAberta', ...ficha(c) }); for (const [k, v] of Object.entries(c.d.estado)) todos(c, { type: 'marcaUpd', k, v }); todos(c, { type: 'marcaUpd', k: 'link', v: 'ok' }); break; } catch {} }
+    for (let i = 0; !c.fim; i++) { await new Promise((r) => setTimeout(r, Math.min(1500 * (i + 1), 10000))); if (c.fim) break; try { await cria(c); if (c.fim) { c.d.fechar(); break; } todos(c, { type: 'marcaAberta', ...ficha(c) }); for (const [k, v] of Object.entries(c.d.estado)) todos(c, { type: 'marcaUpd', k, v }); todos(c, { type: 'marcaUpd', k: 'link', v: 'ok' }); para(c, () => true); break; } catch {} }
     c.voltando = false; luz();
   }
   async function abrir(ws, m) {
@@ -41,10 +43,11 @@ module.exports = function gerente({ cfg, salvar }) {
   return {
     msg(ws, m) {
       if (m.type === 'marcaAbrir') abrir(ws, m); const c = cams.get(m.id); if (!c || !c.quem.has(ws)) return;
-      if (m.type === 'marcaCmd') { const args = Array.isArray(m.args) ? m.args.slice(0, 8) : []; if (!args.every((x) => x == null || typeof x === 'boolean' || (typeof x === 'number' && Number.isFinite(x)))) return; if (c.voltando) return manda(ws, { type: 'marcaLog', id: c.id, ic: '!', msg: 'câmera reconectando: comando não enviado' }); if (!c.d.pedir(String(m.action), args)) manda(ws, { type: 'marcaLog', id: c.id, ic: '·', msg: `"${m.action}" não existe nesta câmera pela rede` }); }
+      if (m.type === 'marcaCmd') { const args = Array.isArray(m.args) ? m.args.slice(0, 8) : []; if (!args.every((x) => x == null || typeof x === 'boolean' || (typeof x === 'number' && Number.isFinite(x)))) return; if (/^(panTilt|zoomVel|focoVel)$/.test(m.action)) { c.mov ||= new Map(); if (args[0] || args[1]) c.mov.set(m.action, ws); else if (!c.voltando) c.mov.delete(m.action); }
+        if (c.voltando) return manda(ws, { type: 'marcaLog', id: c.id, ic: '!', msg: 'câmera reconectando: comando não enviado' }); if (!c.d.pedir(String(m.action), args)) manda(ws, { type: 'marcaLog', id: c.id, ic: '·', msg: `"${m.action}" não existe nesta câmera pela rede` }); }
       if (m.type === 'marcaFechar') { c.quem.delete(ws); larga(c); }
     },
-    saiu(ws) { for (const c of cams.values()) if (c.quem.delete(ws)) { if (!c.quem.size) for (const a of ['panTilt', 'zoomVel', 'focoVel']) c.d.pedir(a, [0, 0]); larga(c); } }, // ninguém no controle: a PTZ para
+    saiu(ws) { for (const c of cams.values()) if (c.quem.delete(ws)) { if (!c.quem.size) for (const a of ['panTilt', 'zoomVel', 'focoVel']) c.d.pedir(a, [0, 0]); else para(c, (w) => w === ws); larga(c); } }, // quem movia saiu: a PTZ para
     tally(pgm, pvw, ids) { tally = { pgm, pvw, ids }; luz(); },
     conectadas: () => [...cams.values()].filter((c) => c.d?.acoes.length).map((c) => ({ marca: c.marca, host: c.host, nome: c.nome, ptz: c.d.acoes.includes('panTilt') })),
   };

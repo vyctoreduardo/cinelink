@@ -2,7 +2,7 @@
 
 O Orange Pi vira um controle do Mac: empresta o Wi-Fi e o Bluetooth dele, e só faz o que a tela aberta no Mac manda. Ligado sem a tela aberta, ele só volta para o Wi-Fi escolhido; não procura, não conecta e não segura câmera nenhuma.
 
-A versão 0.1.0 funcionou numa placa de verdade, com uma URSA Mini. Na 0.2.0, o Wi-Fi e o acesso pela rede também funcionaram numa placa de verdade. O VMSLink completo pela placa (0.3.0) só foi testado com aparelhos simulados.
+A versão 0.1.0 funcionou numa placa de verdade, com uma URSA Mini. Na 0.2.0, o Wi-Fi e o acesso pela rede também funcionaram numa placa de verdade. O VMSLink completo pela placa (0.3.0) e o ID das câmeras (0.4.0) só foram testados com aparelhos simulados.
 
 ## O que precisa
 
@@ -16,8 +16,8 @@ A versão 0.1.0 funcionou numa placa de verdade, com uma URSA Mini. Na 0.2.0, o 
 2. Ponha o cartão no Orange Pi e ligue a porta USB-C dele no Mac. Se o Mac perguntar se o acessório pode se conectar, permita.
 3. Espere uns 2 minutos na primeira vez e abra **http://10.55.0.1** no Chrome. Se o Mac perguntar se o Chrome pode achar aparelhos na rede local, permita.
 4. **Wi-Fi:** toque em Procurar redes, escolha uma e digite a senha.
-5. **Câmera:** ligue o Bluetooth nela (Setup) e solte ela de qualquer outro aparelho. Na tela, toque em Procurar câmera, escolha e digite os 6 números que ela mostra.
-6. Mude o ISO (ou o ganho em dB, na URSA) e veja se muda na câmera. Se a tela mostrar o errado, toque em Trocar, logo abaixo.
+5. **Câmera:** ligue o Bluetooth nela (Setup) e solte ela de qualquer outro aparelho. Na tela, toque em Procurar câmera, escolha, digite os 6 números que ela mostra e dê o **ID** dela (A, B2, 3…). O VMSLink completo abre com ela conectada.
+6. Mude o ISO (ou o ganho em dB, na URSA) e veja se muda na câmera.
 
 ## Controlar pela rede, sem o cabo USB
 
@@ -30,7 +30,9 @@ Só comanda quem tem a chave, que fica salva no Mac. Bloquear e liberar de novo,
 
 ## VMSLink completo
 
-**Abrir o VMSLink** (ou o endereço da placa, pela rede) mostra o app inteiro, com a câmera pelo Bluetooth da placa. Ele já procura a ponte no Mac que abriu a página; se ela estiver em outro computador, digite o endereço em Setup. O botão **Placa** volta para o Wi-Fi e os ajustes, e solta a câmera enquanto estiver neles.
+A câmera já usada fica na primeira tela com o ID: um toque abre o VMSLink com ela. O ID fica guardado na placa; trocar em Organizar, no app, também vale.
+
+**Abrir o VMSLink** (ou o endereço da placa, pela rede) mostra o app inteiro, com a câmera pelo Bluetooth da placa. Ele já procura a ponte no Mac que abriu a página; se ela estiver em outro computador, digite o endereço em Setup. O botão **Placa** volta para as câmeras, o Wi-Fi e os ajustes, e solta a câmera enquanto estiver neles.
 
 Depois de ligada, a placa leva uns 20 segundos para voltar ao Wi-Fi. A tela mostra isso sozinha.
 
@@ -40,7 +42,7 @@ Toque em **Atualizar a placa** e escolha o arquivo `vmslink-placa-X.Y.Z.json`. S
 
 ## Se não funcionar
 
-- **A tela abre, mas algo falha:** toque em Salvar diagnóstico.
+- **A tela abre, mas algo falha:** toque em Salvar diagnóstico. Se for com a câmera, mande também o de Setup, em Copiar log.
 - **A tela não abre:** deixe a placa ligada por 3 minutos, tire o cabo e ponha o cartão no Mac. No disco `VMSLINK` fica o arquivo `diagnostico.txt`.
 
 O diagnóstico não tem senhas, mas mostra nomes de redes e endereços dos aparelhos.
@@ -49,7 +51,7 @@ O diagnóstico não tem senhas, mas mostra nomes de redes e endereços dos apare
 
 - `placa.js` serve a tela e repassa os pedidos; `bluez.js` fala com o Bluetooth do Linux e `wifi.js` com o NetworkManager.
 - `placa-app.js` entra no VMSLink completo (`/app/`) e faz o papel do app Android, sem mudar o app.
-- `tela.html` e `tela.js` rodam no Mac e usam os mesmos `protocol.js`, `transports.js` e `ble-android.js` do VMSLink.
+- `tela.html` e `tela.js` são a primeira tela: câmeras com ID, Wi-Fi e ajustes.
 - A tela só responde no cabo USB até a pessoa liberar a rede. A placa não tem SSH nem senha padrão.
 - `sistema/instala.sh` ajusta o Linux da placa e roda de novo a cada versão; `sistema/liga.sh` volta à anterior se a nova falhar.
 - `sistema/imagem.sh` monta o cartão a partir do Armbian oficial. O GitHub Actions roda isso em "Cartão do Orange Pi".

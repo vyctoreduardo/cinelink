@@ -11,11 +11,26 @@
   const pede = (fn, ...a) => new Promise((ok, no) => { if (ws?.readyState !== 1) return no(new Error('a placa está desligada ou fora da rede')); const id = ++seq; espera[id] = { ok, no }; ws.send(JSON.stringify({ id, fn, a })); });
   const ble = (f) => (id, ...a) => f(...a).then((v) => window.__bleCb(id, true, v), (e) => window.__bleCb(id, false, e.message));
   // uma câmera por vez, e espera a placa voltar: ela leva cerca de um minuto para ligar
-  const conecta = (d) => (fila = fila.catch(() => {}).then(async () => { await ate(120000); await pede('connect', d); ligadas.add(d); }));
+  const conecta = (d) => (fila = fila.catch(() => {}).then(async () => { await ate(120000); await pede('connect', d); ligadas.add(d); if (!salvas.some((s) => s.id === d)) salvas = await pede('conhecidas').catch(() => salvas); }));
   window.AndroidBLE = { ...Object.fromEntries(['hasSvc', 'hasChr', 'read', 'write', 'notify'].map((f) => [f, ble((...a) => pede(f, ...a))])), connect: ble(conecta), known: () => JSON.stringify(salvas),
     scan: () => pede('scan').catch((e) => { document.getElementById('__bx')?.click(); faixa('Não deu certo: ' + e.message, 8000); }), stopScan: () => pede('stopScan').catch(() => {}), disconnect: (d) => { ligadas.delete(d); pede('disconnect', d).catch(() => {}); } };
-  // depois do ble-android.js: a lista de câmeras já usadas só existe quando a placa responde
-  window.__placaPronta = () => { const g = navigator.bluetooth.getDevices; navigator.bluetooth.getDevices = async () => { await ate(10000).catch(() => {}); return g(); }; };
+
+  // ---- câmeras da placa no app: as que ela já conhece entram com o ID delas, e a escolhida na primeira tela vem na frente ----
+  const le = (k, v) => { try { return JSON.parse(localStorage.getItem(k)) || v; } catch { return v; } }, poe = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+  function semeia() {
+    const ids = le('camIds', {}), outras = le('savedCams', []).filter((e) => e.kind !== 'Bluetooth'), q = sessionStorage.getItem('placa-cam');
+    for (const s of salvas) if (s.cam && !s.name.startsWith(s.cam + ':')) ids[s.name] = { id: s.cam }; else if (s.cam) delete ids[s.name];
+    poe('camIds', ids); poe('savedCams', [...salvas.map((s) => ({ kind: 'Bluetooth', id: s.id, name: s.name })).sort((a, b) => (b.id === q) - (a.id === q)), ...outras]);
+  }
+  // ID trocado dentro do app ("Organizar") volta para a placa
+  setInterval(() => { const ids = le('camIds', {}); for (const s of salvas) { const v = ids[s.name]; if (v?.id && !v.auto && !v.doId && v.id !== s.cam) { s.cam = v.id; pede('poeId', s.id, v.id).catch(() => {}); } } }, 1500);
+  let aberto = false; async function abreApp() {
+    if (aberto) return; aberto = true;
+    for (const f of ['app.js', 'ui.js']) await new Promise((ok) => { const s = document.createElement('script'); s.src = f; s.onload = s.onerror = ok; document.body.append(s); });
+    const $ = (id) => document.getElementById(id); $('ver').textContent = $('ver').textContent.replace('Android', 'Orange Pi');
+    const b = cria('<button class="hbtn" style="width:auto!important;padding:0 14px!important" title="Câmeras, Wi-Fi e ajustes da placa">Placa</button>'); b.onclick = () => { location.href = '/?placa'; }; $('healthBtn').before(b);
+    $('tallyBtn').onclick = () => window.open(`http://${localStorage.getItem('bridge')}/tally.html`, '_blank'); // o tally é da ponte
+  }
 
   // ---- avisos da placa dentro do app ----
   let barra, some, estado; const cria = (h) => { const t = document.createElement('template'); t.innerHTML = h; return t.content.firstElementChild; };
@@ -48,16 +63,12 @@
       if (m.ev === 'disc') ligadas.delete(m.a[0]);
       if (['scan', 'val', 'disc'].includes(m.ev)) window.__bleEvt(m.ev, ...m.a);
       if (m.ev === 'chave') ws.send(JSON.stringify({ chave: localStorage.getItem(CHAVE) || '' }));
-      if (m.ev === 'pode') { fixa(''); try { salvas = await pede('conhecidas'); } catch (e) { faixa('Bluetooth da placa: ' + e.message, 8000); } abre(); }
-      if (m.ev === 'negado') { parou = true; fixa('Este Mac não está liberado. Ligue a placa nele pelo USB, abra http://10.55.0.1 e toque em Liberar pela rede.'); }
+      if (m.ev === 'pode') { fixa(''); try { salvas = await Promise.race([pede('conhecidas'), new Promise((_, no) => setTimeout(() => no(new Error('demorou a responder')), 8000))]); if (!aberto) { if (!salvas.length && sessionStorage.getItem('placa-cam') === null) return location.replace('/?placa'); semeia(); } } /* sem câmera nenhuma, começa pela tela que escolhe a câmera */ catch (e) { faixa('Bluetooth da placa: ' + e.message, 8000); } abre(); abreApp(); }
+      if (m.ev === 'negado') { parou = true; abreApp(); fixa('Este Mac não está liberado. Ligue a placa nele pelo USB, abra http://10.55.0.1 e toque em Liberar pela rede.'); }
       if (m.ev === 'outra') { parou = true; fixa('A placa está sendo usada em outra janela.', 'Usar aqui', () => location.reload()); }
       if (m.ev === 'codigo') codigo(m.nome);
       if (m.ev === 'codigoFim') { cod?.remove(); cod = null; }
     };
   }
-  addEventListener('DOMContentLoaded', () => {
-    liga(); const $ = (id) => document.getElementById(id); $('ver').textContent = $('ver').textContent.replace('Android', 'Orange Pi');
-    const b = cria('<button class="hbtn" style="width:auto!important;padding:0 14px!important" title="Wi-Fi e ajustes da placa">Placa</button>'); b.onclick = () => { location.href = '/?placa'; }; $('healthBtn').before(b);
-    $('tallyBtn').onclick = () => window.open(`http://${localStorage.getItem('bridge')}/tally.html`, '_blank'); // o tally é da ponte
-  });
+  addEventListener('DOMContentLoaded', liga);
 })();

@@ -6,18 +6,30 @@ const { Bluez } = require('./bluez'), wifi = require('./wifi'), { guarda } = wif
 const IP = process.env.VMSLINK_IP || '10.55.0.1', PORT = +process.env.PORT || 80, PT = PORT === 80 ? '' : ':' + PORT, CABO = IP.replace(/\d+$/, ''), NOME = 'vmslink.local';
 const DADOS = process.env.VMSLINK_DADOS || '/var/lib/vmslink', ARQ = path.join(DADOS, 'rede.json');
 const APP = fs.existsSync(path.join(__dirname, 'app')) ? path.join(__dirname, 'app') : path.join(__dirname, '..'); // na placa, os arquivos do VMSLink ficam em app/
-const TELA = { '/': [__dirname, 'tela.html', 'text/html; charset=utf-8'], '/tela.js': [__dirname, 'tela.js', 'text/javascript'], ...Object.fromEntries(['protocol.js', 'outputs.js', 'transports.js', 'ble-android.js'].map((f) => ['/' + f, [APP, f, 'text/javascript']])), '/icon-192.png': [APP, 'icon-192.png', 'image/png'], '/fonts/manrope-latin.woff2': [APP, 'fonts/manrope-latin.woff2', 'font/woff2'] };
+const TELA = { '/': [__dirname, 'tela.html', 'text/html; charset=utf-8'], '/tela.js': [__dirname, 'tela.js', 'text/javascript'], ...Object.fromEntries(['ble-android.js'].map((f) => ['/' + f, [APP, f, 'text/javascript']])), '/icon-192.png': [APP, 'icon-192.png', 'image/png'], '/fonts/manrope-latin.woff2': [APP, 'fonts/manrope-latin.woff2', 'font/woff2'] };
 // O VMSLink completo, em /app/: os mesmos arquivos do app, com o placa-app.js no lugar do Android
 const DO_APP = { 'index.html': 'text/html; charset=utf-8', 'icon.svg': 'image/svg+xml', 'manifest.webmanifest': 'application/manifest+json', 'apple-touch-icon.png': 'image/png', 'icon-192.png': 'image/png', 'fonts/manrope-latin.woff2': 'font/woff2', 'davinci/VMSLink-Marcacoes.py': 'text/plain; charset=utf-8', ...Object.fromEntries(['app', 'ui', 'luts', 'outputs', 'marcas', 'achar', 'internet', 'transports', 'protocol', 'ble-android'].map((f) => [f + '.js', 'text/javascript'])) };
 for (const [f, t] of Object.entries(DO_APP)) TELA['/app/' + (f === 'index.html' ? '' : f)] = [APP, f, t];
 TELA['/app/placa-app.js'] = [__dirname, 'placa-app.js', 'text/javascript'];
-const BLE = /<script src="ble-android\.js[^>]*><\/script>/, veste = (h, ip) => h.replace(BLE, (s) => `<script>window.__mac=${JSON.stringify(/^[\d.]+$/.test(ip) ? ip : '')}</script><script src="placa-app.js"></script>${s}<script>window.__placaPronta()</script>`);
+// O app.js e o ui.js só entram quando a placa diz quais câmeras tem: quem abre os dois é o placa-app.js
+const BLE = /<script src="ble-android\.js[^>]*><\/script>/, FIM = /<script src="(?:app|ui)\.js[^>]*><\/script>/g;
+const veste = (h, ip) => h.replace(FIM, '').replace(BLE, (s) => `<script>window.__mac=${JSON.stringify(/^[\d.]+$/.test(ip) ? ip : '')}</script><script src="placa-app.js"></script>${s}`);
 const roda = (c, a = [], t = 20000) => new Promise((ok, no) => execFile(c, a, { timeout: t, maxBuffer: 8e6 }, (e, o) => (e ? no(e) : ok(o))));
 const bt = new Bluez(); let mac = null, fila = Promise.resolve();
 
 // Quem pode mandar: o Mac no cabo USB, sempre; pela rede, só com a chave, e só se a pessoa ligou isso pelo cabo.
 let rede = { on: false, chave: '' }; try { rede = { ...rede, ...JSON.parse(fs.readFileSync(ARQ, 'utf8')) }; } catch { /* ainda não liberou */ }
 function salvaRede(on) { rede = on ? { on: true, chave: crypto.randomBytes(24).toString('hex') } : { on: false, chave: '' }; fs.mkdirSync(DADOS, { recursive: true }); fs.writeFileSync(ARQ, JSON.stringify(rede), { mode: 0o600 }); guarda(); }
+// O ID que a pessoa deu a cada câmera (A, B2, 3…) fica na placa: vale em qualquer Mac e em qualquer endereço dela
+const ARQ_CAMS = path.join(DADOS, 'cameras.json'); let ids = {}; try { ids = JSON.parse(fs.readFileSync(ARQ_CAMS, 'utf8')) || {}; } catch { /* nenhuma ainda */ }
+const salvaIds = () => { fs.mkdirSync(DADOS, { recursive: true }); fs.writeFileSync(ARQ_CAMS, JSON.stringify(ids)); return guarda(); };
+const cameras = async () => (await bt.conhecidas()).map((c) => ({ ...c, cam: ids[c.id] || (/^([A-Z]\d{0,2}):/.exec(c.name) || ['', ''])[1] }));
+async function poeId(mac, id) { // ID que já é de outra: as duas trocam
+  id = String(id || '').toUpperCase(); if (!/^[A-Z0-9]{1,4}$/.test(id)) throw new Error('use até 4 letras ou números no ID.');
+  const l = await cameras(), c = l.find((x) => x.id === mac); if (!c) throw new Error('esta câmera não está mais na placa.');
+  const outra = l.find((x) => x.id !== mac && x.cam === id); if (outra) { if (c.cam) ids[outra.id] = c.cam; else throw new Error(`o ID ${id} já é da ${outra.name}.`); }
+  ids[mac] = id; await salvaIds();
+}
 const limpa = (ip) => String(ip).replace('::ffff:', '');
 function origem(req) { // 'cabo', 'rede' ou '' (o Host confere que não é outro site no navegador fingindo ser a placa)
   const eu = limpa(req.socket.localAddress), h = req.headers.host;
@@ -37,8 +49,8 @@ const b64 = (s) => Buffer.from(String(s || ''), 'base64');
 const FAZ = {
   info: async () => ({ versao, nome: os.hostname(), ligada: Math.round(os.uptime()), temp: (() => { try { return Math.round(+fs.readFileSync('/sys/class/thermal/thermal_zone0/temp', 'utf8') / 1000); } catch { return null; } })(), wifi: await wifi.estado().catch((e) => ({ tem: false, erro: e.message })) }),
   wifiLista: () => wifi.lista(), wifiConecta: (s, p) => wifi.conecta(s, p), wifiDesliga: () => wifi.desliga(), wifiEsquece: (s) => wifi.esquece(String(s)), // só respondem depois de gravar no cartão
-  conhecidas: () => bt.conhecidas(), scan: () => bt.procura(), stopScan: () => bt.para(), codigo: async (v) => { bt.codigo?.(String(v || '')); },
-  connect: async (d) => { await bt.conecta(d); guarda(); }, disconnect: (d) => bt.solta(d), esquece: async (d) => { await bt.esquece(d); await guarda(); },
+  conhecidas: cameras, poeId, scan: () => bt.procura(), stopScan: () => bt.para(), codigo: async (v) => { bt.codigo?.(String(v || '')); },
+  connect: async (d) => { await bt.conecta(d); guarda(); }, disconnect: (d) => bt.solta(d), esquece: async (d) => { await bt.esquece(d); delete ids[d]; await salvaIds(); },
   hasSvc: async (d, s) => bt.temServico(d, s), hasChr: async (d, s, c) => !!bt.carac(d, c),
   read: async (d, s, c) => (await bt.le(d, c)).toString('base64'), write: (d, s, c, v, r) => bt.grava(d, c, b64(v), r), notify: (d, s, c) => bt.ouve(d, c),
   diagnostico: () => roda(path.join(__dirname, 'sistema', 'diagnostico.sh'), [], 60000), atualiza: (p) => atualiza(p),

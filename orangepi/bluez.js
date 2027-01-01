@@ -39,9 +39,11 @@ class Bluez extends EventEmitter {
   aparelho(mac) { for (const [p, i] of this.objs) { const d = i[`${B}.Device1`]; if (d && d.Address === mac && p.startsWith(this.ad + '/')) return [p, d]; } return []; }
   carac(mac, uuid) { const [p] = this.aparelho(mac); if (p) for (const [q, i] of this.objs) if (q.startsWith(p + '/') && i[`${B}.GattCharacteristic1`]?.UUID === uuid) return q; throw new Error('a câmera não tem este recurso'); }
   temServico(mac, uuid) { const [p] = this.aparelho(mac); for (const [q, i] of this.objs) if (p && q.startsWith(p + '/') && i[`${B}.GattService1`]?.UUID === uuid) return true; throw new Error('este aparelho não é uma câmera Blackmagic'); }
+  // Duas câmeras do mesmo modelo saem de fábrica com o mesmo nome: o final do endereço separa uma da outra
+  nome(d) { const n = d.Name || d.Address; return [...this.objs.values()].some((i) => { const o = i[`${B}.Device1`]; return o && o.Name === d.Name && o.Address !== d.Address; }) ? `${n} ${d.Address.slice(-5).replace(':', '')}` : n; }
   mostra(p) {
-    const d = this.objs.get(p)?.[`${B}.Device1`]; if (!this.procurando || !d || !p.startsWith(this.ad + '/') || (d.RSSI == null && !d.Connected)) return; // sem sinal: lembrança antiga
-    const cam = (d.UUIDs || []).includes(SERVICO); if (cam || d.Name) this.emit('visto', d.Address, d.Name || d.Address, cam);
+    const d = this.objs.get(p)?.[`${B}.Device1`]; if (!this.procurando || !d || !p.startsWith(this.ad + '/') || (d.RSSI == null && !d.Connected && !d.Paired)) return; // sem sinal: lembrança antiga. Câmera já usada aparece sempre
+    const cam = d.Paired || (d.UUIDs || []).includes(SERVICO); if (cam || d.Name) this.emit('visto', d.Address, this.nome(d), !!cam);
   }
   sinal(m) {
     if (m.type !== dbus.MessageType.SIGNAL) return; const [a, b] = m.body || [];
@@ -88,7 +90,7 @@ class Bluez extends EventEmitter {
   }
   async solta(mac) { const [p] = this.aparelho(mac); if (p) await this.chama(p, `${B}.Device1`, 'Disconnect').catch(() => {}); }
   async esquece(mac) { await this.carrega(); const [p] = this.aparelho(mac); if (p) await this.chama(this.ad, `${B}.Adapter1`, 'RemoveDevice', 'o', [p]); }
-  async conhecidas() { await this.carrega(); return [...this.objs.values()].map((i) => i[`${B}.Device1`]).filter((d) => d?.Paired).map((d) => ({ id: d.Address, name: d.Name || d.Address })); }
+  async conhecidas() { await this.carrega(); return [...this.objs.values()].map((i) => i[`${B}.Device1`]).filter((d) => d?.Paired).map((d) => ({ id: d.Address, name: this.nome(d) })); }
   async le(mac, c) { return Buffer.from(await this.chama(this.carac(mac, c), `${B}.GattCharacteristic1`, 'ReadValue', 'a{sv}', [{}])); }
   async grava(mac, c, buf, resposta) { await this.chama(this.carac(mac, c), `${B}.GattCharacteristic1`, 'WriteValue', 'aya{sv}', [buf, { type: new Variant('s', resposta ? 'request' : 'command') }]); }
   async ouve(mac, c) { const p = this.carac(mac, c); this.ouvindo.add(p); try { await this.chama(p, `${B}.GattCharacteristic1`, 'StartNotify'); } catch (e) { this.ouvindo.delete(p); throw e; } }

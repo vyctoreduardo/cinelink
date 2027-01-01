@@ -16,7 +16,7 @@ async function faz(m) {
   if (k === 'ObjectManager.GetManagedObjects') return ['a{oa{sa{sv}}}', [objs]];
   if (k === 'Properties.Set') { muda(m.path, a, { [b]: c }); return; }
   if (k === 'AgentManager1.RegisterAgent') { if (agente?.[0] === m.sender) throw ['AlreadyExists', 'já']; agente = [m.sender, a]; }
-  if (k === 'Adapter1.StartDiscovery') { if (!objs[CAM]) poe(CAM, { [D]: { Address: V('s', 'AA:BB:CC:00:11:22'), Name: V('s', 'A:TESTE01'), UUIDs: V('as', [U.service]), RSSI: V('n', -50), Paired: V('b', false), Connected: V('b', false) } }); else muda(CAM, D, { RSSI: V('n', -48) }); poe(MOUSE, { [D]: { Address: V('s', '11:22:33:44:55:66'), Name: V('s', 'Mouse'), UUIDs: V('as', []), RSSI: V('n', -70), Paired: V('b', false), Connected: V('b', false) } }); }
+  if (k === 'Adapter1.StartDiscovery') { if (!objs[CAM]) poe(CAM, { [D]: { Address: V('s', 'AA:BB:CC:00:11:22'), Name: V('s', URSA ? 'URSA Broadcast G2' : 'A:TESTE01'), UUIDs: V('as', [U.service]), RSSI: V('n', -50), Paired: V('b', false), Connected: V('b', false) } }); else muda(CAM, D, { RSSI: V('n', -48) }); poe(MOUSE, { [D]: { Address: V('s', '11:22:33:44:55:66'), Name: V('s', 'Mouse'), UUIDs: V('as', []), RSSI: V('n', -70), Paired: V('b', false), Connected: V('b', false) } }); }
   if (k === 'Adapter1.RemoveDevice') { cai(); delete objs[a]; sinal('/', 'org.freedesktop.DBus.ObjectManager', 'InterfacesRemoved', 'oas', [a, [D]]); }
   if (k === 'Device1.Pair') {
     let r; try { r = await bus.call(new Message({ destination: agente[0], path: agente[1], interface: B + '.Agent1', member: 'RequestPasskey', signature: 'o', body: [m.path] })); } catch { throw ['AuthenticationCanceled', 'Authentication Canceled']; }

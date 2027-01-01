@@ -33,24 +33,25 @@ const ate = async (f, m) => { for (let i = 0; i < 60; i++) { if (await f()) retu
   const nj = () => JSON.parse(fs.readFileSync(nm)); fs.writeFileSync(nm, JSON.stringify({ ...nj(), on: '', entrando: 'Igreja: Produção' })); await pg.reload(); await tem('Entrando em Igreja: Produção…');
   fs.writeFileSync(nm, JSON.stringify({ ...nj(), on: 'Igreja: Produção', entrando: '' })); await tem('Igreja: Produção, endereço 192.168.10.77');
 
-  // câmera: código errado, depois o certo
-  const acha = async (n) => { await pg.click('#cBusca'); await pg.locator('.blePick .it', { hasText: 'Câmera A' }).click(); await pg.locator('#cod[open]').waitFor(); if (n === '123456') await foto('2-codigo'); await pg.fill('#codV', n); await pg.click('#cod .pri'); };
-  await acha('000000'); await tem('a câmera não aceitou a conexão'); await foto('0-erro'); await acha('123456'); await tem('Câmera A, Pocket Cinema Camera 6K Pro');
-  await ate(async () => (await pg.textContent('#v-iso')) === '800' && /^10:20:/.test(await pg.textContent('#tcv')), 'estado da câmera'); await foto('1-conectada');
-  await pg.getByLabel('Aumentar ISO').click(); await ate(() => cam.tudo.includes('câmera recebeu 1.14 1000'), 'ISO');
-  await pg.getByLabel('Diminuir Balanço').click(); await ate(() => cam.tudo.includes('câmera recebeu 1.2 5550,10'), 'balanço');
-  await pg.click('#rec'); await ate(() => cam.tudo.includes('câmera recebeu 10.1 2'), 'REC'); await tem('Gravando'); await foto('3-gravando');
+  // câmera: código errado, depois o certo; a pessoa dá o ID e o VMSLink completo já abre com ela conectada
+  const acha = async (n, t = 'Câmera A', q = pg) => { await q.click('#cBusca'); await q.locator('.blePick .it', { hasText: t }).click(); await q.locator('#cod[open]').waitFor(); if (n === '123456' && q === pg) await foto('2-codigo'); await q.fill('#codV', n); await q.click('#cod .pri'); };
+  await acha('000000'); await tem('a câmera não aceitou a conexão'); await acha('123456'); await pg.locator('#idc[open]').waitFor(); assert.equal(await pg.inputValue('#idV'), 'A'); await foto('3-id'); await pg.fill('#idV', 'b2'); await pg.click('#idS'); await pg.waitForURL('**/app/');
+  const tx = (q, s) => q.textContent(s), pronta = (q, id) => ate(async () => (await tx(q, '#camBar')).includes('CAM ' + id) && /^\d\d:\d\d:/.test(await tx(q, '#hTc')) && !/Reconect|conectando/.test(await tx(q, '#camBar')), 'câmera ' + id + ' no VMSLink'); await pronta(pg, 'B2');
+  await ate(async () => (await tx(pg, '#hIso')) === '800', 'ISO'); await foto('1-conectada');
+  await pg.evaluate(() => document.querySelector('#rec').click()); await ate(() => cam.tudo.includes('câmera recebeu 10.1 2'), 'REC');
 
-  // câmera caiu: a tela religa; fechou a tela: a placa solta tudo
-  cam.kill('SIGUSR2'); await tem('Reconectando…'); await ate(async () => (await pg.textContent('#tcSt')) === 'Gravando', 'religar');
+  // câmera caiu: o app religa; fechou a tela: a placa solta tudo
+  cam.kill('SIGUSR2'); const c0 = cam.tudo.length; await ate(() => cam.tudo.slice(c0).includes('StartNotify'), 'religar'); await pronta(pg, 'B2');
   const antes = cam.tudo.length; await pg.close(); await ate(() => cam.tudo.slice(antes).includes('Device1.Disconnect'), 'soltar a câmera'); await espera(500);
   const quieta = cam.tudo.length; await espera(1500); assert.equal(cam.tudo.length, quieta, 'sem a tela, nada mais acontece');
 
-  // câmera já usada conecta sem código; a segunda janela assume o comando
-  const p2 = await nav.newPage({ viewport: { width: 420, height: 800 } }); p2.on('pageerror', (e) => erros.push(e.message)); await p2.goto('http://127.0.0.1:9955/'); await p2.getByText('Já usada nesta placa').click(); await p2.getByText('Câmera A, Pocket').waitFor();
-  assert(await p2.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'cabe na tela estreita');
-  const p3 = await nav.newPage(); await p3.goto('http://127.0.0.1:9955/'); await p2.getByText('Aberta em outra janela').waitFor(); await p3.getByText('Já usada nesta placa').waitFor(); assert(await p3.locator('#cam').isHidden());
-  await p3.getByText('Esquecer', { exact: true }).click(); await p3.click('#cfmS'); await ate(() => cam.tudo.includes('Adapter1.RemoveDevice'), 'esquecer'); await ate(async () => (await p3.locator('#cLs .it').count()) === 0, 'sumir da lista');
+  // a câmera fica na primeira tela com o ID, abre com um toque e sem código; a segunda janela assume o comando
+  const p2 = await nav.newPage({ viewport: { width: 420, height: 800 } }); p2.on('pageerror', (e) => erros.push(e.message)); await p2.goto('http://127.0.0.1:9955/'); await p2.getByText('Câmera B2').waitFor();
+  assert(await p2.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'cabe na tela estreita'); if (fotos) await p2.screenshot({ path: path.join(fotos, '0-estreita.png') });
+  await p2.getByText('Trocar ID').click(); await p2.fill('#idV', '7'); await p2.click('#idS'); await p2.getByText('Câmera 7').click(); await p2.waitForURL('**/app/'); await pronta(p2, '7');
+  const p3 = await nav.newPage(); await p3.goto('http://127.0.0.1:9955/'); await p2.getByText('sendo usada em outra janela').waitFor(); await p3.getByText('Câmera 7').waitFor();
+  await p3.click('#cBusca'); await p3.locator('.blePick .it', { hasText: 'Câmera A' }).waitFor(); await p3.click('#__bx'); // já usada também aparece na procura
+  await p3.getByText('Esquecer', { exact: true }).click(); await p3.click('#cfmS'); await ate(() => cam.tudo.includes('Adapter1.RemoveDevice'), 'esquecer'); await ate(async () => (await p3.locator('#cLs .it').count()) === 0, 'sumir da lista'); await p2.close();
 
   // pela rede (aqui, 127.0.0.2): fechada até liberar pelo cabo; sem a chave certa não comanda nem tira quem está no comando
   assert.equal(await new Promise((ok) => http.get({ host: '127.0.0.2', port: 9955, path: '/' }, (r) => ok(r.statusCode))), 403, 'rede fechada de fábrica');
@@ -60,28 +61,24 @@ const ate = async (f, m) => { for (let i = 0; i < 60; i++) { if (await f()) retu
   await pr.goto('about:blank'); await pr.goto('http://127.0.0.2:9955/?placa#chave=' + chave); await pr.getByText('Ligada ao Mac pela rede').waitFor(); assert.equal(new URL(pr.url()).hash, '', 'a chave sai do endereço'); assert(await pr.locator('#rd').isHidden());
   const cru = new WebSocket('ws://127.0.0.2:9955/mac', { origin: 'http://127.0.0.2:9955' }); const m1 = new Promise((ok) => cru.on('message', (d) => { const m = JSON.parse(d); if (m.ev === 'chave') cru.send('{"id":1,"fn":"info","a":[]}'); else ok(m); })); assert.equal((await m1).ev, 'negado');
 
-  // URSA em dB pela rede: a tela segue o ganho que a câmera informa; caiu a ligação, a câmera volta sem código
-  cam.kill('SIGUSR1'); await espera(100); await pr.click('#cBusca'); await pr.locator('.blePick .it', { hasText: 'Câmera A' }).click(); await pr.fill('#codV', '123456'); await pr.click('#cod .pri'); await pr.getByText('URSA Broadcast G2').waitFor();
-  await ate(async () => (await pr.textContent('#v-gainDb')) === '0 dB', 'ganho'); assert(await pr.locator('#v-iso').isHidden()); await pr.getByLabel('Aumentar Ganho').click(); await ate(() => cam.tudo.includes('câmera recebeu 1.13 2'), 'ganho na câmera'); if (fotos) await pr.screenshot({ path: path.join(fotos, '5-ganho.png') });
-  await pr.click('#troca'); assert(await pr.locator('#v-iso').isVisible());
-
-  // VMSLink completo pela rede: o endereço antigo abre nele, com todos os controles, a ponte deste Mac e a câmera pela placa
+  // URSA em dB pela rede, com a ponte deste Mac. Sem câmera na placa, o endereço dela abre na tela de escolher
   const ponte = new (require('ws').WebSocketServer)({ host: '127.0.0.1', port: 9911 }); let naPonte = ''; ponte.on('connection', (w, q) => { naPonte += q.url; w.on('message', (d) => { naPonte += d; }); w.send('{"type":"tally","connected":false,"atemIp":"","program":[],"preview":[],"inputs":{}}'); });
-  const ctx = pr.context(), pa = await ctx.newPage(); await pa.setViewportSize({ width: 1280, height: 800 }); pa.on('pageerror', (e) => erros.push('app: ' + e.message)); pa.on('response', (r) => { if (r.status() >= 400 && !r.url().includes('/agendas/')) /* a agenda vem do GitHub */ erros.push('faltou ' + r.url()); });
-  await pa.goto('http://127.0.0.2:9955/'); await pa.waitForURL('**/app/'); await pr.getByText('Aberta em outra janela').waitFor(); assert.match(await pa.textContent('#ver'), /Orange Pi/); await ate(() => naPonte.includes('/atem'), 'ponte deste Mac');
-  await pa.evaluate(() => { document.querySelector('#connect').click(); document.querySelector('#addBt').click(); }); await pa.locator('.blePick .it', { hasText: 'Câmera A' }).click(); await pa.click('#__bg');
-  await ate(async () => (await pa.textContent('#camBar')).includes('A'), 'câmera no app'); await ate(async () => /dB/.test(await pa.textContent('#hIso')), 'ganho no app'); await ate(() => /"cams"/.test(naPonte), 'câmera aparece na ponte');
-  await pa.evaluate(() => document.querySelector('#cIso button')?.click()); if (fotos) { await espera(600); await pa.screenshot({ path: path.join(fotos, '6-app.png') }); await pa.evaluate(() => document.querySelector('[data-t=exp],[data-tab=exp]')?.click()); await espera(500); await pa.screenshot({ path: path.join(fotos, '7-app-exp.png') }); }
-  placa.kill(); await pa.getByText('Procurando a placa').waitFor(); const n1 = cam.tudo.length; await liga(); await pa.getByText('Procurando a placa').waitFor({ state: 'detached' }); await ate(() => cam.tudo.slice(n1).includes('StartNotify'), 'app religa a câmera'); await espera(1500);
-  await pr.goto('http://127.0.0.2:9955/?placa'); await pa.getByText('sendo usada em outra janela').waitFor(); await pa.close(); ponte.close(); for (const w of ponte.clients) w.terminate();
-  await pr.getByText('Câmera A, URSA').waitFor();
+  const pa = await pr.context().newPage(); await pa.setViewportSize({ width: 1280, height: 800 }); pa.on('pageerror', (e) => erros.push('app: ' + e.message)); pa.on('response', (r) => { if (r.status() >= 400 && !r.url().includes('/agendas/')) /* a agenda vem do GitHub */ erros.push('faltou ' + r.url()); });
+  cam.kill('SIGUSR1'); await espera(100); await pa.goto('http://127.0.0.2:9955/'); await pa.waitForURL('**/?placa'); await pr.getByText('Aberta em outra janela').waitFor();
+  await acha('123456', 'URSA Broadcast G2', pa); await pa.locator('#idc[open]').waitFor(); await pa.fill('#idV', 'C'); await pa.click('#idS'); await pa.waitForURL('**/app/'); await pronta(pa, 'C'); assert.match(await tx(pa, '#ver'), /Orange Pi/);
+  await ate(async () => /0 dB/.test(await tx(pa, '#hIso')), 'ganho no app'); await ate(() => naPonte.includes('/atem') && naPonte.includes('CAM C'), 'câmera aparece na ponte com o ID'); if (fotos) { await espera(500); await pa.screenshot({ path: path.join(fotos, '6-app.png') }); }
+  placa.kill(); await pa.getByText('Procurando a placa').waitFor(); const n1 = cam.tudo.length; await liga(); await pa.getByText('Procurando a placa').waitFor({ state: 'detached' }); await ate(() => cam.tudo.slice(n1).includes('StartNotify'), 'app religa a câmera');
+  // ID trocado dentro do app volta para a placa
+  await pa.evaluate(() => { const i = JSON.parse(localStorage.camIds); i['URSA Broadcast G2'] = { id: 'D' }; localStorage.camIds = JSON.stringify(i); }); await ate(() => JSON.parse(fs.readFileSync(dir + '/dados/cameras.json'))['AA:BB:CC:00:11:22'] === 'D', 'ID do app na placa');
+  await pr.goto('http://127.0.0.2:9955/?placa'); await pa.getByText('sendo usada em outra janela').waitFor(); await pa.close(); await pr.getByText('Câmera D').waitFor();
+  if (fotos) { await pr.setViewportSize({ width: 1180, height: 820 }); await pr.screenshot({ path: path.join(fotos, '5-cameras.png') }); } ponte.close(); for (const w of ponte.clients) w.terminate();
 
   // atualização: pacote ruim é recusado; o bom troca a versão, e a tela volta sozinha à câmera
   const pac = JSON.parse(fs.readFileSync(execFileSync(process.execPath, [path.join(__dirname, '..', 'pacote.js'), dir + '/p.json']).toString().trim())), manda = async (o) => { fs.writeFileSync(dir + '/p.json', JSON.stringify(o)); await pr.setInputFiles('#arq', dir + '/p.json'); await pr.click('#cfmS'); };
   await manda({ ...pac, arquivos: { ...pac.arquivos, 'placa.js': Buffer.from('isto não é (').toString('base64') } }); await pr.getByText('não passou na conferência').waitFor();
   await manda({ ...pac, arquivos: { ...pac.arquivos, '../fora.js': '' } }); await pr.getByText('nome inválido').waitFor(); assert(!fs.existsSync(dir + '/fora.js'));
   const pj = Buffer.from(pac.arquivos['package.json'], 'base64').toString().replace(pac.versao, '9.9.9'); await manda({ ...pac, versao: '9.9.9', arquivos: { ...pac.arquivos, 'package.json': Buffer.from(pj).toString('base64') } });
-  await ate(() => placa.exitCode === 0, 'fechar para trocar'); assert(fs.existsSync(pasta + '/.em-prova')); await liga(); await pr.getByText('versão 9.9.9').waitFor({ timeout: 15000 }); await pr.getByText('Câmera A, URSA').waitFor({ timeout: 15000 });
+  await ate(() => placa.exitCode === 0, 'fechar para trocar'); assert(fs.existsSync(pasta + '/.em-prova')); await liga(); await pr.getByText('versão 9.9.9').waitFor({ timeout: 15000 }); await pr.getByText('Câmera D').waitFor({ timeout: 15000 });
 
   // sem ninguém na tela e fora do Wi-Fi, a placa volta para a rede salva; se a pessoa saiu do Wi-Fi, não volta
   await pr.close(); const nmj = () => JSON.parse(fs.readFileSync(nm)); fs.writeFileSync(nm, JSON.stringify({ ...nmj(), on: '' })); await ate(() => nmj().on === 'Igreja: Produção', 'voltar ao Wi-Fi sozinha');

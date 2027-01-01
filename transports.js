@@ -120,8 +120,13 @@
           this.onUpdate('timecode', [24, 16, 8, 0].map((s) => String(b((n >> s) & 0xff)).padStart(2, '0')).join(':'));
         });
       } catch (e) { this.log('!', 'timecode: ' + e.message); }
+      if (this.zoomAnda) { this.paraN = 0; this.do('zoomVel', 0); } // caiu com o zoom andando: para assim que volta
     }
-    close() { this.closed = true; this.dev?.gatt?.disconnect(); this.onClose(); }
+    async close() {
+      this.closed = true; this.onClose();
+      if (this.zoomAnda && this.out) await Promise.race([this.do('zoomVel', 0), new Promise((r) => setTimeout(r, 400))]);
+      this.dev?.gatt?.disconnect();
+    }
     async sendRaw(pkt, note) {
       this.log('→', `${this.name} ${P.hex(pkt)}${note ? '  (' + note + ')' : ''}`);
       if (!this.out) return;
@@ -129,7 +134,7 @@
       this.busy = true;
       try { await (this.out.writeValueWithResponse ? this.out.writeValueWithResponse(pkt) : this.out.writeValue(pkt)); }
       catch (e) { this.log('!', 'falha ao enviar: ' + e.message); }
-      this.busy = false;
+      this.busy = false; if (this.queue.length) this.esvazia();
     }
     // Troca BRAW <-> ProRes: a câmera às vezes ignora o comando sozinho. Tenta vários jeitos e para no primeiro que a câmera confirmar.
     async codecSwitch(c, v, w, h) {
@@ -162,7 +167,7 @@
       if (action === 'formatCard') return this.onUpdate('formatResult', { ok: false, msg: `Formatar não existe no protocolo ${this.kind === 'ATEM' ? 'da ATEM' : 'Bluetooth'} da Blackmagic. Use a conexão Rede ou o menu da câmera.` });
       const map = {
         focus: () => P.cmd.focus(a[0]), autoFocus: () => P.cmd.autoFocus(), iris: () => P.cmd.irisNorm(a[0]), fstop: () => P.cmd.fstop(a[0]),
-        autoIris: () => P.cmd.autoIris(), zoom: () => P.cmd.zoomNorm(a[0]), ois: () => P.cmd.ois(a[0]),
+        autoIris: () => P.cmd.autoIris(), zoom: () => P.cmd.zoomNorm(a[0]), zoomVel: () => P.cmd.zoomVel(a[0]), ois: () => P.cmd.ois(a[0]),
         iso: () => P.cmd.iso(a[0]), gainDb: () => P.cmd.gainDb(a[0]), shutterAngle: () => P.cmd.shutterAngle(a[0]), shutterSpeed: () => P.cmd.shutterSpeed(a[0]), nd: () => P.cmd.ndFilter(a[0], a[1]),
         wb: () => P.cmd.whiteBalance(a[0], a[1]), autoWB: () => P.cmd.autoWB(), record: () => P.cmd.record(a[0]),
         lift: () => P.cmd.lift(...a), gamma: () => P.cmd.gamma(...a), gain: () => P.cmd.gain(...a), offset: () => P.cmd.offset(...a),
@@ -243,13 +248,23 @@
       const pkt = map[action]();
       this.log('→', this.name + ' ' + P.hex(pkt));
       if (!this.out) return;
+      // zoom: na fila só fica o último pedido; senão a lente segue andando atrás de posições velhas depois de soltar
+      if (pkt[4] === 0 && (pkt[5] === 8 || pkt[5] === 9)) this.queue = this.queue.filter((q) => !(q[4] === 0 && q[5] === pkt[5]));
       this.queue.push(pkt);
+      return this.esvazia();
+    }
+    async esvazia() {
       if (this.busy) return;
       this.busy = true;
       while (this.queue.length) {
-        const p = this.queue.shift();
-        try { await (this.out.writeValueWithResponse ? this.out.writeValueWithResponse(p) : this.out.writeValue(p)); }
-        catch (e) { this.log('!', 'falha ao enviar: ' + e.message); }
+        const p = this.queue.shift(), ehVel = p[4] === 0 && p[5] === 9, parar = ehVel && !p[8] && !p[9];
+        if (ehVel && !parar) this.zoomAnda = true;
+        try { await (this.out.writeValueWithResponse ? this.out.writeValueWithResponse(p) : this.out.writeValue(p)); if (parar) { this.zoomAnda = false; this.paraN = 0; } }
+        catch (e) {
+          this.log('!', 'falha ao enviar: ' + e.message);
+          // a parada do zoom não pode se perder: insiste, a não ser que já haja pedido mais novo
+          if (parar && this.out && (this.paraN = (this.paraN || 0) + 1) < 6) { await new Promise((r) => setTimeout(r, 120)); if (!this.queue.some((q) => q[4] === 0 && q[5] === 9)) this.queue.unshift(p); }
+        }
       }
       this.busy = false;
     }
@@ -350,7 +365,26 @@
         case '/colorCorrection/offset': u('offset', cc(d)); break;
       }
     }
-    close() { this.closed = true; this.ws?.close(); this.onClose(); }
+    close() { this.closed = true; this.zv = 0; this.ws?.close(); this.onClose(); }
+    // Um pedido de zoom por vez, sempre o mais novo: pedidos juntos chegavam fora de ordem e a lente ia e voltava
+    async zoomPara(v) {
+      this.zQuer = v; if (this.zIndo) return; this.zIndo = true;
+      try { while (this.zQuer != null) { const q = this.zQuer; this.zQuer = null; await this.req('PUT', '/lens/zoom', { normalised: q }); } }
+      finally { this.zIndo = false; }
+    }
+    // A API de rede não tem velocidade de zoom, só posição: a posição anda aos poucos enquanto a pessoa segura
+    async zoomAndar(v) {
+      this.zv = v; if (!v || this.zAnda) return; this.zAnda = true;
+      try {
+        let p = (await this.req('GET', '/lens/zoom'))?.normalised, t = Date.now();
+        if (!Number.isFinite(p)) throw new Error('a câmera não informou a posição do zoom');
+        while (this.zv && !this.closed) {
+          await new Promise((r) => setTimeout(r, 60));
+          const n = Date.now(), antes = p; p = Math.max(0, Math.min(1, p + this.zv * 0.4 * Math.min(0.25, (n - t) / 1000))); t = n;
+          if (this.zv && p !== antes) await this.zoomPara(Math.round(p * 1e4) / 1e4);
+        }
+      } finally { this.zAnda = false; }
+    }
     async do(action, ...a) {
       const rgb = (x) => ({ red: x[0], green: x[1], blue: x[2], luma: x[3] });
       const d = this.display;
@@ -360,7 +394,6 @@
         iris: ['PUT', '/lens/iris', { normalised: a[0] }],
         fstop: ['PUT', '/lens/iris', { apertureNumber: Math.round(a[0] * 100) }],
         autoIris: ['PUT', '/video/autoExposure', { mode: 'OneShot', type: 'Iris' }],
-        zoom: ['PUT', '/lens/zoom', { normalised: a[0] }],
         iso: ['PUT', '/video/iso', { iso: a[0] }],
         gainDb: ['PUT', '/video/gain', { gain: a[0] }],
         shutterAngle: ['PUT', '/video/shutter', { shutterAngle: Math.round(a[0] * 100) }],
@@ -377,7 +410,9 @@
         audio: null,
       };
       try {
-        if (action === 'wb') {
+        if (action === 'zoom') await this.zoomPara(a[0]);
+        else if (action === 'zoomVel') await this.zoomAndar(a[0]);
+        else if (action === 'wb') {
           await this.req('PUT', '/video/whiteBalance', { whiteBalance: a[0] });
           await this.req('PUT', '/video/whiteBalanceTint', { whiteBalanceTint: a[1] });
         } else if (action === 'monitor') {
@@ -484,11 +519,12 @@
         this.onUpdate('timecode', [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60, f % 24].map((x) => String(x).padStart(2, '0')).join(':'));
       }, 1000 / 24);
     }
-    close() { clearInterval(this.timer); this.onClose(); }
+    close() { clearInterval(this.timer); clearInterval(this.zT); this.onClose(); }
     async do(action, ...a) {
       this.log('→', `${this.name} ${action}(${a.map((x) => (typeof x === 'number' ? +x.toFixed(3) : x)).join(', ')})`);
       const u = this.onUpdate;
       ({
+        zoom: () => u('zoom', this.z = a[0]), zoomVel: () => { clearInterval(this.zT); if (a[0]) this.zT = setInterval(() => u('zoom', this.z = Math.max(0, Math.min(1, (this.z || 0) + a[0] * 0.02))), 50); },
         record: () => { this.rec = a[0]; u('recording', a[0]); },
         monitor: () => u('mon', { out: a[0], key: a[1], on: a[2] }), focus: () => u('focus', a[0]), iris: () => u('iris', a[0]), fstop: () => u('fstop', a[0]),
         iso: () => u('iso', a[0]), gainDb: () => u('gainDb', a[0]), wb: () => { u('wb', a[0]); u('tint', a[1]); },
@@ -519,7 +555,12 @@
       if (!atemBus.ready()) this.log('!', `${this.name}: conecte a ponte e a ATEM na aba ATEM para os comandos chegarem.`);
     }
     async onDrop() {}
-    close() { this.closed = true; atemBus.cams.delete(this); this.onClose(); }
+    close() { if (this.zT) this.do('zoomVel', 0); this.closed = true; atemBus.cams.delete(this); this.onClose(); }
+    // Enquanto o zoom anda, o pedido se repete: se este aparelho sumir, a ponte manda parar
+    do(action, ...a) {
+      if (action === 'zoomVel') { clearInterval(this.zT); this.zT = a[0] ? setInterval(() => this.sendAtem(P.cmd.zoomVel(a[0])), 300) : null; }
+      return super.do(action, ...a);
+    }
     async sendRaw(pkt, note) { this.log('→', `${this.name} ${P.hex(pkt)}${note ? '  (' + note + ')' : ''}`); return this.sendAtem(pkt); }
     async sendAtem(pkt) {
       const cs = P.parse(new Uint8Array(pkt.buffer || pkt));
@@ -545,11 +586,16 @@
   class RemoteCam {
     constructor(log, info) {
       this.kind = 'Remoto'; this.log = log; this.rid = info.id; this.name = info.name; this.via = info.kind; this.model = info.model || ''; if (info.caps) this.caps = info.caps; this.label = info.label || '';
-      this.outputs = info.outputs || Object.keys(O.OUTPUTS); this.mon = {}; this.onUpdate = () => {}; this.onClose = () => {}; this.init = info.state || {};
+      this.outputs = info.outputs || Object.keys(O.OUTPUTS); this.mon = {}; this.mov = {}; this.onUpdate = () => {}; this.onClose = () => {}; this.init = info.state || {};
     }
     async open() { setTimeout(() => { for (const [k, v] of Object.entries(this.init)) this.onUpdate(k, v); }, 30); }
-    close() { this.closed = true; this.onClose(); }
+    close() { for (const k of Object.keys(this.mov)) clearInterval(this.mov[k]); this.closed = true; this.onClose(); }
     async do(action, ...args) {
+      // movimento contínuo: repete enquanto dura (viva), para a câmera parar sozinha se este aparelho sumir
+      if (/^(panTilt|zoomVel|focoVel)$/.test(action)) {
+        clearInterval(this.mov[action]); delete this.mov[action];
+        if (args[0] || args[1]) { const m = () => remoteBus.send({ type: 'rcmd', id: this.rid, action, args, viva: 1 }); this.mov[action] = setInterval(m, 300); if (!m()) this.log('!', `${this.name}: ponte desconectada, comando não enviado`); return; }
+      }
       if (!remoteBus.send({ type: 'rcmd', id: this.rid, action, args })) this.log('!', `${this.name}: ponte desconectada, comando não enviado`);
     }
   }

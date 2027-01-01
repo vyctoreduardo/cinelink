@@ -270,7 +270,7 @@
     ['PTZ', 'ptz', '', (c) => soMarca(c, 'panTilt', 'zoomVel', 'focoVel', 'focoManual', 'presetIr')],
     ['ISO', 'wheel', 'iso', (c) => !ehGanho(c) && tem(c, 'iso')], ['GANHO', 'wheel', 'gainDb', ehGanho],
     ['ÍRIS', 'wheel', 'iris', (c) => tem(c, 'iris', 'fstop')], ['WB', 'wheel', 'wb', (c) => tem(c, 'wb')], ['OBTUR.', 'wheel', 'shut', (c) => tem(c, 'shutterAngle', 'shutterSpeed')],
-    ['FOCO', 'wheel', 'focus', (c) => tem(c, 'focus')], ['ZOOM', 'wheel', 'zoom', (c) => tem(c, 'zoom')], ['ÁUDIO', 'wheel', 'audio', (c) => tem(c, 'audio')],
+    ['FOCO', 'wheel', 'focus', (c) => tem(c, 'focus')], ['ZOOM', 'ptz', '', (c) => !c?.caps], ['ZOOM', 'wheel', 'zoom', (c) => soMarca(c, 'zoom')], ['ÁUDIO', 'wheel', 'audio', (c) => tem(c, 'audio')],
     ['COR', 'cor', '', (c) => tem(c, 'lift', 'gamma', 'gain', 'offset', 'contrast', 'hueSat')],
     ['CÂMERA', 'lista', 'aj', (c) => ajustes(c).length > 0],
     ['ND', 'wheel', 'nd', (c) => tem(c, 'nd')], ['TINT', 'wheel', 'tint', (c) => !c?.caps], ['AUTO', 'lista', 'auto', (c) => tem(c, 'autoFocus', 'autoIris', 'autoWB')],
@@ -312,7 +312,7 @@
     }
     if (screen === 'cor') { const AC = { ctr: 'contrast', piv: 'contrast', sat: 'hueSat', hue: 'hueSat', lmix: 'lumaMix' }; document.querySelectorAll('#grid3 [data-m]').forEach((b) => { b.hidden = !tem(c, AC[b.dataset.m] || b.dataset.m); }); $('corReset').hidden = !tem(c, 'resetColor'); }
     if (screen === 'ptz') {
-      const pad = soMarca(c, 'panTilt'); $('pPad').hidden = !pad; $('ptz').classList.toggle('semPad', !pad); document.querySelectorAll('#ptz [data-v]').forEach((b) => { b.hidden = !soMarca(c, 'zoomVel'); });
+      const pad = soMarca(c, 'panTilt'); $('pPad').hidden = !pad; $('ptz').classList.toggle('semPad', !pad); document.querySelectorAll('#ptz [data-v]').forEach((b) => { b.hidden = !tem(c, 'zoomVel'); });
       $('pFoco').hidden = !soMarca(c, 'focoVel', 'autoFocus', 'focoManual'); $('pPos').hidden = !soMarca(c, 'presetIr', 'posInicial'); $('pVel').textContent = 'VELOC. ' + Math.round(PT.vel * 100) + '%';
     }
     if (screen === 'ptzf') {
@@ -328,7 +328,7 @@
   function ptzManda(action, x, y = 0) {
     const args = [x, y].map((v) => Math.round(v * 20) / 20 || 0), m = PT.mov.get(action), zero = !args[0] && !args[1];
     if (zero) { if (m) { clearTimeout(m.prox); PT.mov.delete(action); send({ type: 'rcmd', id: m.id, action, args: [0, 0] }); } return; }
-    const c = cam(); if (!c || !soMarca(c, action)) return;
+    const c = cam(); if (!c || !(soMarca(c, action) || (action === 'zoomVel' && tem(c, action)))) return;
     const n = m || { id: c.id, t: 0, args: null }; if (n.quer && n.quer.join() === args.join()) return; n.quer = args; if (!m) PT.mov.set(action, n);
     const vai = () => { n.t = Date.now(); n.args = n.quer; if (!send({ type: 'rcmd', id: n.id, action, args: n.args, viva: 1 })) ptzPara(); };
     clearTimeout(n.prox); if (Date.now() - n.t > 80) vai(); else n.prox = setTimeout(vai, 80);

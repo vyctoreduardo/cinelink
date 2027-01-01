@@ -13,6 +13,9 @@ let lib; function usb() { if (lib === undefined) { try { lib = require(process.e
 
 const PADRAO = 'Micro Converter BiDirectional 12G', texto = (b) => { const f = b.indexOf(0); return b.subarray(0, f < 0 ? b.length : f).toString('utf8').replace(/[\x00-\x1f\x7f]/g, '').trim(); };
 
+// O nome que cabe no conversor. "fim" marca a LUT com Proc Amp e nunca é cortado.
+function nomeCurto(nome, fim = '') { let s = nome.replace(/[/\\:\x00-\x1f]/g, ' ').trim(); while (Buffer.byteLength(s + fim) > 63) s = [...s].slice(0, -1).join('').trim(); return s + fim; }
+
 class Conversor {
   constructor(d) { this.d = d; this.nome = PADRAO; this.serie = d.serialNumber || ''; }
   // Abre só na hora de usar e solta em seguida, para o Converters Setup também poder abrir.
@@ -44,7 +47,7 @@ class Conversor {
   // Liga ou desliga as duas saídas de uma vez e devolve como elas estavam.
   async ativar(on, quais) { const { sdi, hdmi } = await this.estadoAtual(), antes = { sdi, hdmi }; for (const k of Object.keys(SAIDAS)) { const v = !!on && !!quais[k]; if (v !== antes[k]) await this.ligarSaida(k, v); } return antes; }
   enviar(nome, lut, anda) {
-    const dados = cube.empacota(cube.para33(lut)); let curto = nome.replace(/[/\\:\x00-\x1f]/g, ' ').trim(); while (Buffer.byteLength(curto) > 63) curto = [...curto].slice(0, -1).join('').trim();
+    const dados = cube.empacota(cube.para33(lut)), curto = nomeCurto(nome);
     return this.usa(async () => {
       try { await this.gravar('LutData', dados, anda); await this.gravar('LutName', Buffer.from(curto)); } catch (e) { throw new Error(`a gravação parou no meio (${e.message}). Mande a LUT de novo antes de usar o conversor.`); }
       if (await this.nomeLut() !== curto) throw new Error('o conversor não confirmou a LUT nova. Mande de novo.');
@@ -61,4 +64,4 @@ async function procura() {
     return { id, d, semLut: d.productId === COM_LUT ? '' : OUTROS[d.productId] };
   });
 }
-module.exports = { Conversor, procura };
+module.exports = { Conversor, procura, nomeCurto };

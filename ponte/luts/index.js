@@ -1,12 +1,12 @@
 // Gerente das caixas de LUT: ColorBox e SmartView (rede), conversor da Blackmagic (USB) e a pasta de LUTs guardadas na ponte.
 // App → ponte:  lut {rid, op, id?, ...}      Ponte → app:  lutOk {rid, ok, msg?, cheio?, noAr?} · luts {usb, caixas, arquivos}
-const fs = require('fs'), path = require('path'), { hostOk } = require('../marcas'), cube = require('./cube'), ColorBox = require('./colorbox'), SmartView = require('./smartview'), { Conversor, procura } = require('./conversor'), davinci = require('./davinci');
-const ASSENTA = 800, NOME_VIVO = 'DaVinci ao vivo', REDE = { colorbox: ColorBox, smartview: SmartView };
+const fs = require('fs'), crypto = require('crypto'), path = require('path'), { hostOk } = require('../marcas'), cube = require('./cube'), ColorBox = require('./colorbox'), SmartView = require('./smartview'), { Conversor, procura, nomeCurto } = require('./conversor'), pa = require('./procamp'), davinci = require('./davinci');
+const ASSENTA = 800, ASSENTA_PA = 1200, FIM_PA = ' +PA', NOME_VIVO = 'DaVinci ao vivo', REDE = { colorbox: ColorBox, smartview: SmartView };
 
 module.exports = function gerente({ cfg, dir, salvar, clientes }) {
   const caixas = new Map(); let ultimo = '', temUsb = true; for (const t of Object.keys(REDE)) if (!Array.isArray(cfg[t])) cfg[t] = [];
   const arquivos = () => { try { return fs.readdirSync(dir).filter((f) => /\.cube$/i.test(f)).map((f) => f.slice(0, -5)).sort((a, b) => a.localeCompare(b)); } catch { return []; } };
-  const ficha = (c) => ({ id: c.id, tipo: c.tipo, nome: c.nome, host: c.host || '', link: c.link, erro: c.erro || '', ocupado: c.ocupado || '', noAr: !!c.noAr, ...c.estado, vivo: !!c.vivo, vivoMs: c.vivo?.ms || 0, vivoErro: c.vivo?.erro || '' });
+  const ficha = (c) => ({ id: c.id, tipo: c.tipo, nome: c.nome, host: c.host || '', link: c.link, erro: c.erro || '', ocupado: c.ocupado || '', noAr: !!c.noAr, ...c.estado, vivo: !!c.vivo, vivoMs: c.vivo?.ms || 0, vivoErro: c.vivo?.erro || '', ...(c.tipo === 'conversor' && !c.estado.semLut ? { pa: fichaPa(c) } : {}) });
   const foto = () => JSON.stringify({ type: 'luts', usb: temUsb, davinci: { ligado: dv.ligado, clip: cor?.clip || '', aviso: dvAviso, temCor: !!cor }, caixas: [...caixas.values()].map(ficha), arquivos: arquivos() });
   function avisa() { const s = foto(); if (s === ultimo) return; ultimo = s; for (const w of clientes()) if (w.readyState === 1) w.send(s); }
   // Cor do DaVinci ao vivo. Cada caixa ligada guarda em c.vivo o que falta mandar; se chegam várias enquanto uma vai, só a última vale.
@@ -27,11 +27,38 @@ module.exports = function gerente({ cfg, dir, salvar, clientes }) {
     v.indo = true; const x = cor; let falhou = false;
     try {
       if (c.tipo === 'colorbox') await (c.cx.ws ? c.cx.mandaVivo(x.l) : naFila(c, () => c.vivo === v && c.cx.mandaVivo(x.l))), c.estado = { ...c.estado, dinamica: true, ligada: true };
-      else await naFila(c, async () => { if (c.vivo !== v) return; c.ocupado = 'Gravando cor'; avisa(); try { await c.cx.enviar(NOME_VIVO, x.l); c.estado = { ...c.estado, lut: NOME_VIVO }; } finally { c.ocupado = ''; } });
+      else await naFila(c, async () => { if (c.vivo !== v) return; c.ocupado = 'Gravando cor'; avisa(); try { await c.cx.enviar(NOME_VIVO, x.l); c.estado = { ...c.estado, lut: NOME_VIVO }; trocouLut(c, NOME_VIVO, x.texto); } finally { c.ocupado = ''; } });
       v.feita = x; v.erro = ''; v.ms = Math.max(1, Math.round(Date.now() - Math.max(x.inicio, v.desde)));
     } catch (e) { falhou = true; v.erro = e.message; }
     v.indo = false; if (c.vivo !== v) { if (!c.vivo) c.cx?.fechaVivo?.(); return avisa(); } avisa();
     if (falhou) v.relogio = setTimeout(() => toca(c), 2000); else toca(c);
+  }
+  // Proc Amp no conversor: ele guarda uma LUT só e não devolve os dados dela, então a original fica na ponte e cada ajuste parte dela.
+  //   cfg.lutPa[id] = { base, arq, enviada, valores }: nome da original, cópia dela, nome gravado no aparelho e ajustes que estão nele.
+  //   c.pa = ajuste pedido que ainda não foi gravado · c.base = última LUT mandada por aqui, inteira
+  const ORIG = path.join(dir, '.originais'), paCfg = (c) => cfg.lutPa?.[c.id], origem = (r) => path.join(ORIG, path.basename(String(r.arq)));
+  function original(c) { // de onde sai a original da LUT que está no conversor agora, ou null se não dá para saber
+    const lut = c.estado.lut, r = paCfg(c); if (!lut) return null; if (r && r.enviada === lut && fs.existsSync(origem(r))) return { nome: r.base, texto: () => fs.readFileSync(origem(r), 'utf8'), valores: r.valores };
+    if (c.base && nomeCurto(c.base.nome) === lut) return { nome: c.base.nome, texto: () => c.base.texto, valores: pa.NEUTRO };
+    const a = arquivos().find((x) => nomeCurto(x) === lut); return a ? { nome: a, texto: () => fs.readFileSync(path.join(dir, a + '.cube'), 'utf8'), valores: pa.NEUTRO } : null;
+  }
+  const fichaPa = (c) => { const o = c.pa?.o || original(c); return { base: o?.nome || '', tem: !!o, valores: c.pa?.valores || o?.valores || pa.NEUTRO, falta: !!c.pa && !c.pa.erro, erro: c.pa?.erro || c.paAviso || '' }; };
+  function guardaPa(c, r) { // sem registro: o conversor recebeu outra LUT e a cópia antiga não serve mais
+    const velho = paCfg(c), l = { ...cfg.lutPa }; if (!velho && !r) return; if (r) l[c.id] = r; else delete l[c.id]; cfg.lutPa = l; salvar(); if (velho && !Object.values(l).some((x) => x.arq === velho.arq)) fs.rmSync(origem(velho), { force: true });
+  }
+  function trocouLut(c, nome, texto) { clearTimeout(c.pa?.relogio); c.pa = null; c.paAviso = ''; c.base = { nome, texto }; guardaPa(c, null); }
+  // Cada envio regrava a memória do conversor: espera a pessoa parar e não manda o que já está nele.
+  function marcaPa(c) { clearTimeout(c.pa.relogio); c.pa.relogio = setTimeout(() => naFila(c, () => gravaPa(c)).catch(() => {}), ASSENTA_PA); }
+  async function gravaPa(c) {
+    const p = c.pa; if (!p || caixas.get(c.id) !== c) return; const v = p.valores, o = p.o; if (!p.refaz && pa.igual(v, o.valores)) { c.pa = null; return avisa(); }
+    c.ocupado = 'Gravando ajuste'; avisa();
+    try {
+      if (!p.refaz) { const e = await c.cx.estadoAtual(); if (e.lut !== c.estado.lut) { c.estado = e; if (c.pa === p) c.pa = null; c.paAviso = 'A LUT deste conversor foi trocada por outro programa. Nada foi enviado.'; return; } }
+      const texto = o.texto(), lut = pa.aplica(cube.le(texto), v), nome = nomeCurto(o.nome, pa.neutro(v) ? '' : FIM_PA), arq = crypto.createHash('sha1').update(texto).digest('hex').slice(0, 20) + '.cube';
+      fs.mkdirSync(ORIG, { recursive: true }); if (!fs.existsSync(path.join(ORIG, arq))) fs.writeFileSync(path.join(ORIG, arq), texto);
+      await c.cx.enviar(nome, lut); guardaPa(c, { base: o.nome, arq, enviada: nome, valores: v }); c.estado = { ...c.estado, lut: nome }; console.log(`[LUT] Proc Amp em ${o.nome} → ${c.nome}`);
+      if (c.pa === p) { if (pa.igual(p.valores, v)) c.pa = null; else { p.o = original(c); p.refaz = false; p.erro = ''; } } // mexeu durante a gravação: o relógio dela manda o último valor
+    } catch (e) { if (c.pa === p) { p.erro = e.message; p.refaz = true; } } finally { c.ocupado = ''; avisa(); }
   }
   // uma coisa por vez em cada caixa: a leitura de rotina nunca entra no meio de uma gravação
   const naFila = (c, fn) => { const p = c.fila.then(fn); c.fila = p.catch(() => {}); return p; };
@@ -53,7 +80,7 @@ module.exports = function gerente({ cfg, dir, salvar, clientes }) {
   setInterval(() => ronda().catch(() => {}), 3000).unref();
 
   const nomeArq = (n) => { const s = String(n || '').normalize('NFC').replace(/\.cube$/i, '').replace(/[/\\:*?"<>|\x00-\x1f]/g, ' ').replace(/^[.\s]+/, '').trim().slice(0, 80); if (!s) throw new Error('nome de LUT inválido'); return s; };
-  const abre = (n) => { const s = nomeArq(n); if (!arquivos().includes(s)) throw new Error('essa LUT não está mais guardada na ponte'); return [s, cube.le(fs.readFileSync(path.join(dir, s + '.cube'), 'utf8'))]; };
+  const abre = (n) => { const s = nomeArq(n); if (!arquivos().includes(s)) throw new Error('essa LUT não está mais guardada na ponte'); const t = fs.readFileSync(path.join(dir, s + '.cube'), 'utf8'); return [s, cube.le(t), t]; };
 
   const OPS = {
     guardar(m) { const n = nomeArq(m.nome), l = cube.le(m.texto); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, n + '.cube'), m.texto); return l.n === cube.LADO ? `${n} guardada` : `${n} guardada (${l.n} pontos; vai para as caixas em 33)`; },
@@ -70,7 +97,7 @@ module.exports = function gerente({ cfg, dir, salvar, clientes }) {
       const noAr = caixas.get(id)?.noAr ?? true; if (caixas.has(id)) paraVivo(caixas.get(id)); const c = nova(id, 'colorbox', { host, acesso, cx, noAr, nome: cx.nome }); cfg.colorbox = [...cfg.colorbox.filter((x) => x.host !== host), { host, nome: cx.nome, noAr, ...acesso }]; salvar(); await naFila(c, () => le(c, true)); return `${cx.nome} conectado`;
     },
     remover(m, c) { if (!REDE[c.tipo]) throw new Error('para tirar o conversor, desconecte o cabo USB'); paraVivo(c); c.cx?.fechaVivo?.(); caixas.delete(c.id); cfg[c.tipo] = cfg[c.tipo].filter((x) => x.host !== c.host); salvar(); return `${c.nome} removido`; },
-    async aplicar(m, c) { const [n, l] = abre(m.nome); let pc = -1; await c.cx.enviar(n, l, c.tipo === 'colorbox' ? Math.trunc(+m.entrada) || 0 : (f) => { const p = Math.floor(f * 10) * 10; if (p !== pc) { pc = p; c.ocupado = `Gravando LUT ${p}%`; avisa(); } }); console.log(`[LUT] ${n} → ${c.nome}`); return `${n} no ${c.nome}`; },
+    async aplicar(m, c) { const [n, l, texto] = abre(m.nome); let pc = -1; if (c.tipo === 'conversor') { clearTimeout(c.pa?.relogio); c.pa = null; } await c.cx.enviar(n, l, c.tipo === 'colorbox' ? Math.trunc(+m.entrada) || 0 : (f) => { const p = Math.floor(f * 10) * 10; if (p !== pc) { pc = p; c.ocupado = `Gravando LUT ${p}%`; avisa(); } }); if (c.tipo === 'conversor') trocouLut(c, n, texto); console.log(`[LUT] ${n} → ${c.nome}`); return `${n} no ${c.nome}`; },
     async escolher(m, c) { await c.cx.escolher(Math.trunc(+m.entrada)); }, async bypass(m, c) { await c.cx.bypass(m.on); }, async preset(m, c) { await c.cx.preset(Math.trunc(+m.entrada)); }, async modoLut(m, c) { await c.cx.paraModoLut(); },
     async identificar(m, c) { await c.cx.identificar(); return `Borda branca no ${c.nome} por 15 segundos`; },
     noAr(m, c) { c.noAr = !!m.on; cfg.colorbox = cfg.colorbox.map((x) => (x.host === c.host ? { ...x, noAr: c.noAr } : x)); salvar(); },
@@ -94,13 +121,19 @@ module.exports = function gerente({ cfg, dir, salvar, clientes }) {
   OPS.procAmpLigar = async (m, c) => { await c.cx.procAmpLigar(!!m.on); return `Proc Amp ${m.on ? 'ligado' : 'desligado'} no ${c.nome}`; };
   // Ajuste fino, várias vezes por segundo enquanto a pessoa arrasta: sem "ocupado" e sem reler a caixa inteira.
   OPS.procAmp = (m, c) => naFila(c, async () => { const procAmp = await c.cx.procAmp(m.valores || {}); c.estado = { ...c.estado, procAmp }; });
+  OPS.procAmpLut = (m, c) => {
+    if (c.vivo) throw new Error('desligue o DaVinci ao vivo neste conversor para usar o Proc Amp'); const o = c.pa?.o || original(c); if (!o) throw new Error('o app não tem a LUT original deste conversor. Mande a LUT por aqui primeiro.');
+    c.pa = { refaz: false, ...c.pa, o, valores: { ...(c.pa?.valores || o.valores), ...pa.valida(m.valores) }, erro: '' }; c.paAviso = ''; marcaPa(c);
+  };
+  // Para usar o Proc Amp sem LUT, ou quando a original não está na ponte: começa de uma LUT que não muda nada.
+  OPS.procAmpZero = async (m, c) => { const l = pa.lisa(), n = 'Sem LUT'; await c.cx.enviar(n, l); trocouLut(c, n, cube.escreve(l)); return `Proc Amp pronto no ${c.nome}, sem LUT`; };
   OPS.guardarCor = (m) => { if (!cor) throw new Error('ainda não chegou nenhuma cor do DaVinci'); return OPS.guardar({ nome: m.nome, texto: cor.texto }); };
   // Liga ou desliga a cor ao vivo numa caixa. A caixa só é tocada quando a primeira LUT do DaVinci chega.
   OPS.vivo = async (m, c) => {
     if (!m.on) { paraVivo(c); return `Cor ao vivo desligada. O ${c.nome} fica com a última cor.`; } if (c.vivo) return '';
-    if (c.tipo === 'colorbox') c.cx.modoLut(c.estado.modo); if (!dv.ligado) { cor = null; dvAviso = ''; await dv.liga(); } c.vivo = { desde: Date.now() }; toca(c); return `Cor ao vivo ligada no ${c.nome}`;
+    if (c.tipo === 'colorbox') c.cx.modoLut(c.estado.modo); if (!dv.ligado) { cor = null; dvAviso = ''; await dv.liga(); } clearTimeout(c.pa?.relogio); c.pa = null; c.vivo = { desde: Date.now() }; toca(c); return `Cor ao vivo ligada no ${c.nome}`;
   };
-  const SO = { escolher: 'colorbox smartview', aplicar: 'colorbox conversor', ativar: 'colorbox conversor', vivo: 'colorbox conversor', identificar: 'smartview', noAr: 'colorbox', bypass: 'colorbox', preset: 'colorbox', modoLut: 'colorbox', procAmp: 'colorbox', procAmpLigar: 'colorbox', saida: 'conversor', renomear: 'conversor smartview' }, COM_CAIXA = new Set([...Object.keys(SO), 'remover']), TROCA_COR = new Set(['aplicar', 'ativar', 'escolher', 'preset', 'modoLut']), MUDA_AR = new Set([...TROCA_COR, 'bypass', 'vivo', 'procAmp', 'procAmpLigar']); // MUDA_AR: com a trava No ar, só com a confirmação da pessoa
+  const SO = { escolher: 'colorbox smartview', aplicar: 'colorbox conversor', ativar: 'colorbox conversor', vivo: 'colorbox conversor', identificar: 'smartview', noAr: 'colorbox', bypass: 'colorbox', preset: 'colorbox', modoLut: 'colorbox', procAmp: 'colorbox', procAmpLigar: 'colorbox', procAmpLut: 'conversor', procAmpZero: 'conversor', saida: 'conversor', renomear: 'conversor smartview' }, COM_CAIXA = new Set([...Object.keys(SO), 'remover']), TROCA_COR = new Set(['aplicar', 'procAmpZero', 'ativar', 'escolher', 'preset', 'modoLut']), MUDA_AR = new Set([...TROCA_COR, 'bypass', 'vivo', 'procAmp', 'procAmpLigar']); // MUDA_AR: com a trava No ar, só com a confirmação da pessoa
   async function msg(ws, m) {
     const diz = (x) => { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'lutOk', rid: m.rid, ...x })); };
     try {
@@ -108,8 +141,8 @@ module.exports = function gerente({ cfg, dir, salvar, clientes }) {
       if (!COM_CAIXA.has(op) || op === 'remover') { const c = caixas.get(m.id); if (op === 'remover' && !c) throw new Error('essa caixa não está mais na lista'); txt = await OPS[op](m, c); } else {
         const c = caixas.get(m.id); if (!c || c.link !== 'ok') throw new Error('essa caixa está desconectada'); if (c.estado.semLut || (SO[op] && !SO[op].split(' ').includes(c.tipo))) throw new Error('esse aparelho não tem essa função');
         if (c.noAr && m.confirmado !== true && MUDA_AR.has(op) && !(op === 'vivo' && !m.on)) return diz({ ok: false, noAr: true, msg: `o ${c.nome} está com a trava No ar. Atualize o app para confirmar a troca.` });
-        if (op === 'vivo' || op === 'procAmp') { txt = await OPS[op](m, c); avisa(); return diz({ ok: true, msg: txt }); } if (TROCA_COR.has(op)) paraVivo(c); // escolha da pessoa vale mais que a cor ao vivo
-        txt = await naFila(c, async () => { c.ocupado = op === 'aplicar' ? 'Gravando LUT' : 'Aplicando'; avisa(); try { return await OPS[op](m, c); } finally { c.ocupado = ''; await le(c, true).catch(() => {}); } });
+        if (op === 'vivo' || op === 'procAmp' || op === 'procAmpLut') { txt = await OPS[op](m, c); avisa(); return diz({ ok: true, msg: txt }); } if (TROCA_COR.has(op)) paraVivo(c); // escolha da pessoa vale mais que a cor ao vivo
+        txt = await naFila(c, async () => { c.ocupado = op === 'aplicar' || op === 'procAmpZero' ? 'Gravando LUT' : 'Aplicando'; avisa(); try { return await OPS[op](m, c); } finally { c.ocupado = ''; await le(c, true).catch(() => {}); } });
       }
       avisa(); diz({ ok: true, msg: txt || '' });
     } catch (e) { avisa(); diz({ ok: false, msg: e.message, ...(e.cheio ? { cheio: true } : {}) }); }

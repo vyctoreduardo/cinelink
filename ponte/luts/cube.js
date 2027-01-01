@@ -19,12 +19,12 @@ function le(texto) {
   return { n, titulo, min, max, p };
 }
 
-// Mesma ordem do .cube: o vermelho anda primeiro. LUT de outro tamanho ou de outra faixa de entrada é recalculada em 33 pontos.
-function para33(l) {
-  if (l.n === LADO && l.min.every((x) => x === 0) && l.max.every((x) => x === 1)) return l;
-  const { n, min, max, p } = l, f = [], eixo = (i, c) => { const x = Math.max(0, Math.min(n - 1, (i / (LADO - 1) - min[c]) / (max[c] - min[c]) * (n - 1))), a = Math.min(n - 2, Math.floor(x)); return [a, x - a]; };
+// "antes" muda a cor de entrada de cada ponto antes de passar pela LUT (Proc Amp). Mesma ordem do .cube: o vermelho anda primeiro. LUT de outro tamanho ou de outra faixa de entrada é recalculada em 33 pontos.
+function para33(l, antes) {
+  if (!antes && l.n === LADO && l.min.every((x) => x === 0) && l.max.every((x) => x === 1)) return l;
+  const { n, min, max, p } = l, f = [], eixo = (i, c) => { const x = Math.max(0, Math.min(n - 1, (Math.max(0, Math.min(1, i)) - min[c]) / (max[c] - min[c]) * (n - 1))), a = Math.min(n - 2, Math.floor(x)); return [a, x - a]; };
   for (let b = 0; b < LADO; b++) for (let g = 0; g < LADO; g++) for (let r = 0; r < LADO; r++) {
-    const [ra, rf] = eixo(r, 0), [ga, gf] = eixo(g, 1), [ba, bf] = eixo(b, 2);
+    const e = [r / (LADO - 1), g / (LADO - 1), b / (LADO - 1)], [er, eg, eb] = antes ? antes(...e) : e, [ra, rf] = eixo(er, 0), [ga, gf] = eixo(eg, 1), [ba, bf] = eixo(eb, 2);
     for (let c = 0; c < 3; c++) {
       let s = 0; for (let k = 0; k < 8; k++) { const w = (k & 1 ? rf : 1 - rf) * (k & 2 ? gf : 1 - gf) * (k & 4 ? bf : 1 - bf); if (w) s += w * p[((ra + (k & 1)) + (ga + (k >> 1 & 1)) * n + (ba + (k >> 2)) * n * n) * 3 + c]; }
       f.push(s);

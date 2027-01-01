@@ -81,18 +81,33 @@
     const b = el('button', { className: p.ligado ? '' : 'pri', textContent: p.ligado ? 'Desligar' : 'Ligar', disabled: trava }); b.onclick = liga;
     d.append(el('div', { className: 'lutOn' + (p.ligado ? ' on' : '') }, el('div', {}, el('b', { textContent: p.ligado ? 'Proc Amp ligado' : 'Proc Amp desligado' }), el('small', { textContent: p.ligado ? (c.bypass || c.bypassBotao ? 'parado pelo bypass' : 'antes da LUT') : p.outro ? 'O bloco 2 da caixa tem outra matriz' : 'Contraste, preto, matiz e saturação' })), b)); if (!p.ligado) return [d];
     if (!solto(c)) { const l = el('button', { textContent: 'Liberar ajustes' }); l.onclick = () => { if (!confirm(`O ${c.nome} está no ar. Com os ajustes liberados, cada mexida aparece no ao vivo na hora. Eles travam de novo depois de 2 minutos parados. Liberar?`)) return; libera(c.id, true); desenha(true); }; d.append(l); }
-    for (const [k, nome, min, max, passo, , casas, un] of PA) {
-      const v = el('b', { textContent: num(p[k], casas, un) }), r = el('input', { type: 'range', min, max, step: passo, disabled: !pode }); r.value = p[k]; r.dataset.foco = c.id + k; r.setAttribute('aria-label', nome); r.setAttribute('aria-valuetext', v.textContent);
-      const muda = () => { v.textContent = num(+r.value, casas, un); r.setAttribute('aria-valuetext', v.textContent); ajusta(c, { [k]: +r.value }); };
-      r.onpointerdown = () => { mexendo = true; }; r.oninput = muda;
-      const bt = (s) => { const x = el('button', { className: 'stp', textContent: s > 0 ? '+' : '−', disabled: !pode }); x.dataset.foco = c.id + k + s; x.setAttribute('aria-label', `${nome}: ${s > 0 ? 'mais' : 'menos'}`); x.onclick = () => { r.value = +r.value + s * passo; muda(); }; return x; };
-      d.append(el('div', { className: 'knob' }, el('div', { className: 'kh' }, el('span', { textContent: nome }), v), el('div', { className: 'kr' }, bt(-1), r, bt(1))));
+    d.append(...controles(c.id, p, pode, (x) => ajusta(c, x), true)); return [d];
+  }
+  // Os quatro controles, iguais nas duas caixas. aoVivo: manda enquanto arrasta. Sem ele, manda só quando a pessoa solta.
+  function controles(id, p, pode, manda4, aoVivo) {
+    const l = []; for (const [k, nome, min, max, passo, , casas, un] of PA) {
+      const v = el('b', { textContent: num(p[k], casas, un) }), r = el('input', { type: 'range', min, max, step: passo, disabled: !pode }); r.value = p[k]; r.dataset.foco = id + k; r.setAttribute('aria-label', nome); r.setAttribute('aria-valuetext', v.textContent);
+      const muda = () => { v.textContent = num(+r.value, casas, un); r.setAttribute('aria-valuetext', v.textContent); const vai = () => manda4({ [k]: +r.value }); if (mexendo && !aoVivo) mexendo.fim = vai; else vai(); };
+      r.onpointerdown = () => { mexendo = {}; }; r.oninput = muda;
+      const bt = (s) => { const x = el('button', { className: 'stp', textContent: s > 0 ? '+' : '−', disabled: !pode }); x.dataset.foco = id + k + s; x.setAttribute('aria-label', `${nome}: ${s > 0 ? 'mais' : 'menos'}`); x.onclick = () => { r.value = +r.value + s * passo; muda(); }; return x; };
+      l.push(el('div', { className: 'knob' }, el('div', { className: 'kh' }, el('span', { textContent: nome }), v), el('div', { className: 'kr' }, bt(-1), r, bt(1))));
     }
-    const z = el('button', { textContent: 'Voltar ao neutro', disabled: !pode || PA.every((x) => p[x[0]] === x[5]) }); z.onclick = () => { if (confirm(`Voltar os quatro ajustes ao neutro? Os valores de agora se perdem:\n\n${PA.map(([k, nome, , , , , casas, un]) => `${nome}: ${num(p[k], casas, un)}`).join('\n')}`)) ajusta(c, Object.fromEntries(PA.map((x) => [x[0], x[5]]))); }; d.append(z);
-    return [d];
+    const z = el('button', { textContent: 'Voltar ao neutro', disabled: !pode || PA.every((x) => p[x[0]] === x[5]) }); z.onclick = () => { if (confirm(`Voltar os quatro ajustes ao neutro? Os valores de agora se perdem:\n\n${PA.map(([k, nome, , , , , casas, un]) => `${nome}: ${num(p[k], casas, un)}`).join('\n')}`)) manda4(Object.fromEntries(PA.map((x) => [x[0], x[5]]))); }; l.push(z); return l;
+  }
+  // No conversor o ajuste entra na LUT: a ponte refaz a partir da original e grava quando a pessoa para de mexer.
+  function procAmpLut(c, trava) {
+    const p = c.pa; if (!p || c.vivo) return []; const d = el('div', { className: 'lutPa' }), v = p.valores, neutro = PA.every((x) => v[x[0]] === x[5]), dica = (t, w) => d.append(el('p', { className: 'hint' + (w ? ' warn' : ''), textContent: t }));
+    d.append(el('div', { className: 'lutOn' + (p.tem && !neutro ? ' on' : '') }, el('div', {}, el('b', { textContent: 'Proc Amp' }), el('small', { textContent: !p.tem ? 'Falta a LUT original' : p.falta ? 'Grava quando você parar de mexer' : neutro ? `Original: ${p.base}` : `Sobre a original: ${p.base}` })))); if (p.erro) dica(p.erro, true);
+    if (!p.tem) {
+      dica('A LUT deste conversor não veio desta ponte, e ele não deixa o app copiar a que está nele. Mande a LUT original pelo botão Mandar e os ajustes aparecem aqui.');
+      const b = el('button', { textContent: 'Ajustar sem LUT', disabled: trava }); b.onclick = () => { if (confirm(`Isso apaga a LUT que está no ${c.nome} e deixa a imagem sem LUT, só com o Proc Amp. O app não consegue trazer a LUT de volta. Continuar?`)) manda('procAmpZero', { id: c.id }); }; d.append(b); return [d];
+    }
+    const vai = async (x) => { Object.assign(v, x); p.falta = true; const r = await pedir('procAmpLut', { id: c.id, valores: x }); if (!r.ok) toast(r.msg, true); desenha(true); };
+    if (p.erro && !neutro) { const b = el('button', { textContent: 'Mandar o ajuste de novo', disabled: trava }); b.onclick = () => vai({}); d.append(b); }
+    d.append(...controles(c.id, v, !trava, vai, false)); if (!c.sdi && !c.hdmi) dica('A LUT está desativada neste conversor, então o ajuste não aparece na imagem.'); return [d];
   }
   // a tela não é refeita com o dedo no controle
-  let mexendo = false; const soltou = () => { if (mexendo) { mexendo = false; desenha(true); } }; addEventListener('pointerup', soltou); addEventListener('pointercancel', soltou);
+  let mexendo = null; const soltou = () => { const m = mexendo; if (m) { mexendo = null; m.fim?.(); desenha(true); } }; addEventListener('pointerup', soltou); addEventListener('pointercancel', soltou);
 
   function caixa(c) {
     const ok = c.link === 'ok', trava = !!c.ocupado, d = el('div', { className: 'lutCx' }), rede = c.tipo === 'colorbox';
@@ -109,7 +124,7 @@
       const ps = c.presets.map((x, i) => [i + 1, `${i + 1}. ${x}`]).filter((x, i) => c.presets[i]); if (ps.length) { const s = opcoes(el('select', { className: 'sel', disabled: trava }), [[0, 'Chamar preset…'], ...ps], 0); s.setAttribute('aria-label', 'Preset do ColorBox'); s.onchange = () => { if (+s.value) manda('preset', { id: c.id, entrada: +s.value }); }; d.append(el('div', { className: 'row' }, s)); }
       d.append(el('div', { className: 'swgrid' }, chave('Bypass (sem nada)', c.bypass, (on) => manda('bypass', { id: c.id, on }), trava), chave('Trava No ar', c.noAr, (on) => manda('noAr', { id: c.id, on }), trava))); if (c.noAr) d.append(el('p', { className: 'hint', textContent: 'Trava No ar ligada: o app pede confirmação antes de mudar a imagem desta caixa.' })); if (c.bypassBotao) d.append(el('p', { className: 'hint warn', textContent: 'O bypass está ligado no botão da própria caixa.' }));
     } else {
-      d.append(ativa(c, trava), enviar(c, trava), ...vivo(c), el('div', { className: 'swgrid' }, chave('LUT na saída SDI', c.sdi, (on) => manda('saida', { id: c.id, saida: 'sdi', on }), trava), chave('LUT na saída HDMI', c.hdmi, (on) => manda('saida', { id: c.id, saida: 'hdmi', on }), trava)));
+      d.append(ativa(c, trava), enviar(c, trava), ...vivo(c), ...procAmpLut(c, trava), el('div', { className: 'swgrid' }, chave('LUT na saída SDI', c.sdi, (on) => manda('saida', { id: c.id, saida: 'sdi', on }), trava), chave('LUT na saída HDMI', c.hdmi, (on) => manda('saida', { id: c.id, saida: 'hdmi', on }), trava)));
       d.append(el('p', { className: 'hint', textContent: 'O conversor guarda uma LUT só: mandar outra troca a que está nele.' }));
     }
     return d;
@@ -137,6 +152,6 @@
     // vindo da lista de achados: com senha, deixa o IP pronto e pede só o acesso
     async adicionar(host) { const r = await pedir('adicionar', { host }); if (r.ok) toast(r.msg); else { $('lutIp').value = host; toast(r.msg, true); if (/senha/.test(r.msg)) { document.querySelector('#tabs [data-t="luts"]').click(); $('lutUser').focus(); } } },
     receber(d) { if (d.type === 'lutOk') { const p = pedidos.get(d.rid); pedidos.delete(d.rid); p?.(d); } else if (d.type === 'luts') { est = d; desenha(); } },
-    caiu() { est = null; mexendo = false; for (const k in livre) { clearTimeout(livre[k].relogio); delete livre[k]; } for (const [, p] of pedidos) p({ ok: false, msg: 'ponte desconectada' }); pedidos.clear(); desenha(); },
+    caiu() { est = null; mexendo = null; for (const k in livre) { clearTimeout(livre[k].relogio); delete livre[k]; } for (const [, p] of pedidos) p({ ok: false, msg: 'ponte desconectada' }); pedidos.clear(); desenha(); },
   };
 })();

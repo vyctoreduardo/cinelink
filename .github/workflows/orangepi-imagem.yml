@@ -23,6 +23,8 @@ jobs:
           xz -dc a.img.xz > VMSLink-OrangePi-Zero3.img; rm a.img.xz
       - run: sudo apt-get install -y device-tree-compiler
       - run: sudo orangepi/sistema/imagem.sh VMSLink-OrangePi-Zero3.img
+      - name: Puxar da tomada logo depois de escolher o Wi-Fi
+        run: sudo orangepi/teste/corte.sh VMSLink-OrangePi-Zero3.img
       # O zip do GitHub já comprime, e o balenaEtcher abre esse zip direto
       - uses: actions/upload-artifact@v4
         with: { name: VMSLink-OrangePi-Zero3, path: VMSLink-OrangePi-Zero3.img, compression-level: 6, retention-days: 30 }

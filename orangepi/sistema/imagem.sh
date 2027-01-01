@@ -23,6 +23,7 @@ rm "$R/usr/sbin/policy-rc.d" "$R/etc/resolv.conf"; mv "$R/etc/resolv.conf.antes"
 
 V=$R/opt/vmslink; mkdir -p "$V"; node "$AQUI/pacote.js" --pasta "$V"; cp -r "$AQUI/node_modules" "$V/"; chown -R 0:0 "$V"; chmod +x "$V"/sistema/*.sh
 
+echo "=== fstab do Armbian"; cat "$R/etc/fstab"
 # Rede: só o NetworkManager cuida dela
 rm -f "$R"/etc/netplan/*.yaml "$R"/etc/systemd/network/*.network
 c /opt/vmslink/sistema/instala.sh
@@ -42,7 +43,7 @@ c systemctl list-unit-files --state=enabled --no-pager
 c node --version; c node -e 'process.chdir("/opt/vmslink");require("/opt/vmslink/bluez.js");require("/opt/vmslink/wifi.js");require("/opt/vmslink/atualiza.js");require("/opt/vmslink/node_modules/ws");console.log("programas ok")'
 c systemd-analyze verify /etc/systemd/system/vmslink-{usb,dhcp,placa,diagnostico}.service
 c NetworkManager --print-config | grep -A3 -E '^.(connection|keyfile)'; ls -l "$R/etc/resolv.conf"
-c dnsmasq --test --conf-file=/dev/null; c nmcli --version; cat "$R/boot/armbianEnv.txt"; sfdisk -d "$IMG"; df -h "$R"
+cat "$R/etc/fstab"; c dnsmasq --test --conf-file=/dev/null; c nmcli --version; cat "$R/boot/armbianEnv.txt"; sfdisk -d "$IMG"; df -h "$R"
 mkdir "$R/mnt/v"; mount "${D}p2" "$R/mnt/v"; printf 'Cartão do VMSLink para o Orange Pi Zero 3.\r\nUm minuto depois de ligar, a placa grava aqui o arquivo diagnostico.txt.\r\n' > "$R/mnt/v/LEIA.txt"; umount "$R/mnt/v"; rmdir "$R/mnt/v"
 dd if=/dev/zero of="$R/zero" bs=1M 2>/dev/null || true; rm "$R/zero"; sync
 umount -R "$R"; e2fsck -fn "${D}p1"; losetup -d "$D"; trap - EXIT

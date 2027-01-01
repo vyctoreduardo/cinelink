@@ -2,17 +2,22 @@
 // se a pessoa liberar pelo cabo, pela rede com a chave daquele Mac.
 // Sem a tela aberta, não procura, não conecta e não segura câmera nenhuma.
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto'), { execFile } = require('child_process'), { WebSocketServer } = require('ws');
-const { Bluez } = require('./bluez'), wifi = require('./wifi'), atualiza = require('./atualiza'), versao = require('./package.json').version;
+const { Bluez } = require('./bluez'), wifi = require('./wifi'), { guarda } = wifi, atualiza = require('./atualiza'), versao = require('./package.json').version;
 const IP = process.env.VMSLINK_IP || '10.55.0.1', PORT = +process.env.PORT || 80, PT = PORT === 80 ? '' : ':' + PORT, CABO = IP.replace(/\d+$/, ''), NOME = 'vmslink.local';
 const DADOS = process.env.VMSLINK_DADOS || '/var/lib/vmslink', ARQ = path.join(DADOS, 'rede.json');
 const APP = fs.existsSync(path.join(__dirname, 'app')) ? path.join(__dirname, 'app') : path.join(__dirname, '..'); // na placa, os arquivos do VMSLink ficam em app/
 const TELA = { '/': [__dirname, 'tela.html', 'text/html; charset=utf-8'], '/tela.js': [__dirname, 'tela.js', 'text/javascript'], ...Object.fromEntries(['protocol.js', 'outputs.js', 'transports.js', 'ble-android.js'].map((f) => ['/' + f, [APP, f, 'text/javascript']])), '/icon-192.png': [APP, 'icon-192.png', 'image/png'], '/fonts/manrope-latin.woff2': [APP, 'fonts/manrope-latin.woff2', 'font/woff2'] };
+// O VMSLink completo, em /app/: os mesmos arquivos do app, com o placa-app.js no lugar do Android
+const DO_APP = { 'index.html': 'text/html; charset=utf-8', 'icon.svg': 'image/svg+xml', 'manifest.webmanifest': 'application/manifest+json', 'apple-touch-icon.png': 'image/png', 'icon-192.png': 'image/png', 'fonts/manrope-latin.woff2': 'font/woff2', 'davinci/VMSLink-Marcacoes.py': 'text/plain; charset=utf-8', ...Object.fromEntries(['app', 'ui', 'luts', 'outputs', 'marcas', 'achar', 'internet', 'transports', 'protocol', 'ble-android'].map((f) => [f + '.js', 'text/javascript'])) };
+for (const [f, t] of Object.entries(DO_APP)) TELA['/app/' + (f === 'index.html' ? '' : f)] = [APP, f, t];
+TELA['/app/placa-app.js'] = [__dirname, 'placa-app.js', 'text/javascript'];
+const BLE = /<script src="ble-android\.js[^>]*><\/script>/, veste = (h, ip) => h.replace(BLE, (s) => `<script>window.__mac=${JSON.stringify(/^[\d.]+$/.test(ip) ? ip : '')}</script><script src="placa-app.js"></script>${s}<script>window.__placaPronta()</script>`);
 const roda = (c, a = [], t = 20000) => new Promise((ok, no) => execFile(c, a, { timeout: t, maxBuffer: 8e6 }, (e, o) => (e ? no(e) : ok(o))));
 const bt = new Bluez(); let mac = null, fila = Promise.resolve();
 
 // Quem pode mandar: o Mac no cabo USB, sempre; pela rede, só com a chave, e só se a pessoa ligou isso pelo cabo.
 let rede = { on: false, chave: '' }; try { rede = { ...rede, ...JSON.parse(fs.readFileSync(ARQ, 'utf8')) }; } catch { /* ainda não liberou */ }
-function salvaRede(on) { rede = on ? { on: true, chave: crypto.randomBytes(24).toString('hex') } : { on: false, chave: '' }; fs.mkdirSync(DADOS, { recursive: true }); fs.writeFileSync(ARQ, JSON.stringify(rede), { mode: 0o600 }); }
+function salvaRede(on) { rede = on ? { on: true, chave: crypto.randomBytes(24).toString('hex') } : { on: false, chave: '' }; fs.mkdirSync(DADOS, { recursive: true }); fs.writeFileSync(ARQ, JSON.stringify(rede), { mode: 0o600 }); guarda(); }
 const limpa = (ip) => String(ip).replace('::ffff:', '');
 function origem(req) { // 'cabo', 'rede' ou '' (o Host confere que não é outro site no navegador fingindo ser a placa)
   const eu = limpa(req.socket.localAddress), h = req.headers.host;
@@ -23,16 +28,17 @@ const confere = (k) => { const a = Buffer.from(String(k || '')), b = Buffer.from
 const server = http.createServer((req, res) => {
   if (!origem(req)) { res.writeHead(403); return res.end(); }
   const u = req.url.split('?')[0];
-  const f = TELA[u]; if (!f || req.method !== 'GET') { res.writeHead(404); return res.end(); }
-  fs.readFile(path.join(f[0], f[1]), (e, d) => { res.writeHead(e ? 404 : 200, { 'Content-Type': f[2], 'Cache-Control': 'no-store' }); res.end(e ? '' : d); });
+  const f = TELA[u]; if (u === '/app') { res.writeHead(302, { Location: '/app/' }); return res.end(); }
+  if (!f || req.method !== 'GET') { res.writeHead(404); return res.end(); }
+  fs.readFile(path.join(f[0], f[1]), (e, d) => { res.writeHead(e ? 404 : 200, { 'Content-Type': f[2], 'Cache-Control': 'no-store' }); res.end(e ? '' : u === '/app/' ? veste(String(d), limpa(req.socket.remoteAddress)) : d); });
 });
 
 const b64 = (s) => Buffer.from(String(s || ''), 'base64');
 const FAZ = {
   info: async () => ({ versao, nome: os.hostname(), ligada: Math.round(os.uptime()), temp: (() => { try { return Math.round(+fs.readFileSync('/sys/class/thermal/thermal_zone0/temp', 'utf8') / 1000); } catch { return null; } })(), wifi: await wifi.estado().catch((e) => ({ tem: false, erro: e.message })) }),
-  wifiLista: () => wifi.lista(), wifiConecta: (s, p) => wifi.conecta(s, p), wifiDesliga: () => wifi.desliga(), wifiEsquece: (s) => wifi.esquece(String(s)),
+  wifiLista: () => wifi.lista(), wifiConecta: (s, p) => wifi.conecta(s, p), wifiDesliga: () => wifi.desliga(), wifiEsquece: (s) => wifi.esquece(String(s)), // só respondem depois de gravar no cartão
   conhecidas: () => bt.conhecidas(), scan: () => bt.procura(), stopScan: () => bt.para(), codigo: async (v) => { bt.codigo?.(String(v || '')); },
-  connect: (d) => bt.conecta(d), disconnect: (d) => bt.solta(d), esquece: (d) => bt.esquece(d),
+  connect: async (d) => { await bt.conecta(d); guarda(); }, disconnect: (d) => bt.solta(d), esquece: async (d) => { await bt.esquece(d); await guarda(); },
   hasSvc: async (d, s) => bt.temServico(d, s), hasChr: async (d, s, c) => !!bt.carac(d, c),
   read: async (d, s, c) => (await bt.le(d, c)).toString('base64'), write: (d, s, c, v, r) => bt.grava(d, c, b64(v), r), notify: (d, s, c) => bt.ouve(d, c),
   diagnostico: () => roda(path.join(__dirname, 'sistema', 'diagnostico.sh'), [], 60000), atualiza: (p) => atualiza(p),
@@ -70,4 +76,4 @@ wss.on('connection', (ws, req) => {
 // Cabo puxado ou Wi-Fi que caiu não avisa: sem resposta em uns 12 s, a placa solta tudo
 setInterval(() => { for (const w of wss.clients) { if (w.falhas >= 3) { w.terminate(); continue; } w.falhas++; w.ping(); } }, 4000).unref();
 server.on('error', (e) => { console.error(e.message); process.exit(1); });
-server.listen(PORT, '0.0.0.0', () => { console.log(`VMSLink na placa, versão ${versao}: http://${IP}${PT}`); setTimeout(() => atualiza.deuCerto(), 15000).unref(); });
+server.listen(PORT, '0.0.0.0', () => { console.log(`VMSLink na placa, versão ${versao}: http://${IP}${PT}`); setTimeout(() => atualiza.deuCerto(), 15000).unref(); wifi.mantem(() => !!mac); });

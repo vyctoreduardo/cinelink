@@ -8,12 +8,31 @@ const FALHAS = [
   [/No Wi-Fi device/i, 'a placa não encontrou o Wi-Fi dela. Desligue e ligue a placa; se continuar, salve o diagnóstico.'], [/IP configuration could not|Timeout|tempo esgotado/i, 'a rede não respondeu a tempo. Chegue mais perto do roteador e tente de novo.'],
 ];
 const traduz = (e) => { const f = FALHAS.find(([r]) => r.test(e.message)); return new Error(f ? f[1] : e.message.replace(/^Error: /, '')); };
+const MS = +process.env.VMSLINK_SEGUNDO || 1000, aparelho = async () => campos(await nm(['-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device', 'status']), 4).find((c) => c[1] === 'wifi');
 const salvas = async () => campos(await nm(['-t', '-f', 'UUID,TYPE,NAME', 'connection', 'show']), 3).filter((c) => c[1] === '802-11-wireless').map(([uuid, , nome]) => ({ uuid, nome }));
 
+// A pessoa tira a placa da tomada sem avisar: o que ela escolheu vai para o cartão na hora, sem esperar o Linux
+const guarda = () => new Promise((ok) => execFile('sync', { timeout: 20000 }, () => ok()));
+let saiu = false, ocupado = 0; const vez = async (f) => { ocupado++; try { return await f(); } finally { ocupado--; } };
+
 module.exports = {
+  guarda,
+  // Rede de segurança: o NetworkManager para de tentar quando acha que a senha está errada (acontece com sinal fraco).
+  // Fora do Wi-Fi e com uma rede salva por perto, tenta de novo, cada vez com mais intervalo. Com a tela aberta, não mexe.
+  mantem(temTela) {
+    let falta = 30; const volta = async () => {
+      let ok = true;
+      try {
+        if (!saiu && !ocupado && !temTela()) {
+          const w = await aparelho(); if (w && w[2] === 'disconnected' && (await salvas()).length) { ok = false; for (const r of await this.lista()) if (r.salva && !ocupado && !temTela()) { await nm(['--wait', '40', 'connection', 'up', 'uuid', (await salvas()).find((x) => x.nome === r.ssid).uuid]); ok = true; console.log('[Wi-Fi] voltou para a rede salva'); break; } }
+        }
+      } catch (e) { console.error('[Wi-Fi] ainda não voltou:', e.message); }
+      falta = ok ? 30 : Math.min(falta * 1.5, 180); setTimeout(volta, falta * MS).unref();
+    }; setTimeout(volta, falta * MS).unref();
+  },
   async estado() {
-    const l = campos(await nm(['-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device', 'status']), 4), w = l.find((c) => c[1] === 'wifi');
-    if (!w) return { tem: false }; if (w[2] !== 'connected') return { tem: true, rede: '' };
+    const w = await aparelho();
+    if (!w) return { tem: false }; if (w[2] !== 'connected') return { tem: true, rede: '', entrando: /^connecting/.test(w[2]) ? w[3] : '' };
     const ip = campos(await nm(['-t', '-f', 'IP4.ADDRESS', 'device', 'show', w[0]]), 2)[0]?.[1] || '';
     return { tem: true, rede: w[3], ip: ip.split('/')[0] };
   },
@@ -24,7 +43,7 @@ module.exports = {
       return [...m.values()].sort((a, b) => b.uso - a.uso || b.sinal - a.sinal);
     } catch (e) { throw traduz(e); }
   },
-  async conecta(ssid, senha) {
+  conecta: (ssid, senha) => vez(async () => {
     ssid = String(ssid || ''); if (!ssid) throw new Error('escolha uma rede'); const antes = (await salvas()).filter((x) => x.nome === ssid);
     try {
       if (senha) for (const x of antes) await nm(['connection', 'delete', 'uuid', x.uuid]);
@@ -32,8 +51,8 @@ module.exports = {
       else await nm(['--wait', '40', 'device', 'wifi', 'connect', ssid, ...(senha ? ['password', String(senha)] : [])]);
     } catch (e) { if (senha || !antes.length) for (const x of await salvas().catch(() => [])) if (x.nome === ssid) await nm(['connection', 'delete', 'uuid', x.uuid]).catch(() => {}); throw traduz(e); } // senha errada não fica guardada
     for (const x of await salvas()) if (x.nome === ssid) await nm(['connection', 'modify', 'uuid', x.uuid, 'connection.autoconnect', 'yes', 'connection.autoconnect-retries', '0']);
-    return this.estado();
-  },
-  async desliga() { const w = campos(await nm(['-t', '-f', 'DEVICE,TYPE', 'device', 'status']), 2).find((c) => c[1] === 'wifi'); if (w) await nm(['device', 'disconnect', w[0]]); },
-  async esquece(ssid) { for (const x of await salvas()) if (x.nome === ssid) await nm(['connection', 'delete', 'uuid', x.uuid]); },
+    saiu = false; await guarda(); return module.exports.estado();
+  }),
+  async desliga() { saiu = true; const w = await aparelho(); if (w) await nm(['device', 'disconnect', w[0]]); },
+  async esquece(ssid) { for (const x of await salvas()) if (x.nome === ssid) await nm(['connection', 'delete', 'uuid', x.uuid]); await guarda(); },
 };

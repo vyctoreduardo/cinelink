@@ -24,7 +24,7 @@ async function faz(m) {
   }
   if (k === 'Device1.Connect') conecta(); if (k === 'Device1.Disconnect') cai();
   if (k === 'GattCharacteristic1.StartNotify') { ouve.add(m.path); if (m.path.endsWith('0013')) setTimeout(() => { manda(URSA ? P.packet(1, 13, 1, est.db) : P.packet(1, 14, 3, est.iso)); manda(P.packet(1, 2, 2, [est.wb, est.tint])); manda(rec()); manda(P.packet(9, 0, 2, [7400, 82, 0])); }, 30); }
-  if (k === 'GattCharacteristic1.ReadValue') return ['ay', [Buffer.from(URSA ? 'URSA Mini Pro 4.6K' : 'Pocket Cinema Camera 6K Pro')]];
+  if (k === 'GattCharacteristic1.ReadValue') return ['ay', [Buffer.from(URSA ? 'URSA Broadcast G2 4.6K' : 'Pocket Cinema Camera 6K Pro')]];
   if (k === 'GattCharacteristic1.WriteValue' && m.path.endsWith('0011')) for (const x of P.parse(new Uint8Array(a))) { const n = x.category + '.' + x.param; console.log('câmera recebeu', n, x.values.join(',')); if (n === '1.13' && URSA) { est.db = x.values[0]; manda(P.packet(1, 13, 1, est.db)); } if (n === '1.14' && !URSA) { est.iso = x.values[0]; manda(P.packet(1, 14, 3, est.iso)); } if (n === '1.2') { [est.wb, est.tint] = x.values; manda(P.packet(1, 2, 2, x.values)); } if (n === '10.1') { est.rec = x.values[0] === 2; manda(rec()); } }
 }
 bus.addMethodHandler((m) => { if (m.interface?.startsWith('org.freedesktop.DBus.Peer')) return false; faz(m).then((r) => bus.send(Message.newMethodReturn(m, r?.[0] || '', r?.[1] || [])), (e) => bus.send(Message.newError(m, `${B}.Error.${e[0] || 'Failed'}`, String(e[1] || e.message)))); return true; });

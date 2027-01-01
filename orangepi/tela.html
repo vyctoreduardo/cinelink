@@ -14,6 +14,7 @@ h1{margin:0;font-size:25px;font-weight:800;letter-spacing:-.025em;line-height:1.
 .lig{margin-left:auto;display:flex;align-items:center;gap:9px;padding:10px 16px;border-radius:99px;background:var(--blk);font-size:13px;font-weight:700}
 .pt{width:8px;height:8px;border-radius:50%;background:var(--mut);flex:none}.pt.on{background:var(--ok)}.pt.off{background:var(--rec)}
 .gr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px;align-items:start}
+.ab{display:flex;align-items:center;gap:16px;margin-bottom:18px;padding:20px 24px;border-radius:32px;background:var(--gloss);box-shadow:var(--glossHi)}.ab>div{flex:1;min-width:0}
 section{background:var(--gloss);box-shadow:var(--glossHi);border-radius:32px;padding:24px}.tp{display:flex;align-items:center;gap:12px;min-height:42px;margin-bottom:16px}.tp>div{flex:1;min-width:0}
 button,input{font:inherit;color:inherit}button{border:0;cursor:pointer;border-radius:99px;padding:11px 18px;background:var(--blkHi);font-size:14px;font-weight:700;transition:background .16s,transform .16s}
 button:hover{background:var(--blkOn)}button:active{transform:scale(.97)}button:disabled{opacity:.45;cursor:default;transform:none}button.pri{background:var(--acc);color:#111}button.pri:hover{filter:brightness(1.06)}
@@ -35,6 +36,7 @@ dialog input{width:100%;padding:15px 18px;border:0;border-radius:20px;background
 <body>
 <main>
 <header><img src="icon-192.png" alt=""><div><h1>VMSLink na placa</h1><p class="mut" id="info">Orange Pi</p></div><div class="lig" role="status"><i class="pt" id="ptLig"></i><span id="lig">Ligando…</span></div></header>
+<div class="ab"><div><h2>VMSLink completo</h2><p class="mut">Todos os controles da câmera, e a ponte deste Mac.</p></div><button class="pri" id="abre">Abrir o VMSLink</button></div>
 <div class="gr">
 <section aria-labelledby="hw"><div class="tp"><div><h2 id="hw">Wi-Fi</h2><p class="mut" id="wSt">Nenhuma rede</p></div><button id="wBusca">Procurar redes</button></div>
 <div class="ls" id="wLs"><div class="vaz">Toque em Procurar redes para ver as que a placa alcança.</div></div><p class="erro" id="wErro" role="alert" hidden></p>

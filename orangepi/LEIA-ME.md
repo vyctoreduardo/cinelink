@@ -2,7 +2,7 @@
 
 O Orange Pi vira um controle do Mac: empresta o Wi-Fi e o Bluetooth dele, e só faz o que a tela aberta no Mac manda. Ligado sem a tela aberta, ele só volta para o Wi-Fi escolhido; não procura, não conecta e não segura câmera nenhuma.
 
-A versão 0.1.0 funcionou numa placa de verdade, com uma URSA Mini. O controle pela rede, o ganho em dB e a atualização pela tela (0.2.0) só foram testados com aparelhos simulados.
+A versão 0.1.0 funcionou numa placa de verdade, com uma URSA Mini. Na 0.2.0, o Wi-Fi e o acesso pela rede também funcionaram numa placa de verdade. O VMSLink completo pela placa (0.3.0) só foi testado com aparelhos simulados.
 
 ## O que precisa
 
@@ -28,6 +28,12 @@ A versão 0.1.0 funcionou numa placa de verdade, com uma URSA Mini. O controle p
 
 Só comanda quem tem a chave, que fica salva no Mac. Bloquear e liberar de novo, pelo USB, troca a chave. O Wi-Fi e a chave passam pela rede sem criptografia própria: use só em rede com senha. Com mais de uma placa na mesma rede, use o endereço de cada uma em vez de `vmslink.local`.
 
+## VMSLink completo
+
+**Abrir o VMSLink** (ou o endereço da placa, pela rede) mostra o app inteiro, com a câmera pelo Bluetooth da placa. Ele já procura a ponte no Mac que abriu a página; se ela estiver em outro computador, digite o endereço em Setup. O botão **Placa** volta para o Wi-Fi e os ajustes, e solta a câmera enquanto estiver neles.
+
+Depois de ligada, a placa leva uns 20 segundos para voltar ao Wi-Fi. A tela mostra isso sozinha.
+
 ## Atualizar
 
 Toque em **Atualizar a placa** e escolha o arquivo `vmslink-placa-X.Y.Z.json`. Se a versão nova não abrir, a placa volta para a anterior. Para gerar o arquivo: `node orangepi/pacote.js`.
@@ -42,8 +48,9 @@ O diagnóstico não tem senhas, mas mostra nomes de redes e endereços dos apare
 ## Por dentro
 
 - `placa.js` serve a tela e repassa os pedidos; `bluez.js` fala com o Bluetooth do Linux e `wifi.js` com o NetworkManager.
+- `placa-app.js` entra no VMSLink completo (`/app/`) e faz o papel do app Android, sem mudar o app.
 - `tela.html` e `tela.js` rodam no Mac e usam os mesmos `protocol.js`, `transports.js` e `ble-android.js` do VMSLink.
 - A tela só responde no cabo USB até a pessoa liberar a rede. A placa não tem SSH nem senha padrão.
 - `sistema/instala.sh` ajusta o Linux da placa e roda de novo a cada versão; `sistema/liga.sh` volta à anterior se a nova falhar.
 - `sistema/imagem.sh` monta o cartão a partir do Armbian oficial. O GitHub Actions roda isso em "Cartão do Orange Pi".
-- Teste: `cd orangepi && npm install && node teste/placa.js` (precisa de `dbus-daemon` e Playwright).
+- Teste: `cd orangepi && npm install && node teste/placa.js` (precisa de `dbus-daemon` e Playwright). `teste/corte.sh` puxa da tomada o cartão pronto logo depois de escolher o Wi-Fi; o GitHub Actions roda.

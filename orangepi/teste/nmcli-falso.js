@@ -2,7 +2,7 @@
 // nmcli de mentira: duas redes; a senha certa é "camera123". O estado fica no arquivo NMCLI_FALSO.
 const fs = require('fs'), F = process.env.NMCLI_FALSO, a = process.argv.slice(2), s = JSON.parse(fs.readFileSync(F, 'utf8')), k = a.join(' ');
 const sai = (t = '') => { fs.writeFileSync(F, JSON.stringify(s)); process.stdout.write(t); process.exit(0); }, falha = (t) => { fs.writeFileSync(F, JSON.stringify(s)); process.stderr.write('Error: ' + t + '\n'); process.exit(4); };
-if (k.includes('device status')) sai(k.includes('CONNECTION') ? `eth0:ethernet:unavailable:\nwlan0:wifi:${s.on ? 'connected' : 'disconnected'}:${s.on || ''}\n` : 'eth0:ethernet\nwlan0:wifi\n');
+if (k.includes('device status')) sai(k.includes('CONNECTION') ? `eth0:ethernet:unavailable:\nwlan0:wifi:${s.on ? 'connected' : s.entrando ? 'connecting (configuring)' : 'disconnected'}:${s.on || s.entrando || ''}\n` : 'eth0:ethernet\nwlan0:wifi\n');
 if (k.includes('device show')) sai('IP4.ADDRESS[1]:192.168.10.77/24\n');
 if (k.includes('wifi list')) sai([['Igreja: Produção', 82, 'WPA2'], ['Visitantes', 40, ''], ['Igreja: Produção', 30, 'WPA2'], ['', 20, 'WPA2']].map(([n, g, x]) => `${s.on === n ? '*' : ' '}:${g}:${x}:${n.replace(/:/g, '\\:')}`).join('\n') + '\n');
 if (k.includes('connection show')) sai(s.salvas.map((x) => `${x.id}:802-11-wireless:${x.nome.replace(/:/g, '\\:')}`).join('\n') + '\n');

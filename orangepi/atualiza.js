@@ -13,7 +13,7 @@ module.exports = async function atualiza(texto) {
     execFileSync(process.execPath, ['--check', path.join(NOVO, 'placa.js')]); execFileSync(process.execPath, ['-e', 'for (const f of ["bluez.js", "wifi.js", "atualiza.js"]) require(process.argv[1] + "/" + f)', NOVO], { timeout: 20000 });
   } catch (e) { fs.rmSync(NOVO, { recursive: true, force: true }); throw new Error('a versão nova não passou na conferência. A placa continua na atual.'); }
   fs.writeFileSync(path.join(NOVO, '.em-prova'), ''); execFileSync('sync');
-  fs.rmSync(ANTES, { recursive: true, force: true }); fs.renameSync(AQUI, ANTES); fs.renameSync(NOVO, AQUI);
+  fs.rmSync(ANTES, { recursive: true, force: true }); fs.renameSync(AQUI, ANTES); fs.renameSync(NOVO, AQUI); execFileSync('sync');
   setTimeout(() => process.exit(0), 500); // o systemd abre a versão nova
   return p.versao;
 };

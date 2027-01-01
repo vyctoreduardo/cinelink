@@ -3,7 +3,7 @@
 (function () {
   const $ = (id) => document.getElementById(id), espera = {}; let ws = null, seq = 0, parou = false, salvas = [], cam = null, ocupada = false, ultima = sessionStorage.getItem('camera'), negado = false;
   const reg = []; // conversa com a câmera, para o diagnóstico
-  const CHAVE = 'vmslink-chave'; { const k = new URLSearchParams(location.hash.slice(1)).get('chave'); if (k) { localStorage.setItem(CHAVE, k); history.replaceState(null, '', '/'); } }
+  const CHAVE = 'vmslink-chave'; { const k = new URLSearchParams(location.hash.slice(1)).get('chave'); if (k) { localStorage.setItem(CHAVE, k); history.replaceState(null, '', location.pathname + location.search); } }
   const pede = (fn, ...a) => new Promise((ok, no) => { if (ws?.readyState !== 1) return no(new Error('a placa não está ligada ao Mac')); const id = ++seq; espera[id] = { ok, no }; ws.send(JSON.stringify({ id, fn, a })); });
   const ble = (fn) => (id, ...a) => pede(fn, ...a).then((v) => window.__bleCb(id, true, v), (e) => window.__bleCb(id, false, e.message));
   const erro = (el, e) => { el.textContent = e ? 'Não deu certo: ' + e.message : ''; el.hidden = !e; };
@@ -20,6 +20,7 @@
       if (m.id) { const e = espera[m.id]; delete espera[m.id]; if (e) m.ok ? e.ok(m.v) : e.no(new Error(m.v)); return; }
       if (['scan', 'val', 'disc'].includes(m.ev)) window.__bleEvt(m.ev, ...m.a);
       if (m.ev === 'pode') pode(m.via);
+      if (m.ev === 'chave') { if (!location.search) { parou = true; return location.replace('/app/'); } } // pela rede, abre direto o VMSLink completo; os ajustes ficam em /?placa
       if (m.ev === 'chave') ws.send(JSON.stringify({ chave: localStorage.getItem(CHAVE) || '' }));
       if (m.ev === 'negado') { parou = negado = true; erro($('gErro'), new Error('ligue a placa neste Mac pelo USB, abra http://10.55.0.1 e toque em Liberar pela rede.')); }
       if (m.ev === 'outra') parou = true;
@@ -34,11 +35,14 @@
   const confirma = (t, p, s) => new Promise((ok) => { $('cfmT').textContent = t; $('cfmP').textContent = p; $('cfmS').textContent = s; const d = $('cfm'); d.returnValue = ''; d.onsubmit = () => { d.returnValue = 'sim'; }; d.onclose = () => ok(d.returnValue === 'sim'); $('cfmS').value = 'sim'; d.showModal(); });
 
   // ---- placa e Wi-Fi ----
-  async function info() {
+  // A placa leva uns 20 segundos para voltar ao Wi-Fi depois de ligar: a tela acompanha sem ninguém tocar em nada
+  let prox; async function info() {
+    clearTimeout(prox); let w = null;
     try {
-      const i = await pede('info'), w = i.wifi; $('info').textContent = `Orange Pi, versão ${i.versao}` + (i.temp ? `, ${i.temp} °C` : '');
-      $('wSt').textContent = w.rede ? `${w.rede}, endereço ${w.ip || 'ainda não recebido'}` : w.tem ? 'Nenhuma rede' : 'Wi-Fi da placa não encontrado'; $('wSai').hidden = !w.rede; rede();
+      const i = await pede('info'); w = i.wifi; $('info').textContent = `Orange Pi, versão ${i.versao}` + (i.temp ? `, ${i.temp} °C` : '');
+      if (!$('wBusca').disabled) $('wSt').textContent = w.rede ? `${w.rede}, endereço ${w.ip || 'ainda não recebido'}` : w.entrando ? `Entrando em ${w.entrando}…` : w.tem ? 'Nenhuma rede' : 'Wi-Fi da placa não encontrado'; $('wSai').hidden = !w.rede; rede();
     } catch (e) { /* a ligação caiu: a tela já avisa */ }
+    clearTimeout(prox); if (ws?.readyState === 1) prox = setTimeout(info, w?.ip ? 15000 : 3000);
   }
   const SV = { wifi: '<path d="M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0M12 19.5h.01"/>', cam: '<path d="M15 10l5-3v10l-5-3"/><rect x="3" y="6" width="12" height="12" rx="3"/>' };
   function item(icone, titulo, sub, fn) {
@@ -58,14 +62,16 @@
     erro($('wErro')); $('wSt').textContent = `Entrando em ${r.ssid}…`; for (const b of $('wLs').children) b.disabled = true; $('wBusca').disabled = true;
     try { await pede('wifiConecta', r.ssid, senha); await redes(); } catch (e) { await redes(); erro($('wErro'), e); if (r.salva && !senha && r.senha) entra(r, true); }
   }
+  $('abre').onclick = () => { location.href = '/app/'; };
   $('wBusca').onclick = redes; $('wSai').onclick = async () => { try { await pede('wifiDesliga'); await redes(); } catch (e) { erro($('wErro'), e); } };
 
   // ---- controle pela rede (só aparece pelo cabo) ----
-  function pintaRede(r) {
-    const end = (h) => `http://${h}/#chave=${r.chave}`; $('rdT').textContent = r.on ? 'Controle pela rede liberado' : 'Controlar sem o cabo USB';
+  let pintado = ''; function pintaRede(r) {
+    const igual = JSON.stringify(r); if (igual === pintado) return; pintado = igual;
+    const end = (h) => `http://${h}/app/#chave=${r.chave}`; $('rdT').textContent = r.on ? 'Controle pela rede liberado' : 'Controlar sem o cabo USB';
     $('rdP').textContent = r.on ? 'Abra uma vez neste Mac e salve nos favoritos. Depois pode tirar o USB e deixar a placa na câmera, ligada numa fonte.' : 'Libere este Mac para comandar a placa pelo Wi-Fi ou pelo cabo de rede. Sem a liberação, ninguém na rede comanda.';
     $('rdMuda').textContent = r.on ? 'Bloquear' : 'Liberar pela rede'; $('rdMuda').className = r.on ? '' : 'pri'; $('rdAbre').hidden = !r.on || !r.ips.length;
-    $('rdIp').textContent = !r.on ? '' : r.ips.length ? 'Se não abrir, use o endereço ' : 'Falta conectar a placa ao Wi-Fi ou ao cabo de rede.';
+    $('rdIp').textContent = !r.on ? '' : r.ips.length ? `Endereço da placa: ${r.nome}. Se não abrir, use ` : 'Falta conectar a placa ao Wi-Fi ou ao cabo de rede.';
     if (r.on) r.ips.forEach((ip, i) => { const a = document.createElement('a'); a.href = end(ip); a.target = '_blank'; a.textContent = ip; $('rdIp').append(i ? ' ou ' : '', a); });
     $('rdAbre').onclick = () => window.open(end(r.nome), '_blank'); $('rdMuda').onclick = async () => { try { pintaRede(await pede('redeMuda', !r.on)); } catch (e) { erro($('gErro'), e); } };
   }

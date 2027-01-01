@@ -57,7 +57,7 @@
   }
   addEventListener('DOMContentLoaded', () => {
     liga(); const $ = (id) => document.getElementById(id); $('ver').textContent = $('ver').textContent.replace('Android', 'Orange Pi');
-    const b = cria('<button class="hbtn" style="width:auto;padding:0 14px" title="Wi-Fi e ajustes da placa">Placa</button>'); b.onclick = () => { location.href = '/?placa'; }; $('healthBtn').before(b); $('connect').style.whiteSpace = 'nowrap';
+    const b = cria('<button class="hbtn" style="width:auto!important;padding:0 14px!important" title="Wi-Fi e ajustes da placa">Placa</button>'); b.onclick = () => { location.href = '/?placa'; }; $('healthBtn').before(b);
     $('tallyBtn').onclick = () => window.open(`http://${localStorage.getItem('bridge')}/tally.html`, '_blank'); // o tally é da ponte
   });
 })();

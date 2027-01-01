@@ -5,6 +5,12 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer, WebSocket } = require('ws');
+// O atem-connection usa o freetype2 só para desenhar nomes no multiview, e ele não tem versão para Android.
+// Sem esta troca, a ponte nem abre no celular.
+try { require('@julusian/freetype2'); } catch (e) {
+  const id = require.resolve('@julusian/freetype2');
+  require.cache[id] = { id, filename: id, loaded: true, exports: {} };
+}
 const { Atem, Commands, Enums } = require('atem-connection');
 
 const PORT = +process.env.PORT || 9911;

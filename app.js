@@ -2783,6 +2783,7 @@
   const stickH = () => { const h = $('camBar') ? document.querySelector('header').offsetHeight : 0; document.documentElement.style.setProperty('--hdrH', h + 'px'); document.documentElement.style.setProperty('--camH', ($('camBar').offsetHeight || 0) + 'px'); };
   addEventListener('resize', stickH); new MutationObserver(stickH).observe($('camBar'), { childList: true }); setTimeout(stickH, 200); stickH();
   // app Android nativo ou navegador
+  if (window.__inAndroidApp || window.AndroidBLE || /; wv\)/.test(navigator.userAgent)) document.querySelectorAll('img[src="icon.svg"]').forEach((i) => { i.src = window.__logo || 'icon-preto.svg'; }); // logo preto no app do celular, azul no navegador
   if (window.__inAndroidApp || window.AndroidBLE) { document.documentElement.classList.add('native'); $('ver').textContent += ' · Android'; const ic = $('instBtn')?.closest('.card'); if (ic) ic.hidden = true; }
   // procura versão nova a cada 30 min com o app aberto
   setInterval(() => navigator.serviceWorker?.getRegistration().then((r) => r && r.update()).catch(() => {}), 1800000);

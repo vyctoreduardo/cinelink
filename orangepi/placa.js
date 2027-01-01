@@ -18,8 +18,8 @@ const roda = (c, a = [], t = 20000) => new Promise((ok, no) => execFile(c, a, { 
 const bt = new Bluez(); let mac = null, fila = Promise.resolve();
 
 // Quem pode mandar: o Mac no cabo USB, sempre; pela rede, só com a chave, e só se a pessoa ligou isso pelo cabo.
-let rede = { on: false, chave: '' }; try { rede = { ...rede, ...JSON.parse(fs.readFileSync(ARQ, 'utf8')) }; } catch { /* ainda não liberou */ }
-function salvaRede(on) { rede = on ? { on: true, chave: crypto.randomBytes(24).toString('hex') } : { on: false, chave: '' }; fs.mkdirSync(DADOS, { recursive: true }); fs.writeFileSync(ARQ, JSON.stringify(rede), { mode: 0o600 }); guarda(); }
+let rede = { on: false, chave: '' }, decidiu = false; try { rede = { ...rede, ...JSON.parse(fs.readFileSync(ARQ, 'utf8')) }; decidiu = true; } catch { /* nunca usada, ou o arquivo se perdeu num corte de energia */ }
+function salvaRede(on) { decidiu = true; rede = on ? { on: true, chave: crypto.randomBytes(24).toString('hex') } : { on: false, chave: '' }; fs.mkdirSync(DADOS, { recursive: true }); fs.writeFileSync(ARQ, JSON.stringify(rede), { mode: 0o600 }); guarda(); }
 // O ID que a pessoa deu a cada câmera (A, B2, 3…) fica na placa: vale em qualquer Mac e em qualquer endereço dela
 const ARQ_CAMS = path.join(DADOS, 'cameras.json'); let ids = {}; try { ids = JSON.parse(fs.readFileSync(ARQ_CAMS, 'utf8')) || {}; } catch { /* nenhuma ainda */ }
 const salvaIds = () => { fs.mkdirSync(DADOS, { recursive: true }); fs.writeFileSync(ARQ_CAMS, JSON.stringify(ids)); return guarda(); };
@@ -36,9 +36,12 @@ function origem(req) { // 'cabo', 'rede' ou '' (o Host confere que não é outro
   if (eu === IP && limpa(req.socket.remoteAddress).startsWith(CABO)) return h === IP + PT ? 'cabo' : '';
   return rede.on && eu !== IP && (h === eu + PT || h === NOME + PT) ? 'rede' : '';
 }
+// Pela rede, mas ainda fechada: em vez de um erro 403 seco, a placa diz o que falta. Não mostra nada dela e não aceita comando.
+const fechada = (req) => { const eu = limpa(req.socket.localAddress), h = req.headers.host; return !rede.on && eu !== IP && (h === eu + PT || h === NOME + PT); };
+const AVISO = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VMSLink na placa</title><style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:500 17px/1.5 system-ui,sans-serif;background:light-dark(#eeeeea,#0b0b0d);color:light-dark(#141416,#f4f4f1)}main{max-width:460px;margin:20px;padding:30px;border-radius:32px;background:light-dark(#fff,#1d1d21)}h1{margin:0 0 10px;font-size:25px;line-height:1.2}ol{padding-left:22px;margin:14px 0 0}li{margin:8px 0}</style><main><h1>A placa está na rede. Falta liberar este Mac.</h1>Isso é feito uma vez, pelo cabo USB:<ol><li>Ligue a placa no USB do Mac e espere 1 minuto.</li><li>Abra <b>http://${IP}${PT}</b></li><li>Toque em <b>Abrir pela rede</b>. Se aparecer Liberar pela rede, toque nele antes.</li><li>Salve nos favoritos a página que abrir. Depois volte a placa para a câmera.</li></ol></main></html>`;
 const confere = (k) => { const a = Buffer.from(String(k || '')), b = Buffer.from(rede.chave); return rede.on && b.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b); };
 const server = http.createServer((req, res) => {
-  if (!origem(req)) { res.writeHead(403); return res.end(); }
+  if (!origem(req)) { const f = fechada(req); res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); if (f) return res.end(AVISO); return res.end(); }
   const u = req.url.split('?')[0];
   const f = TELA[u]; if (u === '/app') { res.writeHead(302, { Location: '/app/' }); return res.end(); }
   if (!f || req.method !== 'GET') { res.writeHead(404); return res.end(); }
@@ -73,6 +76,8 @@ wss.on('connection', (ws, req) => {
   ws.via = origem(req); ws.falhas = 0; ws.on('pong', () => { ws.falhas = 0; }); ws.on('error', () => {}); let pronta;
   // uma tela só no comando: a última que abriu
   const assume = () => { const outra = mac; mac = ws; if (outra) { outra.send('{"ev":"outra"}'); outra.close(); larga(); } pronta = fila; ws.send(JSON.stringify({ ev: 'pode', via: ws.via })); };
+  // O cabo é a prova de que o Mac é da pessoa: na primeira vez, a rede já fica liberada para ele. Se ela bloquear depois, continua bloqueada.
+  if (ws.via === 'cabo' && !decidiu) try { salvaRede(true); } catch (e) { console.error('[rede]', e.message); }
   if (ws.via === 'cabo') assume(); else { ws.send('{"ev":"chave"}'); setTimeout(() => { if (!pronta) ws.terminate(); }, 5000); }
   ws.on('close', () => { if (mac === ws) { mac = null; larga(); } });
   ws.on('message', async (raw) => {

@@ -21,8 +21,8 @@ A versão 0.1.0 funcionou numa placa de verdade, com uma URSA Mini. Na 0.2.0, o 
 
 ## Controlar pela rede, sem o cabo USB
 
-1. Com a placa no USB e já no Wi-Fi (ou com o cabo de rede ligado), toque em **Liberar pela rede**.
-2. Toque em **Abrir pela rede** e salve a página que abrir (`http://vmslink.local`) nos favoritos.
+1. Ligue a placa no USB e coloque ela no Wi-Fi (ou ligue o cabo de rede). O Mac do cabo já fica liberado; se alguém bloqueou, toque em **Liberar pela rede**.
+2. Ainda com o USB, toque em **Abrir pela rede** e salve a página que abrir (`http://vmslink.local`) nos favoritos.
 3. Deixe a placa perto da câmera, numa fonte USB-C de 5 V e 3 A. Ela volta sozinha para o Wi-Fi.
 4. No Mac, na mesma rede, abra o favorito. Uma câmera já usada conecta com um toque, sem código.
 

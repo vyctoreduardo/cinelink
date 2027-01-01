@@ -68,7 +68,7 @@
   let pintado = ''; function pintaRede(r) {
     const igual = JSON.stringify(r); if (igual === pintado) return; pintado = igual;
     const end = (h) => `http://${h}/app/#chave=${r.chave}`; $('rdT').textContent = r.on ? 'Controle pela rede liberado' : 'Controlar sem o cabo USB';
-    $('rdP').textContent = r.on ? 'Abra uma vez neste Mac e salve nos favoritos. Depois pode tirar o USB e deixar a placa na câmera, ligada numa fonte.' : 'Libere este Mac para comandar a placa pelo Wi-Fi ou pelo cabo de rede. Sem a liberação, ninguém na rede comanda.';
+    $('rdP').textContent = r.on ? 'Toque em Abrir pela rede com o USB ligado e salve a página nos favoritos. Só depois leve a placa para a câmera.' : 'Libere este Mac para comandar a placa pelo Wi-Fi ou pelo cabo de rede. Sem a liberação, ninguém na rede comanda.';
     $('rdMuda').textContent = r.on ? 'Bloquear' : 'Liberar pela rede'; $('rdMuda').className = r.on ? '' : 'pri'; $('rdAbre').hidden = !r.on || !r.ips.length;
     $('rdIp').textContent = !r.on ? '' : r.ips.length ? `Endereço da placa: ${r.nome}. Se não abrir, use ` : 'Falta conectar a placa ao Wi-Fi ou ao cabo de rede.';
     if (r.on) r.ips.forEach((ip, i) => { const a = document.createElement('a'); a.href = end(ip); a.target = '_blank'; a.textContent = ip; $('rdIp').append(i ? ' ou ' : '', a); });

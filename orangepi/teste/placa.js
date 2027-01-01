@@ -53,8 +53,12 @@ const ate = async (f, m) => { for (let i = 0; i < 60; i++) { if (await f()) retu
   await p3.click('#cBusca'); await p3.locator('.blePick .it', { hasText: 'Câmera A' }).waitFor(); await p3.click('#__bx'); // já usada também aparece na procura
   await p3.getByText('Esquecer', { exact: true }).click(); await p3.click('#cfmS'); await ate(() => cam.tudo.includes('Adapter1.RemoveDevice'), 'esquecer'); await ate(async () => (await p3.locator('#cLs .it').count()) === 0, 'sumir da lista'); await p2.close();
 
+  // no primeiro uso pelo cabo a rede já fica liberada; bloquear vale até a pessoa liberar
+  await p3.getByText('Controle pela rede liberado').waitFor(); await p3.click('#rdMuda'); await p3.getByText('Controlar sem o cabo USB').waitFor(); await p3.reload(); await p3.getByText('Controlar sem o cabo USB').waitFor();
+
   // pela rede (aqui, 127.0.0.2): fechada até liberar pelo cabo; sem a chave certa não comanda nem tira quem está no comando
   assert.equal(await new Promise((ok) => http.get({ host: '127.0.0.2', port: 9955, path: '/' }, (r) => ok(r.statusCode))), 403, 'rede fechada de fábrica');
+  const pf = await rc.newPage(); await pf.goto('http://127.0.0.2:9955/?placa'); await pf.getByText('Falta liberar este Mac').waitFor(); if (fotos) await pf.screenshot({ path: path.join(fotos, '8-falta-liberar.png') }); await pf.close();
   await p3.click('#rdMuda'); await p3.getByText('Controle pela rede liberado').waitFor(); const chave = JSON.parse(fs.readFileSync(dir + '/dados/rede.json')).chave; assert.equal(chave.length, 48);
   if (fotos) { await p3.setViewportSize({ width: 1180, height: 900 }); await p3.screenshot({ path: path.join(fotos, '4-rede.png') }); }
   const pr = await rc.newPage(); pr.on('pageerror', (e) => erros.push(e.message)); await pr.goto('http://127.0.0.2:9955/?placa'); await pr.getByText('Este Mac não está liberado').waitFor(); assert(await p3.getByText('Ligada ao Mac pelo USB').isVisible(), 'quem não tem a chave não derruba a tela');

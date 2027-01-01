@@ -103,10 +103,24 @@
   function doOn(c, action, args) {
     if (action === 'record' && !podeRec(c)) return; // PTZ e outras sem REC pela rede
     if ((action === 'clock' || action === 'timezone') && c.state?.recording) { log('!', `${camLbl(c)}: está gravando, o horário não foi mexido`); return; } // mudaria o timecode no meio do clipe
-    const r = c.kind === 'ATEM' || c.kind === 'Remoto' ? 'direct' : atemRouteOf(c);
+    let r = c.kind === 'ATEM' || c.kind === 'Remoto' ? 'direct' : atemRouteOf(c);
+    // zoom por um caminho só: pelos dois, a lente recebe cada pedido duas vezes, fora de hora. A parada vai por todos
+    if (r === 'both' && (action === 'zoom' || (action === 'zoomVel' && args[0]))) r = action === 'zoomVel' && c.kind === 'Rede' && atemShadow(c) && atemOn() ? 'atem' : 'own';
+    // andando por velocidade, só a câmera sabe onde a lente está: a posição guardada deixa de valer até ela informar
+    if (action === 'zoomVel' && args[0] && !c.caps && (/^(ATEM|Bluetooth)$/.test(c.kind) || r === 'atem')) c.onUpdate('zoom', null);
     if (r !== 'atem') c.do(action, ...args);
     if (r === 'atem' || r === 'both') atemShadow(c)?.do(action, ...args);
   }
+  const atemOn = () => typeof atem !== 'undefined' && atem.ws?.readyState === 1 && !!atem.data?.connected;
+  // Movimento pedido por outro aparelho: para se ele sumir (pela internet, 1,5 s sem repetir) ou se a ponte cair
+  function movRemoto(c, m, args) {
+    if (!/^(panTilt|zoomVel|focoVel)$/.test(m.action)) return false;
+    const mv = c.movRem ||= {}, antes = mv[m.action], s = args.join(); clearTimeout(antes?.t); delete mv[m.action];
+    if (!args[0] && !args[1]) return false;
+    mv[m.action] = { s, t: m.viva ? setTimeout(() => paraRemoto(c, m.action), 1500) : 0 };
+    return !!m.viva && antes?.s === s;
+  }
+  function paraRemoto(c, ...as) { for (const a of as.length ? as : Object.keys(c.movRem || {})) if (c.movRem?.[a]) { clearTimeout(c.movRem[a].t); delete c.movRem[a]; doOn(c, a, [0, 0]); } }
   function act(action, ...args) {
     for (const c of targets()) remember1(c, action, args);
     for (const c of targets()) doOn(c, action, args);
@@ -166,6 +180,7 @@
   function onRemoteCmd(m) {
     const c = state.cams.find((x) => x.kind !== 'Remoto' && shareId(x) === m.id); if (!c) return;
     const args = Array.isArray(m.args) ? m.args : [];
+    if (movRemoto(c, m, args)) return;
     log('·', `${c.name}: ${m.action} pedido por outro aparelho`);
     if (m.action === 'camId') { const id = limpaId(args[0]); if (id && !c.state?.recording) { camIds[c.name] = { id }; salvaIds(); } else shareCams(); return; }
     if (m.action === 'horaNet') { // acerta no começo do segundo do aparelho que pediu, descontando o atraso da internet
@@ -564,8 +579,8 @@
   function drawCaps() {
     const cams = targets(), algum = (...as) => !cams.length || cams.some((c) => tem(c, ...as)), soMarca = (...as) => cams.some((c) => c.caps && as.some((a) => c.caps.includes(a)));
     for (const [e, as] of CAPS) e.classList.toggle('semCtl', !algum(...as));
-    const mov = soMarca('panTilt'), zv = soMarca('zoomVel'), fv = soMarca('focoVel');
-    $('cPtz').hidden = !(mov || zv || fv); $('ptzMov').hidden = !mov; $('ptzZoom').hidden = !zv; $('ptzFoco').hidden = !fv; $('ptzHome').hidden = !soMarca('posInicial'); $('ptzAf').hidden = !(soMarca('autoFocus') && $('focus').closest('.card').classList.contains('semCtl')); $('ptzGrade').style.gridTemplateColumns = mov ? '' : 'minmax(0,1fr)';
+    const mov = soMarca('panTilt'), zv = cams.some((c) => tem(c, 'zoomVel')), fv = soMarca('focoVel');
+    $('cPtz').hidden = !(mov || zv || fv); $('ptzTit').textContent = mov || fv ? 'Movimento' : 'Zoom contínuo'; $('ptzDica').textContent = mov || fv ? 'Segure para mover. Ao soltar, a câmera para.' : 'Segure para andar com o zoom. Ao soltar, a lente para.'; $('ptzRede').hidden = !cams.some((c) => c.kind === 'Rede' && atemRouteOf(c) === 'own'); $('ptzMov').hidden = !mov; $('ptzZoom').hidden = !zv; $('ptzFoco').hidden = !fv; $('ptzHome').hidden = !soMarca('posInicial'); $('ptzAf').hidden = !(soMarca('autoFocus') && $('focus').closest('.card').classList.contains('semCtl')); $('ptzGrade').style.gridTemplateColumns = mov ? '' : 'minmax(0,1fr)';
     const fm = soMarca('focoManual'); $('ptzAfModo').hidden = !fm; $('ptzAf1').hidden = !soMarca('focoUmaVez'); if (fm) { $('ptzAf').hidden = true; $('cPtz').hidden = false; } drawFocoModo(); drawAjustes();
     $('cPresets').hidden = !soMarca('presetIr'); $('ptzSalvar').hidden = !soMarca('presetSalvar');
     const aba = document.querySelector('main section.act'), ctl = ['t-lens', 't-zoom', 't-exp', 't-nd', 't-color', 't-mon', 't-rec', 't-audio'].includes(aba?.id), vazia = ctl && !aba.querySelector('.card:not(.semCtl):not([hidden]):not(.semCtl *)'), c = viewCam();
@@ -574,10 +589,10 @@
   // Movimento: manda velocidade enquanto o dedo está na tela e "parar" assim que solta, perde o foco ou sai do app
   const ptz = { t: 0, v: {}, prox: null };
   function ptzMandar(acao, x, y) {
-    const a = [x, y ?? 0].map((v) => Math.round(v * 100) / 100), s = a.join(); if (ptz.v[acao] === s) return; const parar = !a[0] && !a[1], vai = () => { ptz.t = Date.now(); ptz.v[acao] = s; for (const c of targets()) if (c.caps?.includes(acao)) c.do(acao, ...a); };
-    clearTimeout(ptz.prox); if (parar || Date.now() - ptz.t > 80) vai(); else ptz.prox = setTimeout(vai, 80);
+    const a = [x, y ?? 0].map((v) => Math.round(v * 100) / 100), s = a.join(); clearTimeout(ptz.prox); if (ptz.v[acao] === s) return; if (acao === 'zoomVel' && a[0]) { stopLoop(); zoomRun.dedo = false; } const parar = !a[0] && !a[1], vai = () => { ptz.t = Date.now(); ptz.v[acao] = s; for (const c of targets()) if (c.caps ? c.caps.includes(acao) : acao === 'zoomVel') c.caps ? c.do(acao, ...a) : doOn(c, acao, a); };
+    if (parar || Date.now() - ptz.t > 80) vai(); else ptz.prox = setTimeout(vai, 80);
   }
-  function ptzPara() { for (const k of Object.keys(ptz.v)) if (!/^0,0$/.test(ptz.v[k])) ptzMandar(k, 0, 0); if (ptz.pino) { $('ptzPino').style.transform = ''; ptz.pino = null; } }
+  function ptzPara() { clearTimeout(ptz.prox); for (const k of Object.keys(ptz.v)) if (!/^0,0$/.test(ptz.v[k])) ptzMandar(k, 0, 0); if (ptz.pino) { $('ptzPino').style.transform = ''; ptz.pino = null; } }
   const ptzVel = () => +$('ptzVel').value / 100;
   $('ptzVel').oninput = () => { $('vPtzVel').textContent = $('ptzVel').value + '%'; };
   $('ptzPad').onpointerdown = (e) => { $('ptzPad').setPointerCapture(e.pointerId); ptz.pino = e.pointerId; $('ptzPad').onpointermove(e); };
@@ -637,7 +652,7 @@
       case 'focoModo': drawFocoModo(); break;
       case 'ajustes': drawAjustes(); break;
       case 'fstop': if (v) showF(v); break;
-      case 'zoom': if (v != null && !zoomRun.on) showZoom(v); break;
+      case 'zoom': if (v === null) zoomCego(); else if (v !== undefined && !zoomRun.on && !zoomRun.dedo) showZoom(v); break;
       case 'wb': $('wbK').value = v; $('vWbK').textContent = v + 'K'; $('wbRead').textContent = v + 'K'; $('sWb').textContent = v + 'K'; break;
       case 'tint': $('wbT').value = v; $('vWbT').textContent = (v > 0 ? '+' : '') + v; break;
       case 'shutter': {
@@ -867,8 +882,11 @@
   const zoomRun = { on: false, raf: 0, pos: 0 };
   const zab = JSON.parse(localStorage.getItem('zoomAB') || '{"a":null,"b":null}');
   const pct = (v) => Math.round(v * 100) + '%';
+  // a lente andou e a câmera não disse onde parou: não mostra nem usa a posição antiga
+  function zoomCego() { zoomRun.cego = true; $('zRead').textContent = $('vZoom').textContent = '—'; }
+  const semPos = () => { if (zoomRun.cego) toast('A câmera não informou onde o zoom parou. Solte a barra de posição num ponto e tente de novo.', true); return zoomRun.cego; };
   function showZoom(v) {
-    zoomRun.pos = v; $('zoom').value = v; $('zRead').textContent = pct(v); $('vZoom').textContent = pct(v);
+    zoomRun.cego = false; zoomRun.pos = v; $('zoom').value = v; $('zRead').textContent = pct(v); $('vZoom').textContent = pct(v);
     $('zPos').style.left = (v * 100) + '%';
   }
   function sendZoom(v, ms = 70) { showZoom(v); actThrottled('zoom', 'zoom', () => [v], ms); }
@@ -889,6 +907,8 @@
   }
   function moveZoom(from, to, done) {
     cancelAnimationFrame(zoomRun.raf);
+    // duração 0: um pedido só, e a lente vai no ritmo dela, sem degraus. 4 s é a folga para ela chegar antes da pausa do loop
+    if (!+$('zDur').value) { showZoom(to); act('zoom', to); if (done) zoomRun.hold = setTimeout(done, 4000); return; }
     const dur = +$('zDur').value * 1000 * Math.max(0.05, Math.abs(to - from) / Math.max(0.001, Math.abs((zab.b ?? 1) - (zab.a ?? 0)))), r = +$('zRamp').value / 100, t0 = performance.now();
     const step = (now) => {
       const x = Math.min(1, (now - t0) / dur);
@@ -905,19 +925,22 @@
   $('zLoop').onclick = () => {
     if (zoomRun.on) return stopLoop();
     if (zab.a == null || zab.b == null) return alert('Marque os pontos A e B primeiro.');
+    if (+$('zDur').value && semPos()) return;
     zoomRun.on = true; $('zLoop').classList.add('on'); $('zLoop').innerHTML = ICO.stop + ' Parar loop';
     // vai até o ponto mais perto e começa o vai-e-volta
     loopTo(Math.abs(zoomRun.pos - zab.a) < 0.003 ? 'b' : 'a'); // se já está em A vai para B, senão volta para A
   };
   for (const k of ['a', 'b']) {
     const K = k.toUpperCase();
-    $('zSet' + K).onclick = () => { zab[k] = zoomRun.pos; localStorage.setItem('zoomAB', JSON.stringify(zab)); drawAB(); navigator.vibrate?.(30); };
-    $('zGo' + K).onclick = () => { if (zab[k] == null) return; stopLoop(); moveZoom(zoomRun.pos, zab[k]); };
+    $('zSet' + K).onclick = () => { if (semPos()) return; zab[k] = zoomRun.pos; localStorage.setItem('zoomAB', JSON.stringify(zab)); drawAB(); navigator.vibrate?.(30); };
+    $('zGo' + K).onclick = () => { if (zab[k] == null || (+$('zDur').value && semPos())) return; stopLoop(); moveZoom(zoomRun.pos, zab[k]); };
   }
-  $('zoom').oninput = (e) => { stopLoop(); sendZoom(+e.target.value); };
-  const zStep = (d) => { stopLoop(); sendZoom(Math.max(0, Math.min(1, Math.round((zoomRun.pos + d) * 100) / 100))); };
+  // a barra manda a posição uma vez, ao soltar: várias posições seguidas faziam a lente arrancar e frear a cada uma
+  $('zoom').oninput = (e) => { stopLoop(); zoomRun.dedo = true; $('zRead').textContent = pct(+e.target.value); };
+  $('zoom').onchange = (e) => { zoomRun.dedo = false; stopLoop(); sendZoom(+e.target.value); };
+  const zStep = (d) => { if (semPos()) return; stopLoop(); sendZoom(Math.max(0, Math.min(1, Math.round((zoomRun.pos + d) * 100) / 100))); };
   $('zMinus').onclick = () => zStep(-0.01); $('zPlus').onclick = () => zStep(0.01);
-  $('zDur').oninput = () => { $('vZDur').textContent = fmt(+$('zDur').value, 1) + ' s'; };
+  $('zDur').oninput = () => { $('vZDur').textContent = +$('zDur').value ? fmt(+$('zDur').value, 1) + ' s' : 'da lente'; };
   $('zRamp').oninput = () => { $('vZRamp').textContent = $('zRamp').value + '%'; };
   $('zHold').oninput = () => { $('vZHold').textContent = fmt(+$('zHold').value, 1) + ' s'; };
   drawAB(); showZoom(0);
@@ -1699,7 +1722,7 @@
     ws.onopen = () => { window.VMSAchar.entrou(); T.marcaBus.voltou(); shareCams(); bridgeSend({ type: 'ctxAsk' }); publishSoon(0); if (localStorage.getItem('gsKeyUser') === '1') setTimeout(() => bridgeSend({ type: 'ctx', sheetUrl: localStorage.getItem('sheetUrl') || '', gsKey: localStorage.getItem('gsKey') || '' }), 1500); };
     $('atemStatus').textContent = 'conectando à ponte…';
     ws.onmessage = (e) => { try { const d = JSON.parse(e.data); if (/^lut/.test(d.type)) { window.VMSLuts.receber(d); window.VMSAchar.desenha(); return; } if (d.type === 'achados') { window.VMSAchar.receber(d); return; } if (/^marca/.test(d.type)) { T.marcaBus.receber(d); return; } if (d.type === 'tally') onAtem(d); if (d.type === 'ccdp') { T.atemBus.deliver(d); onMesa(d); } if (d.type === 'ids') onIds(d); if (d.type === 'tallys') { tallyL = d.l; drawTallys(); } if (d.type === 'remote') onRemoteList(d.cams || []); if (d.type === 'rupd') { const c = state.cams.find((x) => x.kind === 'Remoto' && x.rid === d.id); if (c) c.onUpdate(d.k, d.v); } if (d.type === 'rcmd') onRemoteCmd(d); if (d.type === 'companion') onCompanion(d); if (d.type === 'ctx') applyCtx(d); if (d.type === 'aviso') onAviso(d); if (/^marks?$|^markUpd$|^markDel$/.test(d.type)) onMarkMsg(d); if (d.type === 'ccerr') log('!', 'ATEM: ' + d.msg); } catch {} };
-    ws.onclose = () => { if (atem.ws !== ws) return; T.marcaBus.caiu(); window.VMSLuts.caiu(); window.VMSAchar.caiu(); onRemoteList([]); tallyL = []; drawTallys(); atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
+    ws.onclose = () => { if (atem.ws !== ws) return; for (const c of state.cams) paraRemoto(c); T.marcaBus.caiu(); window.VMSLuts.caiu(); window.VMSAchar.caiu(); onRemoteList([]); tallyL = []; drawTallys(); atem.data = null; $('atemDot').classList.remove('on'); $('atemStatus').textContent = 'ponte desconectada (tentando de novo…)'; drawCams(); setTimeout(() => atem.ws === ws && connectBridge(), 4000); };
   }
   $('bridgeBtn').onclick = connectBridge;
   $('tallyBtn').onclick = () => { if (window.AndroidSys?.tally) window.AndroidSys.tally(); else window.open('tally.html', '_blank'); };
@@ -2443,7 +2466,7 @@
       case 'autoWB': each((c) => run(c, 'autoWB')); break;
       case 'focus': each((c, st) => { const v = Math.max(0, Math.min(1, step ? (st.focus ?? state.focus) + num : num)); run(c, 'focus', v); }); break;
       case 'autoFocus': each((c) => run(c, 'autoFocus')); break;
-      case 'zoom': each((c, st) => { const v = Math.max(0, Math.min(1, step ? (st.zoom ?? 0) + num : num)); run(c, 'zoom', v); }); break;
+      case 'zoom': if (step && cams.some((c) => c.state?.zoom === null)) return reply(false, 'a câmera não informou onde o zoom parou'); each((c, st) => { const v = Math.max(0, Math.min(1, step ? (st.zoom ?? 0) + num : num)); run(c, 'zoom', v); }); break;
       case 'colorBars': each((c, st) => { const on = onOff(m.valor, !!st.colorBars); st.colorBars = on; run(c, 'colorBars', on ? 30 : 0); }); break;
       case 'resetColor': each((c) => run(c, 'resetColor')); break;
       case 'preset': {

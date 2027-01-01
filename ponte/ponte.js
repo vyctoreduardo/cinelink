@@ -162,6 +162,22 @@ function sendCameraControl(m, ws) {
   console.log(`[CAM ${m.dest}] ${m.cat}.${m.param} ${Array.isArray(m.data) ? m.data.join(',') : m.data}`);
 }
 
+// Zoom contínuo (0.9): a lente anda até receber a parada. O app repete o pedido a cada 300 ms; a repetição só renova o prazo,
+// e sem ela por 0,9 s, ou se o aparelho sair, a ponte manda parar. Se a ATEM caiu nesse meio-tempo, para quando ela voltar.
+const zoomAtem = new Map(); // câmera -> { ws, v, t }
+function zoomRenova(ws, m) {
+  if (+m.cat !== 0 || +m.param !== 9) return false;
+  const k = +m.dest, v = +m.data?.[0] || 0, antes = zoomAtem.get(k);
+  if (!v) { if (atem && tally.connected) zoomAtem.delete(k); else if (antes) antes.t = 0; return false; }
+  zoomAtem.set(k, { ws, v, t: Date.now() });
+  return antes?.v === v && antes.t > 0;
+}
+function zoomParaAtem(quais) {
+  if (!atem || !tally.connected) return;
+  for (const [k, z] of zoomAtem) if (quais(z)) { zoomAtem.delete(k); sendCameraControl({ dest: k, cat: 0, param: 9, dtype: 128, data: [0] }, z.ws); }
+}
+setInterval(() => { if (zoomAtem.size) zoomParaAtem((z) => z.t < Date.now() - 900); }, 150).unref();
+
 // Registro de gravações em tempo real: o app manda a planilha inteira a cada REC e a ponte regrava o arquivo do dia.
 const REG_DIR = path.join(__dirname, 'registros');
 function saveRecLog(csv, count) {
@@ -304,7 +320,7 @@ wss.on('connection', (ws, req) => {
   luts.entrou(ws);
   achar.entrou(ws);
   if (marcas.size) ws.send(JSON.stringify({ type: 'marks', list: [...marcas.values()] }));
-  ws.on('close', () => { paraMov(ws); outras.saiu(ws); if (shares.delete(ws)) broadcastRemote(); if (appMain === ws) appMain = null; if (ws.tallyId) tallyAvisa(); });
+  ws.on('close', () => { paraMov(ws); for (const z of zoomAtem.values()) if (z.ws === ws) z.t = 0; zoomParaAtem((z) => !z.t); outras.saiu(ws); if (shares.delete(ws)) broadcastRemote(); if (appMain === ws) appMain = null; if (ws.tallyId) tallyAvisa(); });
   ws.on('message', (raw) => {
     try {
       const m = JSON.parse(raw);
@@ -317,7 +333,7 @@ wss.on('connection', (ws, req) => {
       if (m.type === 'achar') achar.msg(ws, m);
       if (m.type === 'connect') connectAtem(String(m.ip || '').trim());
       if (m.type === 'recLog' && typeof m.csv === 'string') saveRecLog(m.csv, m.count);
-      if (m.type === 'ccmd') sendCameraControl(m, ws);
+      if (m.type === 'ccmd' && !zoomRenova(ws, m)) sendCameraControl(m, ws);
       if (m.type === 'ids') onIds(ws, m);
       if (m.type === 'share' && Array.isArray(m.cams)) {
         const old = shares.get(ws); let state = old?.state || {};

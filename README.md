@@ -58,6 +58,16 @@ Abra `http://IP-DA-PONTE:9911/relogio.html` no navegador do relógio (ou pelo ap
 
 Teste com câmeras simuladas: `node ponte/teste/relogio.js` (precisa do Playwright).
 
+### Zoom contínuo (v121)
+
+Aba **Zoom e Foco** e tela ZOOM do relógio: a lente anda enquanto a pessoa segura **Abrir** ou **Fechar** e para ao soltar. Pelo Bluetooth e pela ATEM vai a velocidade (parâmetro 0.9 do protocolo da Blackmagic), um pedido ao começar e outro ao soltar. A API de rede só aceita posição: o app manda posições em ordem, uma por vez, e a lente ainda pode andar em degraus. A barra de posição manda um pedido só, ao soltar. Em A e B, a duração zero ("da lente") faz o mesmo.
+
+- **Parada:** o app repete o pedido a cada 300 ms e a ponte manda parar após cerca de 1 segundo sem repetição, ou quando o aparelho sai. Se a ATEM cair, a parada vai quando ela voltar.
+- **Limite do Bluetooth:** se a ligação direta com a câmera cair com o botão apertado, nada consegue avisar a câmera; a parada vai assim que ela reconecta.
+- **Posição:** depois do zoom contínuo, a posição aparece como "—" até a câmera informar (pela ATEM ela não informa), e marcar A ou B pede uma posição antes.
+
+Teste com câmeras simuladas: `node ponte/teste/zoom.js`.
+
 ## Stream Deck (Bitfocus Companion)
 
 A pasta `companion` é um módulo do Companion. Ele controla as câmeras pelo VMSLink e acompanha o app de descarga.

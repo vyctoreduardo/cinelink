@@ -30,14 +30,33 @@
   }
   const escolha = {};
 
-  // Cor do DaVinci ao vivo: um interruptor por caixa. A ponte precisa estar no Mac do DaVinci.
-  function vivo(c) {
-    if (!est.davinci) return []; const dv = est.davinci; // ponte antiga não tem
-    const liga = (on) => { if (on && !confirm(`Mandar a cor do DaVinci para o ${c.nome} enquanto você mexe?\n\n${c.noAr ? 'Ele está no ar: cada mexida na cor aparece no ao vivo.\n\n' : ''}Vai a cor do clip que está sob a agulha, e ela troca a LUT que está na imagem agora.`)) return desenha(true); manda('vivo', { id: c.id, on, confirmado: true }); };
-    const l = [el('div', { className: 'swgrid' }, chave('DaVinci ao vivo', c.vivo, liga))]; if (!c.vivo) return l;
-    const s = c.vivoErro || dv.aviso; if (s) l.push(el('p', { className: 'hint warn', textContent: s }));
-    else l.push(el('p', { className: 'hint', textContent: c.vivoMs ? `Clip: ${dv.clip || 'sem nome'} · última cor enviada em ${(c.vivoMs / 1000).toFixed(1).replace('.', ',')} s` : 'Esperando a cor do DaVinci…' }));
-    return l;
+  function enviarTodos() {
+    const l = (est?.caixas || []).filter((c) => c.tipo === 'conversor' && c.vivo && !ehAuto(c) && c.link === 'ok'); if (l.length < 2) return []; const novas = l.filter((c) => c.vivoNova && !c.ocupado);
+    const b = el('button', { className: 'pri', textContent: `Enviar cor aos ${l.length} conversores`, disabled: !novas.length }); b.onclick = () => novas.forEach((c) => manda('vivoEnviar', { id: c.id })); return [b];
+  }
+
+  // Manual ou automático, por aparelho: vale para a cor do DaVinci e para o Proc Amp. Ponte antiga não manda c.auto.
+  const ehAuto = (c) => c.auto ?? c.tipo === 'colorbox', pend = {}; // pend: Proc Amp do ColorBox mexido no manual e ainda não enviado
+  function envio(c, trava) {
+    if (c.auto == null) return []; const falta = (c.vivo && c.vivoNova) || c.pa?.falta || pend[c.id];
+    const troca = async (on) => {
+      if (on === c.auto) return; const av = [c.tipo === 'colorbox' ? c.noAr && 'Ele está no ar: cada mexida no DaVinci ou no Proc Amp aparece no ao vivo na hora.' : 'O conversor regrava a LUT inteira toda vez que você para de mexer.', falta && 'O que você mexeu e ainda não enviou vai agora.'].filter(Boolean);
+      if (on && av.length && !confirm(`Passar o ${c.nome} para automático?\n\n${av.join('\n\n')}`)) return; const x = pend[c.id], r = await manda('auto', { id: c.id, on, confirmado: true }); if (r.ok && on && x) { delete pend[c.id]; manda('procAmp', { id: c.id, valores: x, confirmado: true }); }
+    };
+    const bt = (t, on) => { const b = el('button', { textContent: t, disabled: trava, className: c.auto === on ? 'pri' : '' }); b.dataset.foco = c.id + 'auto' + on; b.setAttribute('aria-pressed', c.auto === on); b.onclick = () => troca(on); return b; };
+    return [el('div', { className: 'grid g2', role: 'group', ariaLabel: 'Envio da cor' }, bt('Manual', false), bt('Automático', true)),
+      el('p', { className: 'hint', textContent: !c.auto ? 'A cor do DaVinci e o Proc Amp só vão quando você toca em Enviar.' : c.tipo === 'colorbox' ? 'A cor do DaVinci e o Proc Amp vão na hora, enquanto você mexe.' : 'A cor do DaVinci e o Proc Amp vão sozinhos quando você para de mexer.' })];
+  }
+
+  // Cor do DaVinci: um interruptor por caixa. A ponte precisa estar no Mac do DaVinci.
+  function vivo(c, trava) {
+    if (!est.davinci) return []; const dv = est.davinci, aut = ehAuto(c), rede = c.tipo === 'colorbox'; // ponte antiga não tem
+    const aviso = rede ? `Mandar a cor do DaVinci para o ${c.nome} enquanto você mexe?\n\n${c.noAr ? 'Ele está no ar: cada mexida na cor aparece no ao vivo.\n\n' : ''}` : `Gravar a cor do DaVinci no ${c.nome} toda vez que você parar de mexer?\n\n`;
+    const liga = (on) => { if (on && aut && !confirm(aviso + 'Vai a cor do clip que está sob a agulha, e ela troca a LUT que está na imagem agora.')) return desenha(true); manda('vivo', { id: c.id, on, confirmado: true }); };
+    const l = [el('div', { className: 'swgrid' }, chave(aut ? 'DaVinci ao vivo' : 'Cor do DaVinci', c.vivo, liga, trava))]; if (!c.vivo) return l; const s = c.vivoErro || dv.aviso;
+    if (!aut || (!rede && c.vivoErro)) { const b = el('button', { className: 'pri', textContent: c.ocupado || (c.vivoNova || !dv.temCor ? 'Enviar cor do DaVinci' : 'Enviar de novo'), disabled: trava || !dv.temCor }); b.dataset.foco = c.id + 'cor'; b.onclick = () => manda('vivoEnviar', { id: c.id }); l.push(b); }
+    const clip = `Clip: ${dv.clip || 'sem nome'} · `, onde = rede ? 'o ColorBox' : 'o conversor';
+    l.push(el('p', { className: 'hint' + (s ? ' warn' : ''), textContent: s || (!dv.temCor ? 'Esperando a cor do DaVinci…' : aut && c.vivoMs ? `${clip}última cor enviada em ${(c.vivoMs / 1000).toFixed(1).replace('.', ',')} s` : !c.vivoNova ? `${clip}${onde} está com esta cor` : aut ? `${clip}enviando…` : `${clip}cor nova, ainda não enviada`) })); return l;
   }
   function corVivo() {
     const dv = est?.davinci, ligadas = (est?.caixas || []).some((c) => c.vivo), l = []; if (!dv) return l; if (dv.aviso && !ligadas) l.push(el('p', { className: 'hint warn', textContent: dv.aviso }));
@@ -76,12 +95,15 @@
     f.indo = false; desenha(true);
   }
   function procAmp(c, trava) {
-    const p = c.procAmp; if (!p) return []; // ponte antiga não tem
-    const d = el('div', { className: 'lutPa' }), pode = p.ligado && solto(c) && !trava, liga = () => { if (!p.ligado && p.outro && !confirm(`O bloco 2 do ${c.nome} está em uso com outra matriz. Ligar o Proc Amp tira essa matriz da imagem. Continuar?`)) return; manda('procAmpLigar', { id: c.id, on: !p.ligado }); };
+    const cx = c.procAmp; if (!cx) return []; if (!cx.ligado || ehAuto(c)) delete pend[c.id]; // ponte antiga não tem
+    const p = { ...cx, ...pend[c.id] }, aut = ehAuto(c); // no manual, mexer não muda a imagem: a trava No ar só pergunta no Enviar
+    const d = el('div', { className: 'lutPa' }), pode = p.ligado && (!aut || solto(c)) && !trava, liga = () => { if (!p.ligado && p.outro && !confirm(`O bloco 2 do ${c.nome} está em uso com outra matriz. Ligar o Proc Amp tira essa matriz da imagem. Continuar?`)) return; manda('procAmpLigar', { id: c.id, on: !p.ligado }); };
     const b = el('button', { className: p.ligado ? '' : 'pri', textContent: p.ligado ? 'Desligar' : 'Ligar', disabled: trava }); b.onclick = liga;
-    d.append(el('div', { className: 'lutOn' + (p.ligado ? ' on' : '') }, el('div', {}, el('b', { textContent: p.ligado ? 'Proc Amp ligado' : 'Proc Amp desligado' }), el('small', { textContent: p.ligado ? (c.bypass || c.bypassBotao ? 'parado pelo bypass' : 'antes da LUT') : p.outro ? 'O bloco 2 da caixa tem outra matriz' : 'Contraste, preto, matiz e saturação' })), b)); if (!p.ligado) return [d];
-    if (!solto(c)) { const l = el('button', { textContent: 'Liberar ajustes' }); l.onclick = () => { if (!confirm(`O ${c.nome} está no ar. Com os ajustes liberados, cada mexida aparece no ao vivo na hora. Eles travam de novo depois de 2 minutos parados. Liberar?`)) return; libera(c.id, true); desenha(true); }; d.append(l); }
-    d.append(...controles(c.id, p, pode, (x) => ajusta(c, x), true)); return [d];
+    d.append(el('div', { className: 'lutOn' + (p.ligado ? ' on' : '') }, el('div', {}, el('b', { textContent: p.ligado ? 'Proc Amp ligado' : 'Proc Amp desligado' }), el('small', { textContent: p.ligado ? (c.bypass || c.bypassBotao ? 'parado pelo bypass' : pend[c.id] ? 'Ajuste ainda não enviado' : 'antes da LUT') : p.outro ? 'O bloco 2 da caixa tem outra matriz' : 'Contraste, preto, matiz e saturação' })), b)); if (!p.ligado) return [d];
+    if (aut && !solto(c)) { const l = el('button', { textContent: 'Liberar ajustes' }); l.onclick = () => { if (!confirm(`O ${c.nome} está no ar. Com os ajustes liberados, cada mexida aparece no ao vivo na hora. Eles travam de novo depois de 2 minutos parados. Liberar?`)) return; libera(c.id, true); desenha(true); }; d.append(l); }
+    if (aut) { d.append(...controles(c.id, p, pode, (x) => ajusta(c, x), true)); return [d]; }
+    d.append(...controles(c.id, p, pode, (x) => { const t = { ...pend[c.id], ...x }; for (const k in t) if (t[k] === cx[k]) delete t[k]; if (Object.keys(t).length) pend[c.id] = t; else delete pend[c.id]; desenha(true); }, false));
+    if (pend[c.id]) { const e = el('button', { className: 'pri', textContent: c.ocupado || 'Enviar ajuste', disabled: trava }); e.dataset.foco = c.id + 'envia'; e.onclick = async () => { const x = pend[c.id], r = await manda('procAmp', { id: c.id, valores: x }); if (r.ok && pend[c.id] === x) { delete pend[c.id]; desenha(true); } }; d.append(e); } return [d];
   }
   // Os quatro controles, iguais nas duas caixas. aoVivo: manda enquanto arrasta. Sem ele, manda só quando a pessoa solta.
   function controles(id, p, pode, manda4, aoVivo) {
@@ -94,17 +116,16 @@
     }
     const z = el('button', { textContent: 'Voltar ao neutro', disabled: !pode || PA.every((x) => p[x[0]] === x[5]) }); z.onclick = () => { if (confirm(`Voltar os quatro ajustes ao neutro? Os valores de agora se perdem:\n\n${PA.map(([k, nome, , , , , casas, un]) => `${nome}: ${num(p[k], casas, un)}`).join('\n')}`)) manda4(Object.fromEntries(PA.map((x) => [x[0], x[5]]))); }; l.push(z); return l;
   }
-  // No conversor o ajuste entra na LUT: a ponte refaz a partir da original e grava quando a pessoa para de mexer.
+  // No conversor o ajuste entra na LUT: a ponte refaz a partir da original e grava no botão Enviar, ou quando a pessoa para de mexer, no automático.
   function procAmpLut(c, trava) {
     const p = c.pa; if (!p || c.vivo) return []; const d = el('div', { className: 'lutPa' }), v = p.valores, neutro = PA.every((x) => v[x[0]] === x[5]), dica = (t, w) => d.append(el('p', { className: 'hint' + (w ? ' warn' : ''), textContent: t }));
-    d.append(el('div', { className: 'lutOn' + (p.tem && !neutro ? ' on' : '') }, el('div', {}, el('b', { textContent: 'Proc Amp' }), el('small', { textContent: !p.tem ? 'Falta a LUT original' : p.falta ? 'Grava quando você parar de mexer' : neutro ? `Original: ${p.base}` : `Sobre a original: ${p.base}` })))); if (p.erro) dica(p.erro, true);
+    d.append(el('div', { className: 'lutOn' + (p.tem && !neutro ? ' on' : '') }, el('div', {}, el('b', { textContent: 'Proc Amp' }), el('small', { textContent: !p.tem ? 'Falta a LUT original' : p.falta ? (c.auto ? 'Grava quando você parar de mexer' : 'Ajuste ainda não enviado') : neutro ? `Original: ${p.base}` : `Sobre a original: ${p.base}` })))); if (p.erro) dica(p.erro, true);
     if (!p.tem) {
       dica('A LUT deste conversor não veio desta ponte, e ele não deixa o app copiar a que está nele. Mande a LUT original pelo botão Mandar e os ajustes aparecem aqui.');
       const b = el('button', { textContent: 'Ajustar sem LUT', disabled: trava }); b.onclick = () => { if (confirm(`Isso apaga a LUT que está no ${c.nome} e deixa a imagem sem LUT, só com o Proc Amp. O app não consegue trazer a LUT de volta. Continuar?`)) manda('procAmpZero', { id: c.id }); }; d.append(b); return [d];
     }
     const vai = async (x) => { Object.assign(v, x); p.falta = true; const r = await pedir('procAmpLut', { id: c.id, valores: x }); if (!r.ok) toast(r.msg, true); desenha(true); };
-    if (p.erro && !neutro) { const b = el('button', { textContent: 'Mandar o ajuste de novo', disabled: trava }); b.onclick = () => vai({}); d.append(b); }
-    d.append(...controles(c.id, v, !trava, vai, false)); if (!c.sdi && !c.hdmi) dica('A LUT está desativada neste conversor, então o ajuste não aparece na imagem.'); return [d];
+    d.append(...controles(c.id, v, !trava, vai, false)); if (p.erro || (p.falta && !c.auto)) { const b = el('button', { className: 'pri', textContent: c.ocupado || 'Enviar ajuste', disabled: trava }); b.dataset.foco = c.id + 'envia'; b.onclick = () => manda('procAmpEnviar', { id: c.id }); d.append(b); } if (!c.sdi && !c.hdmi) dica('A LUT está desativada neste conversor, então o ajuste não aparece na imagem.'); return [d];
   }
   // a tela não é refeita com o dedo no controle
   let mexendo = null; const soltou = () => { const m = mexendo; if (m) { mexendo = null; m.fim?.(); desenha(true); } }; addEventListener('pointerup', soltou); addEventListener('pointercancel', soltou);
@@ -119,12 +140,12 @@
       else {
         const l = c.posicoes.map((x, i) => [i + 1, `${i + 1}. ${semCube(x)}`]).filter((x, i) => c.posicoes[i]), s = opcoes(el('select', { className: 'sel', disabled: trava }), [[0, 'Sem LUT'], ...l], c.ligada ? c.entrada : 0); s.onchange = () => manda('escolher', { id: c.id, entrada: +s.value });
         if (c.dinamica) s.prepend(el('option', { value: -1, textContent: 'Cor do DaVinci', selected: true, disabled: true }));
-        d.append(ativa(c, trava), el('label', { className: 'lin' }, 'LUT em uso', s), enviar(c, trava), ...vivo(c), ...procAmp(c, trava));
+        d.append(ativa(c, trava), el('label', { className: 'lin' }, 'LUT em uso', s), enviar(c, trava), ...envio(c, trava), ...vivo(c, trava), ...procAmp(c, trava));
       }
       const ps = c.presets.map((x, i) => [i + 1, `${i + 1}. ${x}`]).filter((x, i) => c.presets[i]); if (ps.length) { const s = opcoes(el('select', { className: 'sel', disabled: trava }), [[0, 'Chamar preset…'], ...ps], 0); s.setAttribute('aria-label', 'Preset do ColorBox'); s.onchange = () => { if (+s.value) manda('preset', { id: c.id, entrada: +s.value }); }; d.append(el('div', { className: 'row' }, s)); }
       d.append(el('div', { className: 'swgrid' }, chave('Bypass (sem nada)', c.bypass, (on) => manda('bypass', { id: c.id, on }), trava), chave('Trava No ar', c.noAr, (on) => manda('noAr', { id: c.id, on }), trava))); if (c.noAr) d.append(el('p', { className: 'hint', textContent: 'Trava No ar ligada: o app pede confirmação antes de mudar a imagem desta caixa.' })); if (c.bypassBotao) d.append(el('p', { className: 'hint warn', textContent: 'O bypass está ligado no botão da própria caixa.' }));
     } else {
-      d.append(ativa(c, trava), enviar(c, trava), ...vivo(c), ...procAmpLut(c, trava), el('div', { className: 'swgrid' }, chave('LUT na saída SDI', c.sdi, (on) => manda('saida', { id: c.id, saida: 'sdi', on }), trava), chave('LUT na saída HDMI', c.hdmi, (on) => manda('saida', { id: c.id, saida: 'hdmi', on }), trava)));
+      d.append(ativa(c, trava), enviar(c, trava), ...envio(c, trava), ...vivo(c, trava), ...procAmpLut(c, trava), el('div', { className: 'swgrid' }, chave('LUT na saída SDI', c.sdi, (on) => manda('saida', { id: c.id, saida: 'sdi', on }), trava), chave('LUT na saída HDMI', c.hdmi, (on) => manda('saida', { id: c.id, saida: 'hdmi', on }), trava)));
       d.append(el('p', { className: 'hint', textContent: 'O conversor guarda uma LUT só: mandar outra troca a que está nele.' }));
     }
     return d;
@@ -136,7 +157,7 @@
     const foco = document.activeElement?.dataset?.foco; desenhado = s; const av = $('lutPonte'); $('lutImp').disabled = $('lutAdd').disabled = !est;
     av.hidden = !!est?.caixas.length; av.textContent = !est ? 'Para usar as caixas de LUT, ligue a ponte no notebook e conecte na aba Setup.' : est.usb ? 'Nenhuma caixa ainda. Ligue o conversor no USB do computador da ponte ou adicione o ColorBox ou o SmartView abaixo.' : 'Nenhuma caixa ainda. Adicione o ColorBox ou o SmartView abaixo. O conversor da Blackmagic só funciona com a ponte num computador e com a biblioteca USB instalada: feche a ponte e abra de novo com internet.';
     const conv = (est?.caixas || []).filter((c) => c.tipo === 'conversor' && !c.semLut && c.link === 'ok'), iguais = conv.length > 1 && new Set(conv.map((c) => c.nome)).size < conv.length;
-    $('lutCaixas').replaceChildren(...(iguais ? [el('p', { className: 'hint', textContent: 'Há conversores com o mesmo nome. Para saber qual é qual, toque em Ativar ou Desativar, veja em qual saída a imagem muda e toque em Renomear.' })] : []), ...(est?.caixas || []).map(caixa), ...corVivo()); if (foco) [...$('lutCaixas').querySelectorAll('[data-foco]')].find((x) => x.dataset.foco === foco)?.focus({ preventScroll: true });
+    $('lutCaixas').replaceChildren(...(iguais ? [el('p', { className: 'hint', textContent: 'Há conversores com o mesmo nome. Para saber qual é qual, toque em Ativar ou Desativar, veja em qual saída a imagem muda e toque em Renomear.' })] : []), ...(est?.caixas || []).map(caixa), ...enviarTodos(), ...corVivo()); if (foco) [...$('lutCaixas').querySelectorAll('[data-foco]')].find((x) => x.dataset.foco === foco)?.focus({ preventScroll: true });
     $('lutLista').replaceChildren(...(est?.arquivos || []).map((a) => { const x = el('button', { textContent: 'Apagar' }); x.onclick = () => { if (confirm(`Apagar "${a}" da ponte? As caixas continuam com a LUT que já têm.`)) manda('apagar', { nome: a }); }; return el('div', { className: 'lutLin' }, el('b', { textContent: a }), x); }));
   }
 
@@ -152,6 +173,6 @@
     // vindo da lista de achados: com senha, deixa o IP pronto e pede só o acesso
     async adicionar(host) { const r = await pedir('adicionar', { host }); if (r.ok) toast(r.msg); else { $('lutIp').value = host; toast(r.msg, true); if (/senha/.test(r.msg)) { document.querySelector('#tabs [data-t="luts"]').click(); $('lutUser').focus(); } } },
     receber(d) { if (d.type === 'lutOk') { const p = pedidos.get(d.rid); pedidos.delete(d.rid); p?.(d); } else if (d.type === 'luts') { est = d; desenha(); } },
-    caiu() { est = null; mexendo = null; for (const k in livre) { clearTimeout(livre[k].relogio); delete livre[k]; } for (const [, p] of pedidos) p({ ok: false, msg: 'ponte desconectada' }); pedidos.clear(); desenha(); },
+    caiu() { est = null; mexendo = null; for (const k in pend) delete pend[k]; for (const k in livre) { clearTimeout(livre[k].relogio); delete livre[k]; } for (const [, p] of pedidos) p({ ok: false, msg: 'ponte desconectada' }); pedidos.clear(); desenha(); },
   };
 })();

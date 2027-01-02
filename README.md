@@ -208,16 +208,18 @@ Aba **LUTs**, sempre pela ponte (`ponte/luts`). Os arquivos `.cube` ficam guarda
 
 **Proc Amp** (ColorBox): fica no bloco 2 (3x3 Matrix, `m3x3_2` na API), antes da LUT. O app lê o que está na caixa e só manda quando alguém mexe. O número 1000 em `libraryEntry`, que marca o modo Proc Amp, não está no openapi da AJA: foi conferido num ColorBox com firmware 3.0.0.24 (`http://IP/v2/pipelineStages`).
 
-**Proc Amp** (conversor 12G): ele não tem esses controles, então a ponte põe os quatro ajustes na LUT (`ponte/luts/procamp.js`), antes dela, e grava quando a pessoa para de mexer. Cada ajuste parte da LUT original, guardada em `ponte/luts-guardadas/.originais`, e a LUT ajustada fica no aparelho com `+PA` no nome. Não há leitura conhecida dos dados da LUT do conversor: sem a original na ponte, o app pede para mandá-la. Não funciona junto com o DaVinci ao vivo.
+**Proc Amp** (conversor 12G): ele não tem esses controles, então a ponte põe os quatro ajustes na LUT (`ponte/luts/procamp.js`), antes dela, e grava no botão **Enviar ajuste** ou, no automático, 1,2 s depois de a pessoa parar de mexer. Cada ajuste parte da LUT original, guardada em `ponte/luts-guardadas/.originais`, e a LUT ajustada fica no aparelho com `+PA` no nome. Não há leitura conhecida dos dados da LUT do conversor: sem a original na ponte, o app pede para mandá-la. Não funciona com a Cor do DaVinci ligada no mesmo conversor.
 
 O conversor não tem rede e a Blackmagic não publica o protocolo dele. As informações vêm do PyATEM e do Blackmagic LUT Manager. Feche o Blackmagic Converters Setup antes de usar. No Windows, o driver da Blackmagic não deixa a ponte abrir o conversor: use um Mac. O BiDirectional 3G não recebe LUT.
 
 ### Cor do DaVinci ao vivo
 
-Com a ponte no mesmo Mac do DaVinci Resolve Studio, o botão **DaVinci ao vivo** de cada caixa manda a cor do clip sob a agulha enquanto ela muda. A ponte roda `ponte/luts/davinci.lua` pelo `fuscript` que vem com o DaVinci, que exporta a LUT em laço (`TimelineItem:ExportLUT`) e só avisa quando ela muda. Nunca liga sozinho.
+Com a ponte no mesmo Mac do DaVinci Resolve Studio, cada caixa pode receber a cor do clip sob a agulha. A ponte roda `ponte/luts/davinci.lua` pelo `fuscript` que vem com o DaVinci, que exporta a LUT em laço (`TimelineItem:ExportLUT`) e só avisa quando ela muda. Nunca liga sozinho.
+
+**Manual ou automático:** a escolha é por aparelho, fica guardada na ponte (`lutAuto` no `config.json`) e vale para a cor do DaVinci e para o Proc Amp. No automático eles vão sozinhos; no manual, só no botão **Enviar**. De fábrica, o ColorBox começa em automático e o conversor 12G em manual.
 
 - **ColorBox:** LUT dinâmica pelo WebSocket da porta 5000 (formato do exemplo `dynamic_lut_load` da AJA). Não grava na memória da caixa e some se ela for desligada: use **Guardar a cor do DaVinci** e **Mandar** para ela ficar.
-- **Conversor 12G:** a LUT inteira é regravada nele, por isso só vai quando a cor fica 0,8 s sem mudar.
+- **Conversor 12G:** a LUT inteira é regravada nele, por isso no automático a cor só vai depois de 0,8 s sem mudar. Com dois ou mais ligados no manual, um botão envia a todos.
 
 Teste com aparelhos simulados: `node ponte/teste/luts.js` (a parte do DaVinci usa o `luajit`).
 
